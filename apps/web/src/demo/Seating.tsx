@@ -53,6 +53,7 @@ import {
   freedFrom,
   freedParty,
   fitOf,
+  ROOM_ADD_TOP,
   fitTop,
   focusReach,
   free,
@@ -109,7 +110,14 @@ import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './Seatin
 import { type Pointed, featureNames, ghostAt, landingIn } from './placingClear.ts';
 import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
-import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
+import {
+  focusChoice,
+  focusPicked,
+  focusRoomAdd,
+  focusUndo,
+  moveAllOpener,
+  takePlaced,
+} from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
 import {
   type Outline,
@@ -149,7 +157,7 @@ const FLOAT_MARGINS = 3 * 12;
 /** Saved, Undo, Redo and Print on one row are 52 px tall, and the zoom bar 48; taller is two rows. */
 const ONE_ROW = 60;
 /** What the room gains at the foot when Add to the room stands above the zoom bar (deskReflow.css, --stAddStep). */
-const ADD_STEP = { zoomDown: 56, zoomUp: 124 } as const;
+const ADD_STEP = { zoomDown: 56, zoomUp: 140 } as const;
 
 /** Seating at a desk in A · The room (page e31, Seating-A-Desk-1 to -4): the room is the page, the panel at its right. */
 export function SeatingPage() {
@@ -606,7 +614,8 @@ function Seating({
   const room = ui.plan.room;
   const choosing = !ui.readOnly && ui.plan.items.length > 0;
   const zoomUp = !ui.readOnly && (ui.zoomStep || crowded);
-  const addStep = roomAddUp ? ADD_STEP[zoomUp ? 'zoomUp' : 'zoomDown'] : 0;
+  const stepped = zoomUp ? 'zoomUp' : 'zoomDown';
+  const addStep = roomAddUp ? ADD_STEP[stepped] : 0;
   const fit =
     room == null
       ? { s: 0.3, ox: 0, oy: 0 }
@@ -615,6 +624,9 @@ function Seating({
           size.h - addStep,
           room,
           fitTop(choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null),
+          ui.readOnly || ui.kept != null
+            ? null
+            : ROOM_ADD_TOP[roomAddUp ? stepped : 'usual'] - addStep,
         );
   const fitView = {
     s: fit.s,
@@ -1961,9 +1973,10 @@ function Seating({
 
       if (now.placing != null) stopPlacing();
       else if (now.menu) set((ui_) => ({ ...ui_, menu: false }));
-      else if (now.rf.menu || now.rf.naming != null || now.rf.deleting)
+      else if (now.rf.menu || now.rf.naming != null || now.rf.deleting) {
+        if (!now.rf.deleting) focusRoomAdd();
         set((ui_) => ({ ...ui_, rf: { ...ui_.rf, menu: false, naming: null, deleting: false } }));
-      else if (now.kindMenu) set((ui_) => ({ ...ui_, kindMenu: false }));
+      } else if (now.kindMenu) set((ui_) => ({ ...ui_, kindMenu: false }));
       else if (now.pop != null) set((ui_) => ({ ...ui_, pop: null }));
       else if (now.picked != null && now.asking == null) pick(null);
       else if (event.defaultPrevented || now.asking != null) return;

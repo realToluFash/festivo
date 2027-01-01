@@ -15,6 +15,31 @@ export function textWidth(text: string, font: string, perChar: number): number {
   return measure.measureText(text).width;
 }
 
+const EDGE = 4;
+
+/** A name centred on its seat; one that would leave the canvas breaks at the space nearest its middle and stands inside the edge (sc-224520). */
+export function edgeName(
+  name: string,
+  cx: number,
+  width: number,
+  widthOf: (words: string) => number,
+): { x: number; half: number; lines: readonly string[] } {
+  const inside = (half: number) => cx - half >= EDGE && cx + half <= width - EDGE;
+  const whole = widthOf(name) / 2;
+
+  if (width === Infinity || cx < 0 || cx > width || inside(whole))
+    return { x: cx, half: whole, lines: [name] };
+
+  const middle = name.length / 2;
+  const space = [...name.matchAll(/\s/gu)]
+    .map((one) => one.index)
+    .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
+  const lines = space == null ? [name] : [name.slice(0, space), name.slice(space + 1)];
+  const half = Math.max(...lines.map(widthOf)) / 2;
+
+  return { x: Math.max(EDGE + half, Math.min(width - EDGE - half, cx)), half, lines };
+}
+
 export const CAPTION_FONT = '600 12.5px "Instrument Sans", sans-serif';
 
 /** Draws once more when the caption's font arrives, so what was measured in the fallback is measured again. */

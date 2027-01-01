@@ -42,6 +42,7 @@ import {
 } from './roomFeatures.ts';
 import { type Point, lengthOf } from './seating.ts';
 import { useSeating } from './seatingContext.ts';
+import { focusRoomAdd } from './seatingFocus.ts';
 import { useFontsArrived } from './seatingText.ts';
 import type { Ui } from './seatingSeed.ts';
 import { Mark } from '../components/SettingsParts.tsx';
@@ -522,6 +523,7 @@ function NameArea() {
   }
 
   function cancel(): void {
+    focusRoomAdd();
     set((now) => ({ ...now, rf: NO_ROOM_UI }));
   }
 

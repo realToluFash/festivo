@@ -49,6 +49,7 @@ import {
   roomCaption,
   textWidth,
   useFontsArrived,
+  edgeName,
 } from './seatingText.ts';
 import type { Outline, Rect } from './selection.ts';
 
@@ -284,6 +285,7 @@ function ItemDrawing({
   s,
   ox,
   oy,
+  width = Infinity,
   detail,
   look,
   hands,
@@ -296,6 +298,7 @@ function ItemDrawing({
   s: number;
   ox: number;
   oy: number;
+  width?: number;
   detail: Detail;
   look: Look;
   hands: RoomHands;
@@ -323,8 +326,8 @@ function ItemDrawing({
   const proposed = item.chairs.some((chair) => chair.proposed != null);
   const nameClass = (quiet: boolean) =>
     ['st-name', quiet && 'is-quiet', proposed && 'is-proposed'].filter(Boolean).join(' ');
-  const nameEdge = (x: number, y: number, start: boolean) => {
-    const w = textWidth(item.name, '600 12px "Instrument Sans", sans-serif', 6.2) + 12;
+  const nameEdge = (x: number, y: number, start: boolean, wide = nameWide(item.name), rows = 1) => {
+    const w = wide + 12;
 
     return (
       <rect
@@ -333,7 +336,7 @@ function ItemDrawing({
         x={f(start ? x - 6 : x - w / 2)}
         y={f(y - 10)}
         width={f(w)}
-        height="20"
+        height={20 + NAME_LINE * (rows - 1)}
         rx="6"
       />
     );
@@ -533,20 +536,23 @@ function ItemDrawing({
 
   if (detail === 'out') {
     const by = nameAt(item, s, oy);
+    const name = outName(item, cx, width);
 
-    if (proposed) words.push(nameEdge(cx, by, false));
-    words.push(
-      <text
-        key="name"
-        className={nameClass(false)}
-        x={f(cx)}
-        y={f(by)}
-        textAnchor="middle"
-        dominantBaseline="central"
-      >
-        {item.name}
-      </text>,
-    );
+    if (proposed) words.push(nameEdge(name.x, by, false, 2 * name.half, name.lines.length));
+    name.lines.forEach((line, index) => {
+      words.push(
+        <text
+          key={`name${index}`}
+          className={proposed ? nameClass(false) : `${nameClass(false)} is-haloed`}
+          x={f(name.x)}
+          y={f(by + NAME_LINE * index)}
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {line}
+        </text>,
+      );
+    });
     if (room == null && item.kind !== 'single') {
       const share = filled(item) / Math.max(1, usable(item));
 
@@ -569,7 +575,7 @@ function ItemDrawing({
             rx="2.5"
           />
           <text
-            className="st-of"
+            className="st-of is-haloed"
             x={f(cx)}
             y={f(by + 25)}
             textAnchor="middle"
@@ -921,16 +927,19 @@ function nameBox(
   oy: number,
   detail: Detail,
   look: Pick<Look, 'picking'>,
+  width = Infinity,
 ): Box | null {
   const cx = ox + item.x * s;
   const cy = oy + item.y * s;
-  const w = textWidth(item.name, NAME_FONT, 6.2);
+  const w = nameWide(item.name);
 
   if (detail === 'out') {
     const by = nameAt(item, s, oy);
     const bar = look.picking !== true && item.kind !== 'single';
+    const { x, half, lines } = outName(item, cx, width);
+    const foot = by + 9 + NAME_LINE * (lines.length - 1);
 
-    return { x0: cx - w / 2, y0: by - 9, x1: cx + w / 2, y1: bar ? by + 33 : by + 9 };
+    return { x0: x - half, y0: by - 9, x1: x + half, y1: bar ? by + 33 : foot };
   }
   if (item.kind === 'single') {
     const x = cx + CHAIR_R * s + 6;
@@ -1002,7 +1011,7 @@ function placePills(
   const placed = new Map<string, Anchor[]>();
 
   for (const item of items) {
-    const name = nameBox(item, s, ox, oy, detail, look);
+    const name = nameBox(item, s, ox, oy, detail, look, canvas.x1);
 
     if (name != null) taken.push(name);
   }
@@ -1037,6 +1046,17 @@ function footprint(item: Item, s: number, ox: number, oy: number): Box {
 
 function crosses(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+}
+
+const NAME_LINE = 14;
+
+function nameWide(name: string): number {
+  return textWidth(name, NAME_FONT, 6.2);
+}
+
+/** Only a single seat's name moves at the edge: a table's stays over its own bar and count. */
+function outName(item: Item, cx: number, width: number): ReturnType<typeof edgeName> {
+  return edgeName(item.name, cx, item.kind === 'single' ? width : Infinity, nameWide);
 }
 
 function nameAt(item: Item, s: number, oy: number): number {
@@ -1398,6 +1418,7 @@ export function RoomDrawing({
           s={s}
           ox={ox}
           oy={oy}
+          width={width}
           detail={detail}
           look={look}
           hands={hands}
@@ -1413,6 +1434,7 @@ export function RoomDrawing({
           s={s}
           ox={ox}
           oy={oy}
+          width={width}
           detail={detail}
           look={look}
           hands={hands}
@@ -1432,6 +1454,7 @@ export function RoomDrawing({
             s={s}
             ox={ox}
             oy={oy}
+            width={width}
             detail={detail}
             look={{ ...look, faint: new Set(), focus: null }}
             hands={{}}
