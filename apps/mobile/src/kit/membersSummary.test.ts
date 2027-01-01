@@ -1,4 +1,5 @@
 import type { OrganisationMember, OwnerClaimBanner, RecoveryRequest } from '@soirely/api-client';
+import { formatDay } from '@soirely/domain';
 import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -11,6 +12,7 @@ import {
   memberLine,
   memberTag,
   personInFront,
+  whenDay,
 } from './membersSummary.ts';
 
 beforeAll(() =>
@@ -339,5 +341,41 @@ describe('a person’s page with no title over its card (sc-37693)', () => {
   it('leaves the list titled while nobody is open', () => {
     expect(personInFront('phone', false)).toBe(false);
     expect(personInFront('tabletPortrait', false)).toBe(false);
+  });
+});
+
+describe("the date on a person's page (sc-221451)", () => {
+  const joined = '2025-02-10T12:00:00Z';
+
+  it.each([
+    ['en-GB', '10 Feb 2025'],
+    ['en-US', 'Feb 10, 2025'],
+    ['es', '10 feb 2025'],
+    ['fr', '10 févr. 2025'],
+    ['pt', '10 de fev. de 2025'],
+  ])('writes Member since with its year and no weekday, in %s', (locale, date) => {
+    expect(whenDay(member('priya', 'Priya Shah', 'active', { since: joined }), locale)).toBe(date);
+  });
+
+  it('writes the year of somebody who joined this year', () => {
+    const now = new Date();
+    const since = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).toISOString();
+
+    expect(whenDay(member('tom', 'Tom Becker', 'active', { since }), 'en-GB')).toContain(
+      String(now.getFullYear()),
+    );
+  });
+
+  it.each(['pending_approval', 'suspended', 'left_or_removed'] as const)(
+    'keeps the date of somebody %s as it was',
+    (status) => {
+      expect(whenDay(member('marta', 'Marta Silva', status, { since: joined }), 'en-GB')).toBe(
+        formatDay(joined, 'en-GB'),
+      );
+    },
+  );
+
+  it('has nothing where no date is recorded', () => {
+    expect(whenDay(member('priya', 'Priya Shah', 'active', { since: null }), 'en-GB')).toBe('');
   });
 });
