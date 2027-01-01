@@ -62,6 +62,9 @@ function watched(from: number) {
 interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
   y: Animated.Value;
   by: (down: number) => void;
+  to: (y: number) => void;
+  /** How tall everything in it is together. */
+  content: () => number;
   /** How far down the whole list something in it is, or null before it is there. */
   topOf: (node: ViewInstance | null) => number | null;
   into: (node: ViewInstance | null, sight: { covered: number; aboveKeys: boolean }) => void;
@@ -73,6 +76,7 @@ const Shows = createContext<(node: ViewInstance | null) => void>(() => undefined
 export const useShowsOverKeys = () => useContext(Shows);
 
 const List = createContext<Moving | null>(null);
+export const useList = () => useContext(List);
 
 export function NextList({
   foot,
@@ -104,6 +108,8 @@ export function NextList({
         const to = Math.max(0, moving.at().offset + down);
         scroll.current?.scrollTo({ y: to, animated: false });
       },
+      to: (down) => scroll.current?.scrollTo({ y: down, animated: false }),
+      content: () => scroll.current?.getInnerViewRef()?.getBoundingClientRect().height ?? 0,
       topOf: (node) => {
         const all = scroll.current?.getInnerViewRef();
 

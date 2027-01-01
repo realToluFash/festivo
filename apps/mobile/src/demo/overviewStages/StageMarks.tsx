@@ -194,6 +194,11 @@ const DRAWN = {
     { d: 'M12 17h.01' },
   ],
   missed: [{ cx: 12, cy: 12, r: 10 }, { d: 'm4.9 4.9 14.2 14.2' }],
+  printer: [
+    { d: 'M6 9V3h12v6' },
+    { d: 'M5 9h14a2 2 0 0 1 2 2v6H3v-6a2 2 0 0 1 2-2z' },
+    { d: 'M6 14h12v7H6z' },
+  ],
 } as const;
 
 export type StageGlyph = GlyphName | keyof typeof DRAWN;

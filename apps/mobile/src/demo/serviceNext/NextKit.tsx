@@ -331,6 +331,7 @@ export function TextPress({
   says = label,
   lands,
   inset = 0,
+  centred = false,
   onPress,
   testID,
 }: {
@@ -339,6 +340,7 @@ export function TextPress({
   says?: string;
   lands?: string;
   inset?: number;
+  centred?: boolean;
   onPress: () => void;
   testID: string;
 }) {
@@ -350,7 +352,11 @@ export function TextPress({
     <Pressable
       ref={ref}
       onPress={() => press(onPress)}
-      style={({ pressed }) => [styles.textPress, { marginLeft: inset }, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.textPress,
+        centred ? styles.centred : { marginLeft: inset },
+        pressed && styles.pressed,
+      ]}
       accessibilityRole="button"
       accessibilityLabel={says}
       testID={testID}
@@ -510,6 +516,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   stripMark: { paddingTop: 1 },
+  centred: { alignSelf: 'center' },
   textPress: {
     alignSelf: 'flex-start',
     maxWidth: '100%',

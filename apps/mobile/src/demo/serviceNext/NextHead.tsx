@@ -5,6 +5,7 @@ import Svg, { G, Path, Rect } from 'react-native-svg';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import type { TextHandle } from '../../components/Text.tsx';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import { AtFirstLine, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
@@ -23,19 +24,26 @@ export function TopLine({
   back,
   onBack,
   control,
+  gutter,
+  testID = 'next.back',
 }: {
   back: string;
   onBack: () => void;
   control: ReactNode;
+  /** How far in from the page's sides it stands. */
+  gutter?: number;
+  testID?: string;
 }) {
+  const upright = useShellLayout() === 'portrait';
+
   return (
-    <View style={styles.top}>
+    <View style={[styles.top, { paddingHorizontal: gutter ?? (upright ? 24 : 20) }]}>
       <Pressable
         onPress={onBack}
         style={({ pressed }) => [styles.back, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={back}
-        testID="next.back"
+        testID={testID}
       >
         <Mark name="back" size={20} ink={tokens.colorInk} weight={2.4} />
         <Words size={15} weight="semibold" maxFontSizeMultiplier={1.35} style={styles.shrink}>
@@ -48,7 +56,13 @@ export function TopLine({
 }
 
 /** Whether the floor is as it is on the server, and how much of the waiter's waits on this device. */
-export function FreshLine({ now }: { now: Now }) {
+export function FreshLine({
+  now,
+  testID = 'next',
+}: {
+  now: Pick<Now, 'at' | 'offlineSince'> & { kept: readonly unknown[] };
+  testID?: string;
+}) {
   const { t } = useSpeech();
   const dot = useMarkSize(8);
   const words =
@@ -62,10 +76,10 @@ export function FreshLine({ now }: { now: Now }) {
           });
   useReadOut(now.offlineSince == null ? null : words, { quietAtMount: true });
   if (now.offlineSince != null)
-    return <Strip look="topaz" glyph="wifiOff" words={words} testID="next.offline" />;
+    return <Strip look="topaz" glyph="wifiOff" words={words} testID={`${testID}.offline`} />;
 
   return (
-    <View style={styles.fresh} accessible accessibilityLabel={words} testID="next.fresh">
+    <View style={styles.fresh} accessible accessibilityLabel={words} testID={`${testID}.fresh`}>
       <AtFirstLine on words={14} line={1.4} mark={dot}>
         <View style={[styles.dot, { width: dot, height: dot, borderRadius: dot / 2 }]} />
       </AtFirstLine>
@@ -384,7 +398,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 20,
   },
   back: {
     minHeight: 44,

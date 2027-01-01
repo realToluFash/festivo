@@ -307,6 +307,7 @@ const FIX_SIDE = 16;
 
 export function NoticeCard({
   look,
+  glyph = NOTICE[look].glyph,
   title,
   aloud = title,
   line,
@@ -317,6 +318,7 @@ export function NoticeCard({
   testID,
 }: {
   look: NoticeLook;
+  glyph?: StageGlyph;
   title: string;
   /** The title as it is said, where a mark in it is for the eye alone. */
   aloud?: string | undefined;
@@ -329,7 +331,7 @@ export function NoticeCard({
   children?: ReactNode;
   testID: string;
 }) {
-  const { glyph, ink, ...fill } = NOTICE[look];
+  const { glyph: _usual, ink, ...fill } = NOTICE[look];
   const own = useRef<ViewInstance>(null);
   const tile = useMarkSize(36);
   const mark = useMarkSize(20);
