@@ -1183,6 +1183,23 @@ class Drawing(Base):
         self.assertEqual(store.drawings(self.db), [])
         self.assertIn("was not on", actions.drawn(self.as_("ux"), args(story="sc-1")))
 
+    def test_not_drawn_keeps_it_on_the_list_with_why_for_the_next_run(self):
+        self.fake.add(1, "Needs Design")
+        ux = self.as_("ux")
+        self.assertIn("was not on", actions.not_drawn(ux, args(story="sc-1", text="full")))
+        actions.to_draw(ux, args(story="sc-1", text="x"))
+        with self.assertRaisesRegex(actions.Refused, "say what stopped it"):
+            actions.not_drawn(ux, args(story="sc-1", text=" \n"))
+        self.assertIn("stays on the list",
+                      actions.not_drawn(ux, args(story="sc-1", text="The canvas\nis full.")))
+        self.assertEqual(store.notes(self.db, "ux", 1)[0]["note"],
+                         "Not drawn: The canvas is full.")
+        with mock.patch("builtins.print") as said:
+            cli.cmd_drawings(mock.Mock(db=self.db), args())
+        self.assertIn("The canvas is full.", said.call_args_list[1].args[0])
+        with self.assertRaises(actions.Refused):
+            actions.not_drawn(self.as_("pm"), args(story="sc-1", text="x"))
+
     def test_the_list_prints_oldest_first_with_each_prompt(self):
         store.add_drawing(self.db, 2, "Later", "/soirely-designer two", 20)
         store.add_drawing(self.db, 1, "Sooner", "/soirely-designer one\nStates: empty", 10)

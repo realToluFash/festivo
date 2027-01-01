@@ -16,6 +16,7 @@ import { Row } from '../../components/Summary.tsx';
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { Shown, TypedBox } from '../requiredFields/RequiredParts.tsx';
 import {
   ACCESS,
   ALLERGENS,
@@ -334,6 +335,8 @@ export function NeedsChips({ needs, testID }: { needs: Needs; testID: string }) 
   );
 }
 
+type ShownView = (view: ViewInstance | null) => void;
+
 export type NeedsRefs = Record<NeedsField, RefObject<TextInputInstance | null>>;
 
 export function NeedsSection({
@@ -343,7 +346,9 @@ export function NeedsSection({
   open,
   onToggle,
   lines,
+  marks = { note: W.optional },
   refs,
+  shown,
   testID,
 }: {
   title: string;
@@ -352,7 +357,11 @@ export function NeedsSection({
   open: boolean;
   onToggle: () => void;
   lines: Partial<Record<NeedsField, string>>;
+  /** The word beside a ticked Other's own field, and beside the Private note. */
+  marks?: { other?: string | undefined; note?: string | undefined };
   refs?: NeedsRefs;
+  /** Takes each field's whole view, label to error, for the refusal that brings it into sight. */
+  shown?: (field: NeedsField) => ShownView;
   testID: string;
 }) {
   const wide = useShellLayout() === 'landscape';
@@ -420,8 +429,10 @@ export function NeedsSection({
               value: needs.otherAllergy,
               onChange: (otherAllergy) => typeIn({ ...needs, otherAllergy }),
               error: lines.otherAllergy ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherAllergy}
+            otherShown={shown?.('otherAllergy')}
             wide={wide}
             testID={`${testID}.allergies`}
           />
@@ -437,8 +448,10 @@ export function NeedsSection({
               value: needs.otherDiet,
               onChange: (otherDiet) => typeIn({ ...needs, otherDiet }),
               error: lines.otherDiet ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherDiet}
+            otherShown={shown?.('otherDiet')}
             wide={wide}
             testID={`${testID}.diet`}
           />
@@ -454,34 +467,40 @@ export function NeedsSection({
               value: needs.otherAccess,
               onChange: (otherAccess) => typeIn({ ...needs, otherAccess }),
               error: lines.otherAccess ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherAccess}
+            otherShown={shown?.('otherAccess')}
             wide={wide}
             testID={`${testID}.access`}
           />
-          <View style={styles.tight}>
-            <Field
-              label={NW.privateNote}
-              pill={W.optional}
-              error={lines.note ?? null}
-              help={NW.noteHint}
-            >
-              <TextField
-                ref={refs?.note}
-                value={needs.note}
-                wrong={lines.note != null}
-                multiline
-                style={styles.note}
-                onChangeText={(note) => typeIn({ ...needs, note })}
-                accessibilityLabel={NW.privateNote}
-                aria-invalid={lines.note != null}
-                testID={`${testID}.note`}
-              />
-            </Field>
-            <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
-              {NW.noteCount(lengthOf(needs.note))}
-            </Text>
-          </View>
+          <Shown shown={shown?.('note')}>
+            <View style={styles.tight}>
+              <Field
+                label={NW.privateNote}
+                pill={marks.note}
+                error={lines.note ?? null}
+                help={NW.noteHint}
+              >
+                <TypedBox>
+                  <TextField
+                    ref={refs?.note}
+                    value={needs.note}
+                    wrong={lines.note != null}
+                    multiline
+                    style={styles.note}
+                    onChangeText={(note) => typeIn({ ...needs, note })}
+                    accessibilityLabel={NW.privateNote}
+                    aria-invalid={lines.note != null}
+                    testID={`${testID}.note`}
+                  />
+                </TypedBox>
+              </Field>
+              <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
+                {NW.noteCount(lengthOf(needs.note))}
+              </Text>
+            </View>
+          </Shown>
         </View>
       )}
     </View>
@@ -498,6 +517,7 @@ function NeedsGroup<T extends string>({
   onTick,
   other,
   otherRef,
+  otherShown,
   wide,
   testID,
 }: {
@@ -513,8 +533,10 @@ function NeedsGroup<T extends string>({
     value: string;
     onChange: (value: string) => void;
     error: string | null;
+    pill: string | undefined;
   };
   otherRef: RefObject<TextInputInstance | null> | undefined;
+  otherShown: ShownView | undefined;
   wide: boolean;
   testID: string;
 }) {
@@ -554,17 +576,21 @@ function NeedsGroup<T extends string>({
         ))}
       </View>
       {otherOn && (
-        <Field label={other.label} error={other.error}>
-          <TextField
-            ref={field}
-            value={other.value}
-            wrong={other.error != null}
-            onChangeText={other.onChange}
-            accessibilityLabel={other.label}
-            aria-invalid={other.error != null}
-            testID={`${testID}.other`}
-          />
-        </Field>
+        <Shown shown={otherShown}>
+          <Field label={other.label} pill={other.pill} error={other.error}>
+            <TypedBox>
+              <TextField
+                ref={field}
+                value={other.value}
+                wrong={other.error != null}
+                onChangeText={other.onChange}
+                accessibilityLabel={other.label}
+                aria-invalid={other.error != null}
+                testID={`${testID}.other`}
+              />
+            </TypedBox>
+          </Field>
+        </Shown>
       )}
     </View>
   );

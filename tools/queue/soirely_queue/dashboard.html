@@ -2411,6 +2411,9 @@
           return `<div class="tags"><span class="pill good live">Drawing now</span>
       ${now.session_id ? `<a class="session" href="${esc(sessionHref(now.session_id))}">ux-draw: watch it work</a>` : `<span class="tag">session ${esc(now.session)}</span>`}<span class="tag">started ${since(now.at)}</span>
       ${tries ? `<span class="tag">try ${tries + 1} of ${sq.max_tries}</span>` : ''}</div>`;
+        const why = (sq.not_drawn || {})[String(w.story_id)];
+        if (why)
+          return `<div class="owner"><b>Not drawn:</b> ${esc(why)} It waits for a new prompt.</div>`;
         if (tries >= sq.max_tries)
           return `<div class="tags"><span class="pill critical">Failed ${tries} times</span>
       <span class="tag">draw it by hand: paste the prompt</span></div>`;
