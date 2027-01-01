@@ -879,6 +879,46 @@ describe('the review of a resend', () => {
     expect(find(REVIEW)).toBeNull();
   });
 
+  it.each([by('whatsapp'), by('email'), `${REVIEW}.change`])(
+    'refuses on %s a finger held through the check or still coming down, and takes the next one',
+    async (control) => {
+      open('resend-both-change');
+      const ticks = () => [by('whatsapp'), by('email')].map((one) => there(one).ariaChecked);
+      const was = ticks();
+      tap(SEND);
+      await wait(300);
+      touch(control, 'pointerdown');
+      await wait(3 * SAVED_MS);
+      expect(find(NOTICE)).not.toBeNull();
+      touch(control, 'pointerup');
+      press(control);
+      for (let taps = 0; taps < 3; taps += 1) {
+        tap(control);
+        await wait(500);
+      }
+      await wait(COUNTED_MS);
+      expect([find(NOTICE) != null, ticks()]).toEqual([true, was]);
+
+      tap(control);
+      await wait(COUNTED_MS);
+      expect(find(NOTICE)).toBeNull();
+    },
+  );
+
+  it('takes one channel straight after another, and one whose finger is down as the count lands', async () => {
+    open('resend-both-change');
+    const ticked = () => [by('sms'), by('whatsapp')].map((one) => there(one).ariaChecked);
+    expect(ticked()).toEqual(['true', 'false']);
+    tap(by('sms'));
+    touch(by('whatsapp'), 'pointerdown');
+    await wait(COUNTED_MS);
+    touch(by('whatsapp'), 'pointerup');
+    press(by('whatsapp'));
+    await wait(COUNTED_MS);
+
+    expect(ticked()).toEqual(['false', 'true']);
+  });
+
   it.each(['leaves', 'is cancelled'] as const)(
     'takes a key after a pointer that came down on Send and %s',
     async (ends) => {

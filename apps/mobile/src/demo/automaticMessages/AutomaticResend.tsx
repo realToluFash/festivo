@@ -289,13 +289,17 @@ function Review({
   const forms = useMemo(() => formsOf(speech, receipt, opened), [speech, receipt, opened]);
   const { keeps, part, onPart } = useKept(usable);
   const sent = sentOf(setup, receipt);
-  const { touches, pressedOn } = usePressedOn(waits == null ? saying : null, found != null);
   const checking = waits?.for === 'check';
+  const { touches, pressedOn, aimed } = usePressedOn(checking ? null : saying, found != null);
+  /** A check's notice moves every control of the card. A count, which comes after each channel, moves none. */
+  const meant = (one: Act) => () => {
+    if (found == null ? aimed() : pressedOn() === saying) act(one);
+  };
   const send = () => act({ do: 'who', act: { do: 'sendAll', saying: pressedOn() } });
-  const onAll = () => act({ do: 'who', act: { do: 'namesAll' } });
+  const onAll = meant({ do: 'who', act: { do: 'namesAll' } });
 
   return (
-    <View style={styles.card} testID="demo.automatic.resend.card">
+    <View style={styles.card} testID="demo.automatic.resend.card" {...touches}>
       {nobody != null ? (
         <>
           <Words
@@ -356,7 +360,7 @@ function Review({
               on={ticked.includes(channel)}
               alone
               disabled={checking || isHeld(setup, who, channel)}
-              onPress={() => act({ do: 'who', act: { do: 'tick', channel } })}
+              onPress={meant({ do: 'who', act: { do: 'tick', channel } })}
               testID={`demo.automatic.resend.by.${channel}`}
             />
           ))}
@@ -371,13 +375,13 @@ function Review({
               words={form ?? words}
               all={form == null && namesAll}
               onAll={onAll}
-              onLists={() => act({ do: 'lists' })}
+              onLists={meant({ do: 'lists' })}
               lists={form == null ? hold('who.lists') : null}
             />
           )}
         </Room>
       )}
-      <View style={styles.actions} onLayout={onPart('actions')} {...touches}>
+      <View style={styles.actions} onLayout={onPart('actions')}>
         {nobody == null && (
           <WideButton
             label={words.send}
@@ -392,7 +396,7 @@ function Review({
         <LinkButton
           label={t('eventMessages.changeIt')}
           hint={nobody?.guidance}
-          onPress={() => act({ do: 'who', act: { do: 'resendBack' } })}
+          onPress={meant({ do: 'who', act: { do: 'resendBack' } })}
           testID="demo.automatic.resend.change"
         />
       </View>
