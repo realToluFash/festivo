@@ -5,7 +5,7 @@ import { OverviewAside } from './OverviewAssistant.tsx';
 import { type OverviewState, overviewStart, overviewStateOf } from './overviewAnswers.ts';
 import { EventNotLoaded, KeptBox, KeptProvider } from './KeptOffline.tsx';
 import { type Kept, type TabStart, clockWords, tabStartOf, useKept } from './tabKept.ts';
-import { calledOff, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
+import { calledOff, currencyLabel, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -19,7 +19,6 @@ import {
   type SampleEvent,
   AREAS,
   COMING,
-  currencyLabel,
   EVENT_WORDS as W,
   TYPE_WORDS,
   areaOf,
@@ -1347,7 +1346,7 @@ function Details({
             event.hosts.length === 0 ? `${W.hostedBy} · ${W.noHostsLine}` : W.hostedBy,
           )}
           {row('type', <Lead name="events" />, TYPE_WORDS[event.type], W.type)}
-          {row('currency', <Lead name="wallet" />, currencyLabel(event.currency), W.currency)}
+          {row('currency', <Lead name="wallet" />, currencyLabel(event.currency, 'en'), W.currency)}
           <FromEnquiryRow eventId={event.id} />
         </ul>
       </section>

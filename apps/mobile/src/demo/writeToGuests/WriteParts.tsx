@@ -13,7 +13,7 @@ import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { type KitGlyph, KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
-import { Measured } from '../Measured.tsx';
+import { Measured } from '../../components/Measured.tsx';
 import {
   AtFirstLine,
   Hairline,

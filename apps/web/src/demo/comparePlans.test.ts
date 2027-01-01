@@ -18,6 +18,7 @@ import {
   changesFor,
   limitCell,
   moveDue,
+  overFree,
   priceLines,
   renewalAfter,
   seesPlans,
@@ -25,6 +26,7 @@ import {
   taxLine,
   yearlyDue,
 } from './comparePlans.ts';
+import { CEILING } from './eventCeiling.ts';
 
 describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
   it('offers Talk to us on a contract plan and Upgrade only on a self-serve one', () => {
@@ -101,6 +103,40 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     expect(limitCell(CATALOGUE.enterprise, 'seats', 'fr-FR', 'fr')).toBe('Illimité');
     expect(limitCell(CATALOGUE.free, 'storageGb', 'en-US', 'en')).toBe('2 GB');
   });
+
+  it('gives the paid plans the most people an event holds, as Pricing does (sc-223959)', () => {
+    const row = (locale: string, lang: 'en' | 'fr') =>
+      PLAN_ORDER.map((key) => limitCell(CATALOGUE[key], 'peoplePerEvent', locale, lang));
+
+    expect(row('en-GB', 'en')).toEqual(['100', '10,000', '10,000', '10,000']);
+    expect(row('fr-FR', 'fr')).toEqual(['100', ...Array(3).fill('10\u202f000')]);
+  });
+
+  it.each(['solo', 'agency', 'enterprise'] as const)(
+    'gives the most an event holds on %s, and promises no event more room (sc-223959, CAP-01)',
+    (key) => {
+      const lines = (people: readonly number[], locale: string, lang: 'en' | 'fr') => {
+        const meter = { ...FREE_METER, overPeople: overFree(people) };
+
+        return changesFor(CATALOGUE[key], CATALOGUE.free, meter, locale, lang);
+      };
+      const full = [CEILING];
+      const mixed = [100, 101, CEILING];
+
+      expect(lines(full, 'en-GB', 'en')).toContain(
+        '1 of your events has more than 100 people. Each event on this plan can have up to 10,000 people, including companion places.',
+      );
+      expect(lines(mixed, 'en-GB', 'en')).toContain(
+        '2 of your events have more than 100 people. Each event on this plan can have up to 10,000 people, including companion places.',
+      );
+      expect(lines(full, 'fr-FR', 'fr')).toContain(
+        '1 de vos événements compte plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à 10\u202f000 personnes, places d’accompagnants comprises.',
+      );
+      expect(lines(mixed, 'fr-FR', 'fr')).toContain(
+        '2 de vos événements comptent plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à 10\u202f000 personnes, places d’accompagnants comprises.',
+      );
+    },
+  );
 
   it('writes storage in the locale’s unit, as Plan and billing does (qa4 #117485)', () => {
     expect(limitCell(CATALOGUE.free, 'storageGb', 'fr-FR', 'fr')).toBe('2\u202fGo');

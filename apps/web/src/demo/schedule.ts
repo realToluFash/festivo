@@ -1005,7 +1005,7 @@ export function narrowItems(): Item[] {
 const narrow = (name: string, over: Partial<ScheduleStart> = {}): ScheduleStart =>
   start({ ...longCourse(LONG_PT, name), items: narrowItems(), ...over });
 
-/** sc-220062's rows from 641 to 720 px: plain, a long course name, a short one that fits, and a long title with a long hyphenated owner. */
+/** sc-220062's rows from 641 to 720 px, and sc-221811's to 1022 px: plain, a long course name, a short one that fits, and a long title with a long hyphenated owner. */
 const cardItems = (): Item[] => [
   ...narrowItems().filter((one) => ['plain', 'course'].includes(one.id)),
   item('short', 'Cake', '2026-11-06T19:15', 15, null, 'Ngozi Obi', 'Aunt', { course: 'k3' }),
@@ -1015,10 +1015,14 @@ const cardItems = (): Item[] => [
 /** The table's own words as the product writes them, so the demo is measured on the real lengths (sc-216033). */
 export function tableWords(locale: string): {
   starts: string;
+  lasts: string;
   item: string;
+  owner: string;
+  role: string;
   fixed: string;
   shown: string;
   move: string;
+  moveOf: (title: string) => string;
   courseTag: (name: string) => string;
   marks: Readonly<Record<Mark, string>>;
 } {
@@ -1026,10 +1030,14 @@ export function tableWords(locale: string): {
 
   return {
     starts: t('schedule.starts'),
+    lasts: t('schedule.lasts'),
     item: t('schedule.item'),
+    owner: t('schedule.owner'),
+    role: t('schedule.role'),
     fixed: t('schedule.fixed'),
     shown: t('schedule.shown'),
     move: t('runMove.move'),
+    moveOf: (title) => t('runMove.moveOf', { title }),
     courseTag: (name) => t('schedule.courseTag', { name }),
     marks: { done: t('runView.done'), running: t('night.now'), skipped: t('night.rowSkipped') },
   };
@@ -1042,6 +1050,7 @@ export function crumbWords(locale: string): {
   title: string;
   run: string;
   views: string;
+  assistant: { assistant: string; unavailable: string };
 } {
   const t = i18next.getFixedT(locale.slice(0, 2));
 
@@ -1051,6 +1060,7 @@ export function crumbWords(locale: string): {
     title: t('schedule.title'),
     run: t('runView.title'),
     views: t('night.switch'),
+    assistant: { assistant: t('assistant.title'), unavailable: t('assistant.unavailable') },
   };
 }
 
@@ -1883,6 +1893,16 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
     ]),
   },
   {
+    name: 'At 641, 750 and 799, the breadcrumb and switch beside the sidebar (sc-223248)',
+    states: [
+      link('narrowNight'),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt('narrowNight', `locale=${locale}`),
+        name: `${STATES.narrowNight().name}, in ${locale}`,
+      })),
+    ],
+  },
+  {
     name: 'At 641, 680 and 720, long rows stay inside the card (sc-220062)',
     states: (['card', 'cardReadOnly'] as const).flatMap((state) => [
       link(state),
@@ -1891,6 +1911,23 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         name: `${STATES[state]().name}, in ${locale}`,
       })),
     ]),
+  },
+  {
+    name: 'At 721, 1000 and 1022, the same rows stay inside the card (sc-221811)',
+    states: (['card', 'cardReadOnly'] as const).flatMap((state) => [
+      link(state),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt(state, `locale=${locale}`),
+        name: `${STATES[state]().name}, in ${locale}`,
+      })),
+    ]),
+  },
+  {
+    name: 'At 1023, 1030 and 1040 in French, five rows keep the owner inside the card (sc-224581)',
+    states: (['narrow', 'narrowReadOnly'] as const).map((state) => ({
+      to: scheduleAt(state, 'locale=fr-FR'),
+      name: `${STATES[state]().name}, in fr-FR`,
+    })),
   },
   {
     name: 'The day tabs keep their words whole, from 375 to 1440 (sc-64803)',

@@ -87,7 +87,7 @@ vi.mock('../layerHooks.ts', async () => ({
   useRise: () => 0,
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
-vi.mock('../Measured.tsx', () => ({
+vi.mock('../../components/Measured.tsx', () => ({
   Measured: ({ children }: { children: ReactNode }) => <aside data-unheard>{children}</aside>,
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);

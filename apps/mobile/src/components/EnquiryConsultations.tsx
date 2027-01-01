@@ -40,7 +40,7 @@ import { SelectBox } from './EventEdits.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { SheetBody } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
-import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
+import { MomentBox, type Picking, pick } from './MomentPick.tsx';
 import { useSendingWords } from './ReadOut.tsx';
 import { useBroughtIntoViewOn } from './Screen.tsx';
 import { Text } from './Text.tsx';
@@ -339,6 +339,7 @@ export function ConsultationForm({
   onClose,
   onDone,
   onNotOpen,
+  onPicking,
 }: {
   organisationId: string;
   enquiry: Enquiry;
@@ -346,6 +347,8 @@ export function ConsultationForm({
   onClose: () => void;
   onDone: (next: Enquiry) => void;
   onNotOpen: () => void;
+  /** Opens the calendar or the clock, which needs the whole window and not the form's part of it. */
+  onPicking: (picking: Picking) => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -364,7 +367,6 @@ export function ConsultationForm({
     change == null ? t('enquiries.consultations.booking') : t('enquiries.consultations.saving');
   const sendingSaid = useSendingWords(saving ? sendingWords : undefined);
   const [failed, setFailed] = useState(false);
-  const [picking, setPicking] = useState<Picking | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
   const [people, setPeople] = useState<EnquiryPerson[]>([]);
   useSystemBack(zonesOpen, () => setZonesOpen(false));
@@ -457,7 +459,7 @@ export function ConsultationForm({
         field: { date: draft.date, time: draft.time },
         take: (next) => set(next, true),
       },
-      setPicking,
+      onPicking,
     );
   const choices = leaderChoices(people, leader, enquiry.assignedTo);
 
@@ -672,9 +674,6 @@ export function ConsultationForm({
           testID="consultations.form.go"
         />
       </SheetBody>
-      {picking != null && (
-        <PickerLayer picking={picking} locale={locale} onClose={() => setPicking(null)} />
-      )}
     </View>
   );
 }

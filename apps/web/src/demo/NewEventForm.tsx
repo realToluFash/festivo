@@ -55,7 +55,7 @@ import {
 } from './newEvent.ts';
 import { useCoverPick } from './useCoverPick.tsx';
 import { PictureShown, WholePictureFields } from './HostCard.tsx';
-import { HOST_CARD_WORDS as C, pictureOf } from './hostCard.ts';
+import { pictureOf } from './hostCard.ts';
 import { type Filling, currencyHelp } from './enquiryToEvent.ts';
 import { FilledNotice, LeadBlock } from './NewEventFromEnquiry.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -140,10 +140,11 @@ export function NewEventForm({
   const [tried, setTried] = useState(state === 'refused');
   const [status, setStatus] = useState<Status>(() => statusOf(state));
   const whole = state === 'whole' || state === 'wholeSmall';
-  const cover = useCoverPick(chosen, state === 'photoSendFailed' ? W.uploadFailed : null, whole);
+  const cover = useCoverPick(chosen, state === 'photoSendFailed' ? W.uploadFailed : null);
   const [sending, setSending] = useState(() => state != null && SENDING_STATES.includes(state));
   const [lost, setLost] = useState<string | null>(null);
   const sends = useRef(0);
+  const copied = useRef(pictureOf(null, null));
   const timers = useRef<number[]>([]);
   const slowFirst = useRef(state === 'photoSending' || state === 'photoSendLost');
   const pressed = useRef(state === 'photoSendingCreating');
@@ -258,7 +259,7 @@ export function NewEventForm({
         void navigate(
           opens,
           state === 'photoRefused'
-            ? { state: { noPhoto: N.createdWithout(W.refusedDimensions) } }
+            ? { state: { noPhoto: N.createdWithout(W.refusedType) } }
             : lost != null
               ? { state: { noPhoto: N.createdWithout(lost) } }
               : undefined,
@@ -281,11 +282,14 @@ export function NewEventForm({
     size: { width: number; height: number } | null,
     url: string | null,
   ): void {
-    if (whole) return change({ ...CHOSEN, picture: pictureOf(url, size), guests: false });
-    if (sentForCopy(file)) return send(state !== 'photoSendLost');
+    if (whole) return change({ ...CHOSEN, picture: pictureOf(url, size) });
+    if (sentForCopy(file)) {
+      copied.current = pictureOf(url, size);
+      return send(state !== 'photoSendLost');
+    }
     sends.current += 1;
     setSending(false);
-    change(CHOSEN);
+    change(size == null ? CHOSEN : { ...CHOSEN, picture: pictureOf(url, size) });
   }
 
   function send(lands: boolean): void {
@@ -300,8 +304,11 @@ export function NewEventForm({
   function settle(mine: number, lands: boolean): void {
     if (mine !== sends.current) return;
     setSending(false);
-    if (lands) cover.setRefusal(null);
-    if (lands) return pressed.current ? setTyped((was) => ({ ...was, ...CHOSEN })) : change(CHOSEN);
+    if (lands) {
+      cover.setRefusal(null);
+      const landed = { ...CHOSEN, picture: copied.current };
+      return pressed.current ? setTyped((was) => ({ ...was, ...landed })) : change(landed);
+    }
     if (pressed.current) return setLost(W.uploadFailed);
     cover.setRefusal(W.uploadFailed);
   }
@@ -473,12 +480,12 @@ export function NewEventForm({
               onPosition={(position) => change({ position })}
               description={typed.described}
               onDescription={(described) => change({ described })}
-              guests={typed.guests === true}
+              guests={typed.guests}
               onGuests={(guests) => change({ guests })}
               tooLong={tried && coverRefusalOf(typed) != null}
               describeRef={describeRef}
               onChange={cover.pick}
-              onRemove={() => change({ ...NO_PHOTO, picture: null, guests: false })}
+              onRemove={() => change(NO_PHOTO)}
               off={busy}
             />
           </>
@@ -499,7 +506,7 @@ export function NewEventForm({
             words={{
               line: W.coverLine,
               upload: W.upload,
-              accepted: whole ? C.accepted : W.accepted,
+              accepted: W.accepted,
             }}
             refusal={cover.refusal}
             off={busy}

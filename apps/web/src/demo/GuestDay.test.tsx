@@ -91,7 +91,9 @@ describe('the guest’s page on the event’s day (sc-24381)', () => {
     await guest('onTheDay');
     const where = screen.getByRole('heading', { name: 'Where' }).closest('section')!;
 
-    expect(screen.getByText(/^Thu, Nov 5$/u)).toBeDefined();
+    expect(document.querySelector('.gp-cover-line')?.textContent).toMatch(
+      /^Thu, Nov 5\s–\sSat, Nov 7$/u,
+    );
     expect(screen.getAllByText('The Landmark')).toHaveLength(1);
     expect(screen.getAllByText('222 Marylebone Road, London NW1 6JQ')).toHaveLength(1);
     expect(screen.getAllByText('18:00')).toHaveLength(1);
@@ -176,7 +178,9 @@ describe('the guest’s page on the event’s day (sc-24381)', () => {
     await guest('onTheDayNoWhere');
 
     expect(headings()).toEqual(['Your code', 'Your answer']);
-    expect(screen.getByText(/^Thu, Nov 5 · 18:00$/u)).toBeDefined();
+    expect(document.querySelector('.gp-cover-line')?.textContent).toMatch(
+      /^Thu, Nov 5\s–\sSat, Nov 7\s· 18:00$/u,
+    );
   });
 
   it.each(['onTheDayNotComing', 'onTheDayNotSure', 'onTheDayNoAnswer', 'theDayBefore'])(

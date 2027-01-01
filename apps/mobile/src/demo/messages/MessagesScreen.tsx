@@ -1299,26 +1299,30 @@ export function MessagesScreen({
             {m.open != null && !autoSentOpen && !heldOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
-                  <View style={[styles.fill, styles.phoneReached, { paddingTop: insets.top }]}>
-                    {reached(
-                      m.open.of,
-                      <View style={styles.reachedTop}>
-                        <Back label={W.back} onPress={() => dispatch({ type: 'back' })} />
-                      </View>,
-                      <View style={styles.reachedTitle}>
-                        <Text
-                          ref={headRef}
-                          size={26}
-                          weight="bold"
-                          accessibilityRole="header"
-                          style={styles.title}
-                        >
-                          {reachedTitle(m, m.open.of)}
-                        </Text>
-                        {reachedHow(m.open.of)}
-                      </View>,
-                      Math.max(insets.bottom, tokens.spaceLg),
-                    )}
+                  <View
+                    style={[styles.fill, { paddingTop: insets.top }, sideInsets('phone', insets)]}
+                  >
+                    <View style={[styles.fill, styles.phoneReached]}>
+                      {reached(
+                        m.open.of,
+                        <View style={styles.reachedTop}>
+                          <Back label={W.back} onPress={() => dispatch({ type: 'back' })} />
+                        </View>,
+                        <View style={styles.reachedTitle}>
+                          <Text
+                            ref={headRef}
+                            size={26}
+                            weight="bold"
+                            accessibilityRole="header"
+                            style={styles.title}
+                          >
+                            {reachedTitle(m, m.open.of)}
+                          </Text>
+                          {reachedHow(m.open.of)}
+                        </View>,
+                        Math.max(insets.bottom, tokens.spaceLg),
+                      )}
+                    </View>
                   </View>
                 ) : (
                   <PhoneConversation

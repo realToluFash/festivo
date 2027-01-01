@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { type Lang, codePath, wordsFor } from './guest.ts';
 import {
+  CONTACT,
   type Device,
   type Face,
   ISSUER,
@@ -233,6 +234,22 @@ export function WalletPassPage() {
               </div>
             </dl>
             <p className="wl-back-line">{words.latest}</p>
+            {face === 'apple-back' && (
+              <dl className="wl-back">
+                <div className="wl-back-row">
+                  <dt className="visually-hidden">{words.addressLabel}</dt>
+                  <dd>{CONTACT.address}</dd>
+                </div>
+                <div className="wl-back-row">
+                  <dt className="visually-hidden">{words.emailLabel}</dt>
+                  <dd>{CONTACT.email}</dd>
+                </div>
+                <div className="wl-back-row">
+                  <dt className="visually-hidden">{words.phoneLabel}</dt>
+                  <dd>{CONTACT.phone}</dd>
+                </div>
+              </dl>
+            )}
           </section>
         )}
 
@@ -241,6 +258,12 @@ export function WalletPassPage() {
             <p>
               VoiceOver reads the pass as: <q>{words.description(full.event)}</q> (Apple’s
               description, unseen).
+            </p>
+          )}
+          {face === 'apple-back' && (
+            <p>
+              The phone number is a sample. The owner chooses the real one before any real pass.
+              Never ship this number.
             </p>
           )}
           {face === 'apple' && (

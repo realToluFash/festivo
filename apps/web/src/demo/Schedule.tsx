@@ -15,8 +15,8 @@ import { Glyph } from '../components/Glyph.tsx';
 import { type Tell, TextAction } from '../components/SettingsParts.tsx';
 import { Toast } from '../components/Toast.tsx';
 import { DemoBell } from './DemoBell.tsx';
-import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
-import { panelStateOf, startOf } from './assistantPanel.ts';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { AREA_NAMES, panelStateOf, startOf } from './assistantPanel.ts';
 import { RunAside } from './RunningOrder.tsx';
 import { runStart, runStateOf } from './runningOrder.ts';
 import { EventsShell } from './EventParts.tsx';
@@ -228,7 +228,18 @@ function ScheduleAt({
       )}
       renderAside={
         run == null
-          ? undefined
+          ? first.running === true
+            ? (tell, covered) => (
+                <AssistantAside
+                  start={startOf('closed')}
+                  eventId={event.id}
+                  eventName={event.name}
+                  areaName={AREA_NAMES.schedule}
+                  tell={tell}
+                  inert={covered}
+                />
+              )
+            : undefined
           : (tell, covered) => (
               <RunAside
                 start={run}
@@ -260,10 +271,12 @@ function ScheduleAt({
     </EventsShell>
   );
 
-  return run == null ? (
-    page
-  ) : (
-    <AssistantProvider start={startOf(panelStateOf('empty'))}>{page}</AssistantProvider>
+  if (run == null && first.running !== true) return page;
+
+  return (
+    <AssistantProvider start={startOf(run == null ? 'closed' : panelStateOf('empty'))}>
+      {page}
+    </AssistantProvider>
   );
 }
 
@@ -336,8 +349,10 @@ function ScheduleCrumbs({
           <Link to={nightAtUrl(undefined, back)}>{words.run}</Link>
         </nav>
       )}
-      <AssistantButton />
-      <DemoBell tell={tell} />
+      <div className="ap-top">
+        <AssistantButton words={words.assistant} />
+        <DemoBell tell={tell} />
+      </div>
     </div>
   );
 }
@@ -1313,13 +1328,14 @@ function PlaceTable({
         </h2>
         <p className="mn-sub ro-place-count">{RW.items(items.length)}</p>
       </div>
-      <div className="ro-fit">
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls sideways, so a keyboard has to reach it (WCAG 2.2 §2.1.1). */}
+      <div className="ro-fit" tabIndex={0} role="group" aria-labelledby={id}>
         <table className="ro-table" aria-labelledby={id}>
           <thead>
             <tr className={move?.dropAt === 'start' ? 'is-drop' : undefined} {...over('start')}>
               {move != null && (
                 <th scope="col" className="ro-handle">
-                  <span className="visually-hidden">{MW.move}</span>
+                  <span className="visually-hidden">{words.move}</span>
                 </th>
               )}
               <th scope="col" className="ro-starts">
@@ -1327,11 +1343,11 @@ function PlaceTable({
                 {dropWords('start')}
               </th>
               <th scope="col" className="ro-wide ro-lasts">
-                {RW.lasts}
+                {words.lasts}
               </th>
               <th scope="col">{words.item}</th>
               <th scope="col" className="ro-wide ro-owner">
-                {ownersErased ? RW.role : RW.owner}
+                {ownersErased ? words.role : words.owner}
               </th>
             </tr>
           </thead>
@@ -1451,7 +1467,7 @@ const MARK_GLYPH = { done: 'tick', running: 'clock', skipped: 'slash' } as const
 function MoveCell({
   one,
   move,
-  words: { marks, move: word },
+  words: { marks, move: word, moveOf },
 }: {
   one: Item;
   move: RowMove;
@@ -1472,7 +1488,7 @@ function MoveCell({
       id={`ro-grip-${one.id}`}
       type="button"
       className="ro-grip"
-      aria-label={MW.moveOf(one.title)}
+      aria-label={moveOf(one.title)}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';

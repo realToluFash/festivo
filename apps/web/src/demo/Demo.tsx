@@ -113,6 +113,7 @@ import { GUEST_DAY_PAGES } from './guestDay.ts';
 import { GUEST_PROGRAMME_PAGES } from './guestProgramme.ts';
 import { GUEST_TABLE_PAGES } from './guestTable.ts';
 import { GUEST_NOTE_PAGES } from './guestNote.ts';
+import { GUEST_DATES_PAGES } from './guestDates.ts';
 import { GUEST_LINK_PAGES } from './guestLink.ts';
 import { GUEST_CHANGE_PAGES } from './guestChange.ts';
 import { Guests } from './Guests.tsx';
@@ -689,6 +690,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={GUEST_KITCHEN_PAGES} />
           <h3>The host’s arrival note on the guest’s page · sc-24385 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_NOTE_PAGES} />
+          <h3>
+            The event’s first and last day, on the guest’s page · sc-219529 · 320, phone, tablet
+            portrait, tablet landscape and desk
+          </h3>
+          <BoardPages pages={GUEST_DATES_PAGES} />
           <h3>A change’s note in the guest’s Messages · sc-4330 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_CHANGE_PAGES} />
           <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
