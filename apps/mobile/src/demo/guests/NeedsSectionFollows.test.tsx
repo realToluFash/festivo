@@ -51,7 +51,11 @@ vi.mock('../../components/Text.tsx', () => ({ Text: Drawn }));
 vi.mock('../../components/Summary.tsx', () => ({ Row: () => null }));
 vi.mock('../../components/AccountCard.tsx', () => ({ LineIcon: () => null }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => {} }));
-vi.mock('../../components/settingsShell.ts', () => ({ useShell: () => ({ layout: 'phone' }) }));
+vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
+vi.mock('../requiredFields/RequiredParts.tsx', () => ({
+  Shown: ({ children }: { children?: ReactNode }) => children,
+  TypedBox: ({ children }: { children?: ReactNode }) => children,
+}));
 vi.mock('./useOtherCursor.ts', () => ({
   useOtherCursor: (_on: boolean, _field: unknown, onTick: unknown) => onTick,
 }));
