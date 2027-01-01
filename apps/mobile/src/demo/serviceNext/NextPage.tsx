@@ -206,7 +206,6 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
     ) : (
       !view.onSection && <NoSection lead={floor.floorLead ?? null} />
     );
-  // What the Undo line stands over, and is left to when it goes.
   const zone = (children: ReactNode) => (
     <PressZone stands={now.gone} moved={(pageY) => pageY >= above} style={styles.cards}>
       {children}

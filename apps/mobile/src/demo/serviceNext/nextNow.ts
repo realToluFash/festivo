@@ -52,7 +52,6 @@ export interface OpenAsk {
   /** Who was still to answer as it opened: a guest the floor lead chose for since keeps their place in it. */
   guests: readonly string[];
   late: Readonly<Record<string, Late>>;
-  /** As it was opened: it stays to be answered or closed once the floor lead has chosen for everyone in it. */
   opened: NextAsk;
 }
 
