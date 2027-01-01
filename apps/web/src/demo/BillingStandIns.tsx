@@ -82,7 +82,7 @@ export function HostedStandIn({
 }) {
   const passed: ReactNode[] =
     hosted.kind === 'update'
-      ? [`The customer: ${called}’ billing account`, 'The subscription']
+      ? [`The customer: the billing account of ${called}`, 'The subscription']
       : hosted.kind === 'plan'
         ? [
             `The catalogue item: ${COMPARE_WORDS.en.names[hosted.plan ?? 'enterprise']}, ${(hosted.period === 'year' ? COMPARE_WORDS.en.perYear : COMPARE_WORDS.en.perMonth)(money(catalogue[hosted.plan ?? 'enterprise'].prices[currency][hosted.period ?? 'month'], currency, locale))}`,
@@ -90,13 +90,13 @@ export function HostedStandIn({
             ...(country == null
               ? []
               : [`The address country: ${countryName(country, 'en')}, filled in`]),
-            `The customer: ${called}’ billing account`,
+            `The customer: the billing account of ${called}`,
             `The organisation: ${called}`,
           ]
         : [
             `The catalogue item: ${creditsWord(hosted.pack.credits, locale)}, ${money(hosted.pack.price[currency], currency, locale)}`,
             `The currency: ${currency}`,
-            `The customer: ${called}’ billing account`,
+            `The customer: the billing account of ${called}`,
             `The organisation: ${called}`,
           ];
 

@@ -33,6 +33,7 @@ import { ORGS, baStartOf, orgOf } from './billingAccount.ts';
 import { type AState, isEnded } from './planBillingA.ts';
 import { ORGANISATION } from './readOnly.ts';
 import { ENDED_EVENTS } from './readOnlyRecovery.ts';
+import type { PurchaseStart } from './outstandingPurchase.ts';
 import type { PlanChangeStart } from './planChange.ts';
 import type { Lang } from './credits.ts';
 import { PersonalTile } from './SchemeArt.tsx';
@@ -85,7 +86,7 @@ export function Settings({
   reminders?: boolean;
   page?: DataControlPage;
   sso?: boolean;
-  billing?: { state: AState; lang: Lang; change?: PlanChangeStart };
+  billing?: { state: AState; lang: Lang; change?: PlanChangeStart; purchase?: PurchaseStart };
 }) {
   const [params] = useSearchParams();
   const state = params.get('state') ?? '';
@@ -101,7 +102,7 @@ export function Settings({
   const seen = useMemo(() => underSavedName(viewer, names), [viewer, names]);
   useSwitcherStart();
   const ended = billing != null && isEnded(billing.state);
-  useNamedIre(ended ? ORGANISATION : null);
+  useNamedIre(ended ? (billing.purchase?.organisation ?? ORGANISATION) : null);
   useState(() => {
     if (billing == null) return;
     const here = orgOf(baStartOf(billing.state).here);
@@ -165,10 +166,11 @@ export function Settings({
                 </div>
               ) : open === 'billing' && billing != null ? (
                 <PlanBillingA
-                  key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.window ?? ''}:${billing.change?.copy ?? ''}:${billing.change?.currency ?? ''}:${billing.change?.country ?? ''}:${billing.change?.shown ?? ''}:${String(billing.change?.buyer.withTax ?? '')}`}
+                  key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.window ?? ''}:${billing.change?.copy ?? ''}:${billing.change?.currency ?? ''}:${billing.change?.country ?? ''}:${billing.change?.shown ?? ''}:${String(billing.change?.buyer.withTax ?? '')}:${billing.purchase?.key ?? ''}`}
                   state={billing.state}
                   lang={billing.lang}
                   change={billing.change}
+                  purchase={billing.purchase}
                   reader={viewer.owns ? 'owner' : viewer.manages ? 'admin' : 'member'}
                   tell={tell}
                 />
