@@ -251,3 +251,21 @@ export function fieldMostWithNote({
 
   return Math.max(FIELD_LEAST, Math.min(DRAWN[layout][lang] ?? FIELD_MOST, room - around));
 }
+
+const MENU_LEAST = 160;
+const UNDER_NAME = 8;
+
+/** How high the menu may reach: under the guest's name, unless that leaves too little to read. */
+export function menuCeiling({
+  at,
+  under,
+  top,
+}: {
+  at: { top: number; y: number } | null;
+  under: number | null;
+  top: number;
+}): number {
+  if (at == null || under == null) return top;
+
+  return Math.max(top, Math.min(at.y - under + UNDER_NAME, at.top - MENU_LEAST));
+}

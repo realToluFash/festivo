@@ -1937,7 +1937,9 @@ function PhoneConversation({
             }}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
-              <AnswerRoom.Provider value={keysUp ? pageHeight - PHONE_FOOT_PAD : null}>
+              <AnswerRoom.Provider
+                value={{ height: pageHeight - PHONE_FOOT_PAD, keysUp, scrolls: whole }}
+              >
                 <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>
               </AnswerRoom.Provider>
             </AnswerLinesInStream.Provider>
@@ -1991,7 +1993,9 @@ function PaneConversation({
   }, [onePage, settleHeld]);
 
   return (
-    <AnswerRoom.Provider value={keysUp ? room.page - room.head - PANE_FOOT_PAD : null}>
+    <AnswerRoom.Provider
+      value={{ height: room.page - room.head - PANE_FOOT_PAD, keysUp, scrolls: false }}
+    >
       <KeysClear style={styles.fill}>
         <View
           style={styles.fill}

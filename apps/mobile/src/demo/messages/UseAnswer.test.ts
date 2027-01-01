@@ -11,6 +11,7 @@ import {
   draftOfUseAnswer,
   fieldMostWithNote,
   longDraft,
+  menuCeiling,
   readPublished,
   replyFits,
   withAnswer,
@@ -65,6 +66,16 @@ describe('the reply box while the limit’s line shows', () => {
   it('gives up what a short phone’s keys take, and never goes under a touch target', () => {
     expect(fieldMostWithNote({ ...at, room: 219 })).toBe(104);
     expect(fieldMostWithNote({ ...at, room: 90 })).toBe(44);
+  });
+});
+
+describe('the menu on the iPad', () => {
+  const at = { top: 336, y: 380 };
+
+  it('stops under the guest’s name, or goes over it where too little would be left', () => {
+    expect(menuCeiling({ at, under: 273, top: 24 })).toBe(115);
+    expect(menuCeiling({ at, under: 120, top: 24 })).toBe(176);
+    expect(menuCeiling({ at, under: null, top: 24 })).toBe(24);
   });
 });
 

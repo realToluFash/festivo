@@ -8,6 +8,8 @@ import {
   type ViewInstance,
 } from 'react-native';
 
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { AlertLine, ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
@@ -21,7 +23,7 @@ import { AnchoredMenu, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { SheetBody } from '../guests/GuestEdit.tsx';
-import type { PublishedPair } from './UseAnswer.ts';
+import { type PublishedPair, menuCeiling } from './UseAnswer.ts';
 import type { AnswerPicker, Picker } from './useAnswerPicker.ts';
 import type { AnswerWords } from './UseAnswerWords.ts';
 
@@ -44,9 +46,13 @@ function GoneLine({ words }: { words: string }) {
 }
 
 /** Above the action until the draft changes: the answer did not fit, or the last one is gone. */
-export function AnswerNote({ use }: { use: AnswerPicker }) {
+export function AnswerNote({ use, onTop }: { use: AnswerPicker; onTop: (top: number) => void }) {
   if (use.note === 'over')
-    return <ReadOutAlertLine text={use.words.over} testID="messages.useAnswer.over" />;
+    return (
+      <View onLayout={(event) => onTop(event.nativeEvent.layout.y)}>
+        <ReadOutAlertLine text={use.words.over} testID="messages.useAnswer.over" />
+      </View>
+    );
 
   return use.note === 'gone' ? <GoneLine words={use.words.gone} /> : null;
 }
@@ -56,13 +62,18 @@ export function UseAnswer({
   use,
   field,
   button,
+  under,
 }: {
   use: AnswerPicker;
+  /** From the action's foot up to the guest's name, which the menu leaves in view. */
+  under: number | null;
   button: RefObject<ViewInstance | null>;
   field: RefObject<TextInputInstance | null>;
 }) {
   const { words, picker, phone } = use;
   const first = useRef<ViewInstance>(null);
+  const insets = useSafeAreaInsets();
+  const top = menuCeiling({ at: use.at, under, top: insets.top });
   const body = picker != null && (
     <PickerBody
       picker={picker}
@@ -100,19 +111,21 @@ export function UseAnswer({
           </SheetScrollView>
         </Sheet>
       ) : (
-        <AnchoredMenu
-          at={use.at}
-          onClose={use.close}
-          opener={field}
-          first={first}
-          width={MENU_WIDTH}
-          align="start"
-          // No room under the action, so it always opens upwards and the draft stays in view.
-          floor={use.at?.top ?? null}
-          testID="messages.useAnswer.menu"
-        >
-          {body}
-        </AnchoredMenu>
+        <SafeAreaInsetsContext.Provider value={{ ...insets, top }}>
+          <AnchoredMenu
+            at={use.at}
+            onClose={use.close}
+            opener={field}
+            first={first}
+            width={MENU_WIDTH}
+            align="start"
+            // No room under the action, so it always opens upwards and the draft stays in view.
+            floor={use.at?.top ?? null}
+            testID="messages.useAnswer.menu"
+          >
+            {body}
+          </AnchoredMenu>
+        </SafeAreaInsetsContext.Provider>
       )}
     </>
   );

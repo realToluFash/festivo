@@ -570,8 +570,13 @@ export type AnswerLinesProps = {
 /** True where the transcript draws the answer's lines, so the answer box leaves them out (sc-190829). */
 export const AnswerLinesInStream = createContext(false);
 
-/** What the keys leave for a guest's transcript and composer together; null with the keys down (sc-224271). */
-export const AnswerRoom = createContext<number | null>(null);
+/** What a guest's transcript and composer share under the name (sc-224271). */
+export const AnswerRoom = createContext<{
+  height: number;
+  keysUp: boolean;
+  /** One scroll holds both, so the lines over the limit's line can scroll away. */
+  scrolls: boolean;
+} | null>(null);
 
 export function AnswerLines({
   name,
@@ -703,10 +708,15 @@ export function AnswerBox({
     button,
     onText: onChange,
   });
-  const [tall, setTall] = useState({ box: 0, field: 0 });
+  const [tall, setTall] = useState({ box: 0, field: 0, note: 0 });
   const fieldMost =
     use.note === 'over'
-      ? fieldMostWithNote({ layout, lang: words.lang, room, around: tall.box - tall.field })
+      ? fieldMostWithNote({
+          layout,
+          lang: words.lang,
+          room: room?.keysUp === true ? room.height : null,
+          around: tall.box - tall.field - (room?.scrolls === true ? tall.note : 0),
+        })
       : FIELD_MOST;
   const [pressed, setPressed] = useState(0);
   const sent = useEffectEvent(onSend);
@@ -754,8 +764,18 @@ export function AnswerBox({
       }}
     >
       {closed ? <WhyNot words={reason} /> : inStream ? null : <AnswerLines {...lines} />}
-      <AnswerNote use={use} />
-      {use.offered && !closed && !sending && <UseAnswer use={use} field={field} button={button} />}
+      <AnswerNote
+        use={use}
+        onTop={(note) => setTall((now) => (now.note === note ? now : { ...now, note }))}
+      />
+      {use.offered && !closed && !sending && (
+        <UseAnswer
+          use={use}
+          field={field}
+          button={button}
+          under={room == null ? null : room.height - tall.field - tokens.spaceXs}
+        />
+      )}
       <View style={styles.answerRow}>
         <TextField
           ref={field}
