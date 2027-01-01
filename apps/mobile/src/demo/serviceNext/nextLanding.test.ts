@@ -12,6 +12,7 @@ import {
   carryOn,
   check,
   closeAsk,
+  declineRequest,
   goOn,
   loses,
   mark,
@@ -20,6 +21,7 @@ import {
   sendBack,
   setDown,
   start,
+  startDecline,
   takeRequest,
   takeToTable,
   tick,
@@ -187,4 +189,16 @@ it('tells the tray’s place apart, so that a new one is read from its top', () 
   expect(placeOf(state('after'))).toBe('still');
   expect(placeOf(state('nothing'))).toBe('none');
   expect(placeOf(state('down'))).toBe(placeOf(state('one-served')));
+});
+
+describe('a request declined with no reason', () => {
+  it('says what is missing, and nothing once there is a reason', () => {
+    const asked = startDecline(state('requests'), WATER.id);
+    const pressed: Pressed = { on: 'decline' };
+    const empty = declineRequest(asked);
+
+    expect(wordsAfter(en, asked, empty, pressed)).toBe(en.t('service.floor.requests.sayWhy'));
+    const said = { ...empty, declining: { request: WATER.id, reason: 'None left', wrong: false } };
+    expect(wordsAfter(en, said, declineRequest(said), pressed)).toBeNull();
+  });
 });

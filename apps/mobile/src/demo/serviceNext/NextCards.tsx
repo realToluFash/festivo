@@ -751,7 +751,6 @@ function DeclineForm({
             line={1.4}
             weight="semibold"
             ink={tokens.colorBrokenText}
-            accessibilityLiveRegion="polite"
             accessible={declining.wrong}
             style={styles.grow}
           >
