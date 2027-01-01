@@ -51,6 +51,13 @@ import {
   toLine,
   toSeedOf,
 } from './messagesTo.ts';
+import {
+  MEAL_GROUP,
+  MEAL_LANGS,
+  MEAL_LANG_STATES,
+  MEAL_STATES,
+  isMealState,
+} from './messagesMeal.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import {
   EDIT_COUNT_GROUP,
@@ -528,6 +535,7 @@ export const MESSAGE_STATES = [
   ...RECEIPT_STATES,
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
+  ...MEAL_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -602,6 +610,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
         !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
         !isCountState(one.key) &&
+        !isMealState(one.key) &&
         !isInviteCountState(one.key) &&
         !isEditCountState(one.key) &&
         !isPreviewHeldState(one.key),
@@ -806,6 +815,18 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: MEAL_GROUP,
+    states: [
+      ...MEAL_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+      ...MEAL_LANGS.flatMap(({ lang, name }) =>
+        MEAL_STATES.filter((one) => MEAL_LANG_STATES.includes(one.key)).map((one) => ({
+          to: `${MESSAGES_AT}?state=${one.key}&locale=${lang}`,
+          name: `${one.name}, in ${name}`,
+        })),
+      ),
+    ],
   },
   {
     name: COUNT_GROUP,

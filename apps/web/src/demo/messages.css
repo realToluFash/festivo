@@ -1422,7 +1422,8 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  height: var(--sizeHit);
+  max-width: 100%;
+  min-height: var(--sizeHit);
   padding-left: var(--spaceLg);
   border-radius: 22px;
   background: var(--colorAccentTint);
@@ -1432,6 +1433,7 @@
 
 .mg-cond button {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: var(--sizeHit);
