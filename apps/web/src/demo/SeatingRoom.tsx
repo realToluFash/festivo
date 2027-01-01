@@ -543,7 +543,7 @@ function ItemDrawing({
       words.push(
         <text
           key={`name${index}`}
-          className={nameClass(false)}
+          className={proposed ? nameClass(false) : `${nameClass(false)} is-haloed`}
           x={f(name.x)}
           y={f(by + NAME_LINE * index)}
           textAnchor="middle"
@@ -575,7 +575,7 @@ function ItemDrawing({
             rx="2.5"
           />
           <text
-            className="st-of"
+            className="st-of is-haloed"
             x={f(cx)}
             y={f(by + 25)}
             textAnchor="middle"

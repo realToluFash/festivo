@@ -609,6 +609,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* sc-224520: below 50% an item's words can cross the room's wall. */
+.st-name.is-haloed,
+.st-of.is-haloed {
+  paint-order: stroke;
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
 .st-placing .st-body {
   stroke: var(--colorInkSecondary);
   stroke-dasharray: 5 3;
