@@ -94,6 +94,10 @@ This section applies when `sq` starts the run, or when it is invoked as `/soirel
 
 The look is not reopened here. The house style and the floor in `docs/design/handoffs/SHARED.md`, `docs/design/tokens.mjs`, and a dated owner or product manager decision on the story are settled, and a proposal that departs from them is a finding. An unresolved product promise is one `[pm]` question on the story. Give replacement copy where words are the problem, and tell the designer to settle it with `[l10n]`, who owns the words.
 
+**A phone or iPad drawing on the old version of an app screen is not ready to pass.** The owner
+set this on 1 Jan 2027. [`docs/design/uplift.md`](../../../docs/design/uplift.md) says which screens, and where each one's
+uplift is drawn.
+
 ### Give the verdict
 
 Reply in the designer’s thread with the sign-off as its first line, then move the story:

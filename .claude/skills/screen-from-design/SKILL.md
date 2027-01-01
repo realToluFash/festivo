@@ -22,9 +22,11 @@ need no permission prompt. **Never write to it**: it is the designer's, and the 
 belongs to the `/design-sync` skill, which the user starts. A change you want goes back as
 a request, not a push.
 
-**The epics' screens are in an Artifact**, one page per epic. There have been three, and a
+**The epics' screens are in an Artifact**, one page per epic. There have been five, and a
 story's Design section links the one its board is in; that link wins:
 
+- Soirely — Redesign 5, `https://claude.ai/artifact/MH91xYvQXWg4do1FDu4qN5`, from 1 Jan 2027
+- Soirely — Redesign 4, `https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8`, from 19 Dec 2026
 - Soirely — Redesign 3, `https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB`, from 8 Dec 2026
 - "Soirely Settings · Summary first", `https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW`, from 22 Nov 2026
 - Soirely — Redesign, `https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx`, before that
@@ -52,6 +54,10 @@ Read in this order, every time, before writing any markup:
    changes somebody wants, not descriptions of what exists; it also names its own
    **Disagreements** and **Accidents**. Both matter — see §3.
 4. **The artboard** for the screen, `<Name>.dc.html` at the project root.
+
+**The app's event screens are being uplifted.** Before building new app UI on one, check
+[`docs/design/uplift.md`](../../../docs/design/uplift.md): it is built on the uplift's version, never the
+older demo's.
 
 ### Reading an artboard
 
