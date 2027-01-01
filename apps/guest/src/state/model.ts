@@ -655,10 +655,14 @@ export function removeContact(state: GuestState, id: string): GuestState {
   };
 }
 
+/** How long a country's calling code is, from its first digits. */
+const CALLING_CODE = /^\+(?:[17]|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|\d{3})/u;
+
 export function hiddenContact(value: string): string {
   if (value.includes('@')) return value.replace(/^(.)[^@]*/u, '$1•••••');
+  const digits = value.replaceAll(/\s/gu, '');
 
-  return value.replace(/^(\+\d+)\s.*(\d{3})$/u, '$1 •••• ••• $2');
+  return `${CALLING_CODE.exec(digits)?.[0] ?? '+'} •••• ••• ${digits.slice(-3)}`;
 }
 
 export const codeLetters = (value: string): string =>

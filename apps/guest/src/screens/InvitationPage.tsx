@@ -18,7 +18,6 @@ import {
   type InvitationId,
   partyNow,
   peopleOf,
-  reconnect,
   removeInvitation,
   savedCode,
   startAnswer,
@@ -26,8 +25,10 @@ import {
   toggleEvent,
   whenOf,
 } from '../state/model.ts';
-import { change, guestState, useGuestState } from '../state/store.ts';
+import { checkAgain } from '../state/checkAgain.ts';
+import { change, useGuestState } from '../state/store.ts';
 import { back, backTo, go, type InvitationTab, swap } from '../state/nav.ts';
+import { useWayBack } from './useWayBack.ts';
 import { Composer, Conversation } from './Messages.tsx';
 import {
   Alone,
@@ -356,18 +357,12 @@ function NotLoaded({ title, children, id }: { title: string; children: string; i
         title={title}
         fill={LOOK.segment}
         colour={LOOK.second}
-        action={<Button label="Try again" kind="plain" onPress={() => change(reconnect)} />}
+        action={<Button label="Try again" kind="plain" onPress={() => checkAgain(id)} />}
       >
         {children}
       </Alone>
     </>
   );
-}
-
-function checkAgain(id: InvitationId): void {
-  const { withdrawing } = guestState();
-  change(reconnect);
-  if (withdrawing === id) swap('withdrawn');
 }
 
 function CodeView({ id, state }: { id: InvitationId; state: GuestState }) {
@@ -518,31 +513,25 @@ function More({ id, beside = false }: { id: InvitationId; beside?: boolean }) {
 
 export function InvitationPane({
   id,
-  from = 'invitation',
+  at = 'invitation',
+  onTab,
   beside = false,
 }: {
   id: InvitationId;
-  from?: InvitationTab | undefined;
+  at?: InvitationTab | undefined;
+  onTab: (tab: InvitationTab) => void;
   beside?: boolean;
 }) {
   const state = useGuestState();
   const { kind } = useLayout();
-  const [at, setAt] = useState(from);
-
   const offline = state.link !== 'online';
+  const way = useWayBack(state.link === 'cold' ? 'codes' : 'list');
   const code = offline ? savedCode(state, id) != null : hasCode(state, id);
   const tab = at === 'code' && !code ? 'invitation' : at;
   const event = eventOf(id);
   const bar = (
     <TopBar
-      left={
-        beside ? undefined : (
-          <BackPill
-            label={state.link === 'cold' ? 'Your codes' : 'Invitations'}
-            onPress={() => back(state.link === 'cold' ? 'codes' : 'list')}
-          />
-        )
-      }
+      left={beside ? undefined : <BackPill {...way} />}
       right={!offline && <More id={id} beside={beside} />}
     />
   );
@@ -559,7 +548,7 @@ export function InvitationPane({
       dock={
         <>
           {writes && !(state.quiet && id === 'ireti') && <Composer id={id} />}
-          {!typing && <Tabs at={tab} code={code} onOpen={setAt} />}
+          {!typing && <Tabs at={tab} code={code} onOpen={onTab} />}
         </>
       }
     >
@@ -573,7 +562,7 @@ export function InvitationPane({
             id={id}
             state={state}
             wide={kind !== 'phone'}
-            onWrite={() => setAt('messages')}
+            onWrite={() => onTab('messages')}
           />
         ))}
       {tab === 'code' && <CodeView id={id} state={state} />}

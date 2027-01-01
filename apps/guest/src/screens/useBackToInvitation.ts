@@ -5,22 +5,35 @@ import type { InvitationId } from '../state/model.ts';
 import {
   backToInvitation,
   openFromList,
+  openSent,
   type GuestParams,
   type InvitationTab,
 } from '../state/nav.ts';
 
-export function useBackToInvitation(of: InvitationId): (tab?: InvitationTab) => void {
+function useWhere(of: InvitationId): () => { beside: boolean; open: boolean } {
   const navigation = useNavigation();
   const beside = useLayout().kind === 'tabletLandscape';
 
-  return (tab) => {
-    const open = (navigation.getState()?.routes ?? []).some(({ params }) => {
+  return () => ({
+    beside,
+    open: (navigation.getState()?.routes ?? []).some(({ params }) => {
       const shown = params as (GuestParams & { screen?: string }) | undefined;
 
       return shown?.screen === 'invitation' && shown.of === of;
-    });
-    backToInvitation(of, { beside, open, tab });
-  };
+    }),
+  });
+}
+
+export function useBackToInvitation(of: InvitationId): (tab?: InvitationTab) => void {
+  const where = useWhere(of);
+
+  return (tab) => backToInvitation(of, { ...where(), tab });
+}
+
+export function useOpenSent(of: InvitationId): () => void {
+  const where = useWhere(of);
+
+  return () => openSent(of, where());
 }
 
 export function useOpenSaved(of: InvitationId): () => void {

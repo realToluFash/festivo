@@ -16,7 +16,7 @@ import {
   upcoming,
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
-import { back, go, startAt, swap } from '../state/nav.ts';
+import { enter, go, startAt, swap } from '../state/nav.ts';
 import {
   Alone,
   BackPill,
@@ -34,6 +34,7 @@ import {
   Words,
 } from '../look/Parts.tsx';
 import { useOpenSaved } from './useBackToInvitation.ts';
+import { useWayBack } from './useWayBack.ts';
 
 function LockCard({ onPress }: { onPress?: () => void }) {
   const inside = (
@@ -178,13 +179,14 @@ export function AlertsOnScreen() {
 export function NotificationsScreen() {
   const state = useGuestState();
   const [opened, setOpened] = useState(false);
+  const way = useWayBack('profile');
   const events = eventsListed(state);
   const on = state.alerts === 'on';
   const blocked = state.alerts === 'blocked';
 
   return (
     <Page
-      bar={<TopBar left={<BackPill label="Profile" onPress={() => back('profile')} />} />}
+      bar={<TopBar left={<BackPill {...way} />} />}
       foot={
         blocked && <Button label="Open phone settings" icon="out" onPress={() => setOpened(true)} />
       }
@@ -306,7 +308,7 @@ export function LockScreen({ signedOut }: { signedOut: boolean }) {
           </Words>
         </View>
         <View style={styles.fill} />
-        <LockCard onPress={() => go(signedOut ? 'signed-out' : 'changed')} />
+        <LockCard onPress={() => (signedOut ? go('signed-out') : enter(false, 'changed'))} />
       </Page>
     </View>
   );

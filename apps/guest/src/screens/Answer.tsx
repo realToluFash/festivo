@@ -21,7 +21,7 @@ import { change, useGuestState } from '../state/store.ts';
 import { back, backTo, go } from '../state/nav.ts';
 import { WebHead } from '../look/WebHead.tsx';
 import { AnswerCard } from './InvitationPage.tsx';
-import { useBackToInvitation } from './useBackToInvitation.ts';
+import { useBackToInvitation, useOpenSent } from './useBackToInvitation.ts';
 import {
   BackPill,
   Button,
@@ -225,10 +225,11 @@ export function CheckScreen({ id, web }: { id: InvitationId; web: boolean }) {
   const { draft } = state;
   const { guest } = INVITATIONS[id];
   const coming = draft?.reply === 'coming';
+  const openSent = useOpenSent(id);
   const send = () => {
     if (change(sendAnswer).draft != null) return;
     if (web) backTo('web', { of: id });
-    else go('sent', { of: id });
+    else openSent();
   };
 
   return (

@@ -118,6 +118,15 @@ export function openFromList(of: InvitationId, { beside }: { beside: boolean }):
   }
 }
 
+/** The answer steps come off first: once it is sent they hold nothing, and would say there is no reply. */
+export function openSent(of: InvitationId, at: { beside: boolean; open: boolean }): void {
+  backToInvitation(of, at);
+  go('sent', { of });
+}
+
+/** In the address, so asking for the same tab twice opens it twice. */
+export const keepTab = (tab: InvitationTab): void => router.setParams({ tab });
+
 export function back(otherwise: GuestScreen = 'list', params?: GuestParams): void {
   if (router.canGoBack()) router.back();
   else swap(otherwise, params);

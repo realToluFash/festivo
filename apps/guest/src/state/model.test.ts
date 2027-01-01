@@ -209,7 +209,10 @@ describe('emails and phone numbers', () => {
 
   it('are hidden where a code was sent', () => {
     expect(hiddenContact('folake@example.com')).toBe('f•••••@example.com');
-    expect(hiddenContact('+44 7700 900 142')).toBe('+44 •••• ••• 142');
+    for (const typed of ['+44 7700 900 142', '+447700900142', '+4477 0090 0142']) {
+      expect(hiddenContact(typed)).toBe('+44 •••• ••• 142');
+    }
+    expect(hiddenContact('+2347005550142')).toBe('+234 •••• ••• 142');
   });
 });
 

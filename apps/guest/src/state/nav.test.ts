@@ -1,7 +1,21 @@
 import { StackRouter } from 'expo-router/build/react-navigation/routers/StackRouter.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { backTo, backToInvitation, enter, go, guestHref, openFromList, startAt } from './nav.ts';
+import { checkAgain } from './checkAgain.ts';
+import { START } from './model.ts';
+import {
+  backTo,
+  backToInvitation,
+  enter,
+  go,
+  guestHref,
+  keepTab,
+  openFromList,
+  openSent,
+  startAt,
+} from './nav.ts';
+import { change, guestState } from './store.ts';
+import { wayBack } from './wayBack.ts';
 
 const stack = vi.hoisted(() => ({
   push: (_href: string): void => undefined,
@@ -9,6 +23,7 @@ const stack = vi.hoisted(() => ({
   dismissTo: (_href: string): void => undefined,
   dismissAll: (): void => undefined,
   canDismiss: (): boolean => false,
+  setParams: (_params: object): void => undefined,
 }));
 
 vi.mock('expo-router', () => ({ router: stack }));
@@ -56,6 +71,7 @@ beforeEach(() => {
     type: 'stack',
     key: 'stack',
     stale: false,
+    routeKeySeq: 1,
     index: 0,
     routeNames: [ROUTE],
     routes: [{ key: 'first', ...to(String(guestHref('list'))) }],
@@ -65,6 +81,12 @@ beforeEach(() => {
   stack.dismissTo = (href) => run({ type: 'POP_TO', payload: to(href) });
   stack.dismissAll = () => run({ type: 'POP_TO_TOP' });
   stack.canDismiss = () => held.index > 0;
+  stack.setParams = (params) =>
+    run({
+      type: 'SET_PARAMS',
+      payload: { params },
+      source: held.routes[held.index]?.key,
+    } as Action);
 });
 
 describe('what Back finds', () => {
@@ -163,5 +185,61 @@ describe('what Back finds', () => {
     backTo('deleted');
 
     expect(shown()).toEqual(['list', 'deleted']);
+  });
+
+  it('is the invitation, and no answer step, once an answer is sent', () => {
+    go('invitation', { of: 'ireti' });
+    for (const step of ['answer', 'who', 'check'] as const) go(step, { of: 'ireti' });
+    openSent('ireti', { beside: false, open: true });
+    expect(shown()).toEqual(['list', 'invitation ireti', 'sent ireti']);
+
+    startAt('list');
+    for (const step of ['answer', 'who', 'check'] as const) go(step, { of: 'ireti' });
+    openSent('ireti', { beside: true, open: false });
+    expect(shown()).toEqual(['list ireti', 'sent ireti']);
+  });
+
+  it('is only the list, once an invitation withdrawn while offline is gone', () => {
+    change(() => ({ ...START, link: 'cold', withdrawing: 'ireti' }));
+    go('codes');
+    go('invitation', { of: 'ireti', tab: 'messages' });
+    checkAgain('ireti');
+
+    expect(guestState().saved).not.toContain('ireti');
+    expect(shown()).toEqual(['list', 'codes', 'withdrawn']);
+    backTo('list');
+    expect(shown()).toEqual(['list']);
+  });
+});
+
+describe('the tab asked for', () => {
+  it('opens again after another was chosen by hand', () => {
+    go('web', { of: 'ireti' });
+    go('invitation', { of: 'ireti', tab: 'messages' });
+    keepTab('invitation');
+    expect(shown().at(-1)).toBe('invitation ireti invitation');
+
+    run({ type: 'POP', payload: { count: 1 } });
+    go('invitation', { of: 'ireti', tab: 'messages' });
+    expect(shown().at(-1)).toBe('invitation ireti messages');
+  });
+});
+
+describe('the back button', () => {
+  const named = () => wayBack(held.routes, held.routes[held.index]?.key ?? '', 'profile');
+
+  it('names the screen it opens', () => {
+    go('profile');
+    go('notifications');
+    expect(named()).toBe('Profile');
+
+    startAt('list');
+    go('invitation', { of: 'ireti' });
+    expect(named()).toBe('Invitations');
+    go('notifications');
+    expect(named()).toBe('Back');
+
+    startAt('notifications');
+    expect(named()).toBe('Profile');
   });
 });

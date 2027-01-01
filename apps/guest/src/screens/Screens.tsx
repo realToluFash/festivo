@@ -4,7 +4,7 @@ import { AlertsOfferScreen, AlertsOnScreen, LockScreen, NotificationsScreen } fr
 import { AnswerScreen, CheckScreen, KitchenScreen, SentScreen, WhoScreen } from './Answer.tsx';
 import { ContactAddScreen, ContactCodeScreen, ContactsScreen } from './Contacts.tsx';
 import { INVITATIONS, type InvitationId, IRETI_SENT_TO } from '../state/model.ts';
-import type { GuestParams, GuestScreen } from '../state/nav.ts';
+import { type GuestParams, type GuestScreen, keepTab } from '../state/nav.ts';
 import { ChangedScreen, InvitationCardScreen, InvitationPane } from './InvitationPage.tsx';
 import {
   FindScreen,
@@ -56,7 +56,7 @@ const SCREENS: Readonly<Record<GuestScreen, (shown: Shown) => ReactElement>> = {
     <InvitationsScreen key={`${chosen ?? ''}.${tab ?? ''}`} beside={chosen} tab={tab} />
   ),
   find: () => <FindScreen />,
-  invitation: ({ id, tab }) => <InvitationPane key={tab} id={id} from={tab} />,
+  invitation: ({ id, tab }) => <InvitationPane id={id} at={tab} onTab={keepTab} />,
   card: ({ id }) => <InvitationCardScreen id={id} />,
   codes: () => <SavedCodesScreen />,
   'no-code': () => <NoCodeScreen />,

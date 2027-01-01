@@ -58,7 +58,8 @@ export function CodeEntry({
         accessibilityHint={wrong ? 'That code didn’t work.' : undefined}
         ref={field}
         defaultValue={value}
-        maxLength={LENGTH}
+        // Room for a pasted code’s spaces and dashes, which are dropped.
+        maxLength={LENGTH * 3}
         autoFocus
         caretHidden
         onFocus={() => setFocused(true)}

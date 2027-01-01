@@ -23,7 +23,7 @@ import {
   whenOf,
 } from '../state/model.ts';
 import { change, useGuestState } from '../state/store.ts';
-import { back, go, type InvitationTab, swap } from '../state/nav.ts';
+import { back, backTo, go, type InvitationTab } from '../state/nav.ts';
 import { InvitationPane } from './InvitationPage.tsx';
 import {
   Alone,
@@ -395,6 +395,18 @@ function Empty() {
   );
 }
 
+function Nothing({ shown }: { shown: Shown }) {
+  return shown === 'upcoming' ? (
+    <Alone icon="card" title="Nothing coming up">
+      To add an invitation, open the link a host sent you, then choose Save to my invitations.
+    </Alone>
+  ) : (
+    <Alone icon="card" title="Nothing in the past">
+      Your invitations move here when the event is over or called off.
+    </Alone>
+  );
+}
+
 function Loading() {
   return (
     <Page bar={<Head />}>
@@ -486,7 +498,9 @@ export function InvitationsScreen({
           <Page bar={<Head />} inPane gap={14}>
             {segments}
             {offline}
-            {shown === 'upcoming' ? (
+            {listed.length === 0 ? (
+              <Quiet centred>{`No ${shown} invitations.`}</Quiet>
+            ) : shown === 'upcoming' ? (
               <SideRows state={state} open={open} chosen={id ?? null} />
             ) : (
               <PastRows state={state} open={open} chosen={id ?? null} />
@@ -494,7 +508,19 @@ export function InvitationsScreen({
           </Page>
         </View>
         <View style={styles.fill}>
-          {id != null && <InvitationPane key={`${id}.${tab ?? ''}`} id={id} from={tab} beside />}
+          {id == null ? (
+            <Page inPane centred>
+              <Nothing shown={shown} />
+            </Page>
+          ) : (
+            <InvitationPane
+              key={id}
+              id={id}
+              at={tab}
+              onTab={(to) => setChosen({ id, tab: to })}
+              beside
+            />
+          )}
         </View>
       </View>
     );
@@ -505,7 +531,9 @@ export function InvitationsScreen({
     <Page bar={<Head />} wide={tablet}>
       <View style={tablet && styles.tabletSegments}>{segments}</View>
       {offline}
-      {shown === 'upcoming' ? (
+      {listed.length === 0 ? (
+        <Nothing shown={shown} />
+      ) : shown === 'upcoming' ? (
         <Upcoming state={state} open={openPage} height={tablet ? 380 : 300} grid={tablet} />
       ) : (
         <PastRows state={state} open={openPage} />
@@ -544,9 +572,11 @@ export function SavedCodesScreen() {
       <Words size={30} weight="bold" line={1.12} heading>
         Your codes
       </Words>
-      <Notice kind="offline">
-        You’re offline. These codes were saved before you lost connection.
-      </Notice>
+      {state.link !== 'online' && (
+        <Notice kind="offline">
+          You’re offline. These codes were saved before you lost connection.
+        </Notice>
+      )}
       {savedCodes(state).map((id) => {
         const code = savedCode(state, id);
 
@@ -598,7 +628,7 @@ export function NoCodeScreen() {
           kind="plain"
           onPress={() => {
             change(reconnect);
-            swap('list');
+            backTo('list');
           }}
         />
       }
@@ -620,8 +650,8 @@ export function NoCodeScreen() {
 export function WithdrawnScreen() {
   return (
     <Page
-      bar={<TopBar left={<BackPill label="Invitations" onPress={() => swap('list')} />} />}
-      foot={<Button label="Back to my invitations" kind="plain" onPress={() => swap('list')} />}
+      bar={<TopBar left={<BackPill label="Invitations" onPress={() => backTo('list')} />} />}
+      foot={<Button label="Back to my invitations" kind="plain" onPress={() => backTo('list')} />}
     >
       <Card gap={10} style={styles.roomy}>
         <View style={styles.greyTile}>
@@ -646,8 +676,8 @@ export function WithdrawnScreen() {
 export function GoneScreen() {
   return (
     <Page
-      bar={<TopBar left={<BackPill label="Invitations" onPress={() => swap('list')} />} />}
-      foot={<Button label="Back to my invitations" onPress={() => swap('list')} />}
+      bar={<TopBar left={<BackPill label="Invitations" onPress={() => backTo('list')} />} />}
+      foot={<Button label="Back to my invitations" onPress={() => backTo('list')} />}
     >
       <Alone
         icon="card"
