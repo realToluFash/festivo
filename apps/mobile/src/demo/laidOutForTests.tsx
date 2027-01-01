@@ -220,13 +220,21 @@ export function ScrollView({ ref, contentContainerStyle, children, ...props }: D
     const scroll = own.current == null ? null : scrolls.get(own.current);
     if (scroll != null) scroll.onScroll = onScroll;
   });
-  // Animated's gives its ref anew with each drawing, so what is in it finds none while it settles.
+  // Animated's lets go of the device's list with each drawing: what is in it cannot move it while it settles, even by a handle it kept.
+  const there = useRef(false);
+  useLayoutEffect(() => {
+    there.current = true;
+
+    return () => {
+      there.current = false;
+    };
+  });
   useImperativeHandle(ref, () => ({
     scrollTo: ({ y }: { y: number }) => {
-      if (own.current != null) scrollTo(own.current, y);
+      if (there.current && own.current != null) scrollTo(own.current, y);
     },
     getInnerViewRef: () => own.current?.firstElementChild,
-    getNativeScrollRef: () => own.current,
+    getNativeScrollRef: () => (there.current ? own.current : null),
   }));
 
   return createElement(

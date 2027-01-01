@@ -192,7 +192,7 @@ export function Holds({
     if (needs < floor - SAME) setFloor(needs);
   };
 
-  useLayoutEffect(hold);
+  useLayoutEffect(() => list?.settled(hold));
   const latest = useRef({ hold, letGo });
   useLayoutEffect(() => {
     latest.current = { hold, letGo };
