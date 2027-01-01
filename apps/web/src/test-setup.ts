@@ -54,6 +54,21 @@ Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() } }
 window.matchMedia = (query) =>
   ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as never;
 
+// jsdom has no PointerEvent: a MouseEvent with a pointer's id and type stands in for it.
+if (!('PointerEvent' in window)) {
+  class StandIn extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+      this.pointerType = init.pointerType ?? 'mouse';
+    }
+  }
+  Object.defineProperty(window, 'PointerEvent', { value: StandIn, configurable: true });
+}
+
 // Registered here because auto-cleanup only happens with `globals: true`, and
 // without it one test's DOM leaks into the next — where the symptom is a
 // duplicate-element error in a test that is perfectly correct.

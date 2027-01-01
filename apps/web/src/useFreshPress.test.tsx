@@ -87,6 +87,54 @@ describe('a Send that takes only a press begun on the check it shows (sc-224181)
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['a right-click', (send: HTMLElement) => fireEvent.pointerDown(send, { button: 2 })],
+    [
+      'a touch the browser cancels',
+      (send: HTMLElement) => {
+        fireEvent.pointerDown(send, { pointerId: 7, pointerType: 'touch' });
+        fireEvent.pointerCancel(send, { pointerId: 7, pointerType: 'touch' });
+      },
+    ],
+  ])('forgets %s, whatever count the click that follows reports', (_how, abandon) => {
+    const { onSend, show, send } = card(FIRST);
+
+    abandon(send);
+    show(null);
+    fireEvent.click(send, { detail: 1 });
+    show(SAME_AGAIN);
+    expect(onSend).not.toHaveBeenCalled();
+
+    fireEvent.click(send, { detail: 1 });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a screen reader click though a pointer press never clicked, and still holds that press to its check', () => {
+    const { onSend, show, send } = card(FIRST);
+
+    fireEvent.pointerDown(send);
+    show(SAME_AGAIN);
+    fireEvent.click(send, { detail: 0 });
+    expect(onSend).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerUp(send);
+    fireEvent.click(send, { detail: 1 });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a press to its check though another pointer is lifted or cancelled elsewhere', () => {
+    const { onSend, show, send, changeIt } = card(FIRST);
+
+    fireEvent.pointerDown(send, { pointerId: 1 });
+    fireEvent.pointerUp(changeIt, { pointerId: 2 });
+    fireEvent.pointerCancel(changeIt, { pointerId: 3 });
+    show(SAME_AGAIN);
+    fireEvent.pointerUp(send, { pointerId: 1 });
+    fireEvent.click(send, { detail: 1 });
+
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it('takes a click with no press before it, as a screen reader makes, only while a check stands', () => {
     const { onSend, show, send } = card(null);
 

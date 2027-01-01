@@ -415,6 +415,31 @@ describe.each(['message', 'invitation'] as const)(
         fireEvent.click(send());
         heldBack(page);
       });
+
+      it.each([
+        ['a right-click', (button: HTMLElement) => fireEvent.pointerDown(button, { button: 2 })],
+        [
+          'a cancelled touch',
+          (button: HTMLElement) => {
+            fireEvent.pointerDown(button, { pointerId: 7, pointerType: 'touch' });
+            fireEvent.pointerCancel(button, { pointerId: 7, pointerType: 'touch' });
+          },
+        ],
+      ])(
+        'sends once on the first screen reader click after %s and a new check (sc-225715)',
+        SLOW,
+        async (_how, abandon) => {
+          const page = await checked(flow);
+          abandon(send());
+          tick('SMS');
+          fireEvent.click(send());
+          await page.answer(['email', 'sms']);
+          heldBack(page);
+
+          fireEvent.click(send());
+          await waitFor(() => expect(page.lines.filter((line) => line === SEND)).toHaveLength(1));
+        },
+      );
     });
 
     it('puts one new status in the page for each check', SLOW, async () => {
