@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,11 +29,38 @@ const { focusAboveTabs } = await import('./focusAboveTabs.ts');
 const SCROLL_HEIGHT = 360;
 const BAR = 88;
 
-/** Tab lands on a control `contentY` down the page, with the scroll at `offset`. */
-function tabTo(contentY: number, { offset = 0, bar = BAR, band = 0, height = 44 } = {}) {
+const MODAL = 'RN:ModalHostView';
+
+interface Node {
+  tagName: string;
+  parentElement: Node | null;
+}
+
+/** The innermost of `tags`, each drawn inside the one before it, the first inside `outer`. */
+const nested = (outer: Node | null, tags: string[]) =>
+  tags.reduce<Node | null>((parentElement, tagName) => ({ tagName, parentElement }), outer);
+
+interface Tabbed {
+  offset?: number;
+  bar?: number;
+  band?: number;
+  height?: number;
+  /** What the page draws around the control, outermost first. */
+  within?: string[];
+  /** What the page itself is drawn in. */
+  around?: string[];
+}
+
+/** Tab lands on a control `contentY` down its window, the page's unless `within` holds a modal, with the scroll at `offset`. */
+function tabTo(
+  contentY: number,
+  { offset = 0, bar = BAR, band = 0, height = 44, within = ['RN:View'], around = [] }: Tabbed = {},
+) {
   const scrollTo = vi.fn();
-  const content = {};
+  const content: Node = { tagName: 'RN:View', parentElement: nested(null, around) };
   const target = {
+    tagName: 'RN:View',
+    parentElement: nested(content, within),
     measureLayout: (_in: unknown, done: (x: number, y: number, w: number, h: number) => void) =>
       done(0, contentY, 200, height),
   };
@@ -96,6 +124,34 @@ describe("a control Tab reaches rests above the phone's tab bar (sc-223541)", ()
     focus();
 
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the menu's full-window close button, above the page's offset", 0, 400],
+    ['a row low in the window', 300, 0],
+  ])('makes no scroll of the page under a pop-up it draws, for %s', (_, windowY, offset) => {
+    const { focus, scrollTo } = tabTo(windowY, { offset, within: ['RN:View', MODAL, 'RN:View'] });
+    focus();
+
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('still scrolls a page that is itself inside a modal', () => {
+    const { focus, scrollTo } = tabTo(300, { around: [MODAL, 'RN:View'] });
+    focus();
+
+    expect(scrollTo).toHaveBeenCalledOnce();
+  });
+
+  it("knows a modal by React Native's own name for it", () => {
+    const native = dirname(createRequire(import.meta.url).resolve('react-native/package.json'));
+    const source = (path: string) =>
+      readFileSync(join(native, 'ReactCommon/react/renderer', path), 'utf8');
+
+    expect(source('components/modal/ModalHostViewShadowNode.cpp')).toContain(
+      `ModalHostViewComponentName[] = "${MODAL.replace('RN:', '')}"`,
+    );
+    expect(source('dom/DOM.cpp')).toContain('canonicalComponentName.insert(0, "RN:")');
   });
 
   it('makes no scroll under TalkBack', () => {
