@@ -15,6 +15,7 @@ import {
   LONG_BUDGET,
   LONG_QUOTE,
   type LongCost,
+  type TableCost,
   longBudget,
   longQuote,
   longTable,
@@ -30,7 +31,7 @@ function CostCard({
   head = null,
 }: {
   event: SampleEvent;
-  cost: LongCost;
+  cost: TableCost;
   label: string;
   head?: string | null;
 }) {
@@ -75,7 +76,7 @@ export function LongCosts({
   table = false,
 }: {
   event: SampleEvent;
-  cost: LongCost;
+  cost: TableCost;
   table?: boolean;
 }) {
   const { t } = useTranslation();

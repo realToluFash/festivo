@@ -72,4 +72,30 @@ describe('the costs table under What it costs (sc-220651)', () => {
     expect(venue.getAttribute('href')).toContain('category=venue');
     expect(screen.getByRole('button', { name: 'Open the budget' })).toBeDefined();
   });
+
+  it('stays stacked for longer only where a figure is too long for a column', SLOW, async () => {
+    const isLong = () => document.querySelector('.wic-table')?.classList.contains('is-long');
+
+    await open('/demo/events/evt-wed-4?area=reports&state=costs_table');
+    expect(isLong()).toBe(false);
+    cleanup();
+
+    await open('/demo/events/evt-wed-4?area=reports&state=costs_table_huge');
+    expect(isLong()).toBe(true);
+  });
+
+  it(
+    'says Not counted and Excludes staff pay under Planned, as the product does',
+    SLOW,
+    async () => {
+      await open('/demo/events/evt-wed-4?area=reports&state=costs_table_staff');
+
+      const staffing = screen.getByRole('link', { name: /^Staffing/u });
+      expect(staffing.querySelector('.wic-value')?.textContent).toBe('Not counted');
+      expect(staffing.textContent).not.toContain('Nothing planned');
+      const planned = document.querySelector('.wic-row.is-total .wic-value');
+      expect(planned?.querySelector('.desk-unseen')?.textContent).toBe('£108,639,999');
+      expect(planned?.querySelector('.wic-count')?.textContent).toBe('Excludes staff pay.');
+    },
+  );
 });

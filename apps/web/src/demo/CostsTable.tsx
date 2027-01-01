@@ -8,7 +8,7 @@ import { wholeMoney } from '../routes/app/events/budgetArea.ts';
 import { figureGroups } from '../routes/app/events/exactMoney.ts';
 import type { CostRow, CostsTable as Costs } from '../routes/app/events/reportsCosts.ts';
 import { CURRENCY } from './budget.ts';
-import { DashedMark, MarkWord } from './BudgetParts.tsx';
+import { DashedMark, MarkWord, OpenMark } from './BudgetParts.tsx';
 import { isLongTable } from './costsTable.ts';
 import './whatItCosts.css';
 
@@ -41,6 +41,7 @@ export function CostsTable({ table, name }: { table: Costs; name: string }) {
           planned={table.event.planned}
           notPriced={table.event.notPriced}
           unpriced={false}
+          excludes={table.event.excludes}
           money={money}
         />
         <Cell label={t('againstPlan.committed')}>
@@ -75,7 +76,7 @@ function Row({ row, money }: { row: CostRow; money: Money }) {
         <span>{row.name}</span>
         {row.line != null && <span className="wic-name-line">{row.line}</span>}
       </span>
-      {row.planned == null && !row.unpriced ? (
+      {row.planned == null && !row.unpriced && !row.notCounted ? (
         <Cell label={t('againstPlan.planned')}>
           <span className="wic-quiet">{t('againstPlan.nothingPlannedShort')}</span>
         </Cell>
@@ -110,20 +111,24 @@ function Planned({
   planned,
   notPriced,
   unpriced,
+  excludes = false,
   money,
-}: Pick<CostRow, 'planned' | 'notPriced' | 'unpriced'> & { money: Money }) {
+}: Pick<CostRow, 'planned' | 'notPriced' | 'unpriced'> & { excludes?: boolean; money: Money }) {
   const { t } = useTranslation();
 
   return (
     <Cell label={t('againstPlan.planned')}>
-      {unpriced || planned == null ? (
+      {unpriced ? (
         <MarkWord mark={<DashedMark />} word={t('budget.notPriced')} />
+      ) : planned == null ? (
+        <MarkWord mark={<OpenMark />} word={t('budget.notCounted')} />
       ) : (
         <Figure>{money(planned)}</Figure>
       )}
       {notPriced > 0 && !unpriced && (
         <span className="wic-count">{t('budget.notPricedCount', { count: notPriced })}</span>
       )}
+      {excludes && <span className="wic-count">{t('budget.excludesStaffPay')}</span>}
     </Cell>
   );
 }

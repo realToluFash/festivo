@@ -58,6 +58,11 @@
   display: flex;
   flex-direction: column;
   container: wic-table / inline-size;
+  font-size: 15px;
+}
+
+.wic-table.is-long {
+  font-size: 20px;
 }
 
 /* Stacked until the table holds its widest figure in a column: the heading stands beside each figure, in the row it belongs to. */
@@ -192,27 +197,27 @@ a.wic-row:focus-visible {
   display: flex;
 }
 
-/* A column holds 15 characters from 660 px, 108.449.999 GBP, and 21 from 880 px. Past that a figure breaks between groups of digits. */
-@container wic-table (width >= 660px) {
-  .wic-table:not(.is-long) .wic-head,
-  .wic-table:not(.is-long) .wic-row {
+/* 44em of the table's own font size, which nothing in it inherits: 660 px at 15 px, where a column holds 15 characters, 108.449.999 GBP, and 880 px at 20 px, where it holds 21. Past that a figure breaks between groups of digits. */
+@container wic-table (width >= 44em) {
+  .wic-head,
+  .wic-row {
     display: grid;
     grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) 16px;
     align-items: center;
     gap: 0 var(--spaceMd);
   }
 
-  .wic-table:not(.is-long) .wic-cell {
+  .wic-cell {
     display: block;
     grid-column: auto;
   }
 
-  .wic-table:not(.is-long) .wic-cell.is-span {
+  .wic-cell.is-span {
     grid-column: span 2;
     text-align: right;
   }
 
-  .wic-table:not(.is-long) .wic-key {
+  .wic-key {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -221,41 +226,7 @@ a.wic-row:focus-visible {
     white-space: nowrap;
   }
 
-  .wic-table:not(.is-long) .wic-chev {
-    grid-row: auto;
-    grid-column: auto;
-  }
-}
-
-@container wic-table (width >= 880px) {
-  .wic-table.is-long .wic-head,
-  .wic-table.is-long .wic-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) 16px;
-    align-items: center;
-    gap: 0 var(--spaceMd);
-  }
-
-  .wic-table.is-long .wic-cell {
-    display: block;
-    grid-column: auto;
-  }
-
-  .wic-table.is-long .wic-cell.is-span {
-    grid-column: span 2;
-    text-align: right;
-  }
-
-  .wic-table.is-long .wic-key {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .wic-table.is-long .wic-chev {
+  .wic-chev {
     grid-row: auto;
     grid-column: auto;
   }

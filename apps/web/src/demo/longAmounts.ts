@@ -10,6 +10,8 @@ import { type DemoGroup, budgetAt } from './budgetSample.ts';
 export const LONG_HEADS = { settled: 2, ifAll: 3 } as const;
 
 export type LongCost = 'nine' | 'huge' | 'break' | 'small';
+/** `staff`: `nine`, with a Staffing cost that was only staff pay since erased. */
+export type TableCost = LongCost | 'staff';
 
 const fixed = (rate: number): CostLine => ({
   id: 'room',
@@ -46,7 +48,10 @@ export const LONG_PAYERS = named('payers_long');
 export const LONG_BUDGET = named('budget_long');
 export const LONG_COSTS = named('costs_long');
 /** What it costs with its table under the card (sc-220651). */
-export const LONG_TABLE = named('costs_table');
+export const LONG_TABLE: Readonly<Record<string, TableCost>> = {
+  ...named('costs_table'),
+  costs_table_staff: 'staff',
+};
 /** A quote is one amount, never a range, so it has no state that breaks. */
 export const LONG_QUOTE: Readonly<Record<string, LongCost>> = {
   quote_long: 'nine',
@@ -61,16 +66,19 @@ export const LONG_STATES: readonly string[] = [
 
 const written = (minor: number): string => fromMinor(minor, CURRENCY);
 
+const costOf = (table: TableCost): LongCost => (table === 'staff' ? 'nine' : table);
+
 /** The Budget and Reports cards' figures as the API sends them, for the product's own words. */
 export function longBudget(
-  cost: LongCost,
+  table: TableCost,
 ): Pick<EventBudget, 'confirmed' | 'potential' | 'currency' | 'perHead' | 'staffPayExcluded'> {
-  const { settled, ifAll } = totals(LONG_LINES[cost]);
+  const { settled, ifAll } = totals(LONG_LINES[costOf(table)]);
 
   return {
     confirmed: written(settled),
     potential: written(ifAll),
     currency: CURRENCY,
+    staffPayExcluded: table === 'staff',
     perHead: {
       confirmed: {
         heads: LONG_HEADS.settled,
@@ -89,31 +97,46 @@ export function longQuote(cost: LongCost): string {
 }
 
 /** sc-220651's table: the venue quoted and paid at its fixed cost, except in the ordinary event, which has no quote. */
-export function longTable(t: TFunction, cost: LongCost): CostsTable {
+export function longTable(t: TFunction, table: TableCost): CostsTable {
+  const cost = costOf(table);
   const lines = LONG_LINES[cost];
   const quoted = cost === 'small' ? null : written(amounts(lines[0] as CostLine).settled);
 
-  return {
-    categories: lines.map((line): CostRow => {
-      const vendor = line.category === 'venue' ? quoted : null;
+  const erased: CostRow = {
+    key: 'staffing',
+    name: t('vendors.categories.staffing'),
+    line: null,
+    planned: null,
+    notCounted: true,
+    notPriced: 0,
+    unpriced: false,
+    committed: null,
+    paid: null,
+    to: budgetAt('plan', { category: 'staffing' }),
+  };
+  const counted = lines.map((line): CostRow => {
+    const vendor = line.category === 'venue' ? quoted : null;
 
-      return {
-        key: line.category,
-        name: t(`vendors.categories.${line.category}`),
-        line: null,
-        planned: written(amounts(line).settled),
-        notCounted: false,
-        notPriced: 0,
-        unpriced: false,
-        committed: vendor,
-        paid: vendor,
-        to: budgetAt('plan', { category: line.category }),
-      };
-    }),
+    return {
+      key: line.category,
+      name: t(`vendors.categories.${line.category}`),
+      line: null,
+      planned: written(amounts(line).settled),
+      notCounted: false,
+      notPriced: 0,
+      unpriced: false,
+      committed: vendor,
+      paid: vendor,
+      to: budgetAt('plan', { category: line.category }),
+    };
+  });
+
+  return {
+    categories: table === 'staff' ? [...counted, erased] : counted,
     quotes: [],
     event: {
       planned: written(totals(lines).settled),
-      excludes: false,
+      excludes: table === 'staff',
       notPriced: 0,
       committed: quoted ?? written(0),
       paid: quoted ?? written(0),
@@ -197,6 +220,10 @@ export const TABLE_PAGES: readonly DemoGroup[] = [
       {
         to: longCostsAt('costs_table_small'),
         name: 'Venue 1,234 and no quote, columns as before at a desk (costs_table_small)',
+      },
+      {
+        to: longCostsAt('costs_table_staff'),
+        name: 'Staff pay since erased: Staffing reads Not counted, and the event’s Planned excludes it (costs_table_staff)',
       },
     ],
   },
