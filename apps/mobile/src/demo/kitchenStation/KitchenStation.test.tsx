@@ -1,211 +1,51 @@
 // @vitest-environment jsdom
-import { type ReactNode, act } from 'react';
-import { type Root, createRoot } from 'react-dom/client';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { device, scrollTo, settle } from '../laidOutForTests.tsx';
+import { device, scrollTo } from '../laidOutForTests.tsx';
+import { type Layout, LAYOUTS, on, pageForTests } from '../serviceForTests.tsx';
 import { KEPT_GAP } from '../serviceNext/NextList.tsx';
 import { SETTLE_MS } from '../serviceNext/settle.ts';
 import { KitchenStationDemo } from './KitchenStationDemo.tsx';
 import type { StateKey } from './stationStates.ts';
 
-const on = vi.hoisted(() => ({
-  layout: 'phone' as 'phone' | 'landscape' | 'portrait',
-  larger: false,
-  said: [] as string[],
-  focus: [] as string[],
-}));
-const SCREENS = {
-  phone: { width: 393, height: 852 },
-  landscape: { width: 1194, height: 834 },
-  portrait: { width: 834, height: 1194 },
-} as const;
-const LAYOUTS = ['phone', 'landscape', 'portrait'] as const;
-
+const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
 vi.mock('react-native', () => import('../laidOutForTests.tsx'));
-vi.mock('react-native-svg', () => ({
-  default: () => null,
-  Circle: () => null,
-  G: () => null,
-  Path: () => null,
-  Rect: () => null,
-}));
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
-}));
-vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => on.layout }));
-vi.mock('../../components/Initials.tsx', () => ({ Initials: () => null }));
-vi.mock('../../components/intoView.ts', () => ({ bringIntoView: () => undefined }));
-vi.mock('../../components/Screen.tsx', () => ({ useWindowOrigin: () => 0 }));
-vi.mock('../../components/screenReaderFocus.ts', () => ({
-  useScreenReaderOn: () => false,
-  moveFocusBack: (node: HTMLElement) =>
-    on.focus.push(node.getAttribute('aria-label') ?? node.textContent ?? ''),
-}));
-vi.mock('../../components/ReadOut.tsx', () => ({
-  readOut: (words: string) => {
-    on.said.push(words);
+vi.mock('react-native-svg', async () => (await parts()).svg);
+vi.mock('react-native-safe-area-context', async () => (await parts()).safeArea);
+vi.mock('../../components/settingsShell.ts', async () => (await parts()).settingsShell);
+vi.mock('../../components/Initials.tsx', async () => (await parts()).initials);
+vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
+vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
+vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
+vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
+vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
+vi.mock('../Welcome.tsx', async () => (await parts()).welcome);
+vi.mock('../pressedRow.tsx', async () => (await parts()).pressedRow);
+vi.mock('../WholeLine.tsx', async () => (await parts()).wholeLine);
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await parts()).stageMarks);
+vi.mock('../overviewStages/StageToast.tsx', async () => (await parts()).stageToast);
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await parts()).coverEditorKit);
+vi.mock('../guestList/GuestListParts.tsx', async () => (await parts()).guestListParts);
+vi.mock('../guestPage/GuestPageParts.tsx', async () => (await parts()).guestPageParts);
+vi.mock('../writeToGuests/WriteLayer.tsx', async () => (await parts()).writeLayer);
+vi.mock('../writeToGuests/WriteParts.tsx', async () => (await parts()).writeParts);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await parts()).automaticParts);
 
-    return () => undefined;
-  },
-  moveThenSay: (words: string, move: () => void) => {
-    on.said.push(words);
-    move();
-  },
-  useReadOut: () => undefined,
-}));
-vi.mock('../layerHooks.ts', () => ({
-  hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
-  useArrival: () => null,
-  useRise: () => 0,
-}));
-vi.mock('../DemoScreen.tsx', () => ({ goBack: () => undefined }));
-vi.mock('../Welcome.tsx', () => ({ useCoverStatusBar: () => undefined }));
-vi.mock('../pressedRow.tsx', async () => ({
-  Pressable: (await import('../laidOutForTests.tsx')).Pressable,
-}));
-vi.mock('../WholeLine.tsx', async () => ({
-  Wording: (await import('../laidOutForTests.tsx')).Text,
-}));
-vi.mock('../overviewStages/StageMarks.tsx', async () => {
-  const { Text, View } = await import('../laidOutForTests.tsx');
-
-  return {
-    AtFirstLine: View,
-    Chevron: () => null,
-    Mark: () => null,
-    PillWords: Text,
-    Words: Text,
-    useMarkSize: (size: number) => size,
-    useStacked: () => on.larger,
-  };
-});
-vi.mock('../overviewStages/StageToast.tsx', () => ({ StageToast: () => null }));
-vi.mock('../coverEditor/CoverEditorKit.tsx', async () => {
-  const { Pressable } = await import('../laidOutForTests.tsx');
-
-  return {
-    KitMark: () => null,
-    LOOK: {},
-    PillButton: Pressable,
-    jewelled: () => ({}),
-  };
-});
-vi.mock('../guestList/GuestListParts.tsx', async () => {
-  const { Text } = await import('../laidOutForTests.tsx');
-
-  return {
-    AllergyChip: ({ word }: { word: string }) => <Text style={{ lineHeight: 24 }}>{word}</Text>,
-  };
-});
-vi.mock('../guestPage/GuestPageParts.tsx', async () => {
-  const { Pressable, Text, View } = await import('../laidOutForTests.tsx');
-
-  return {
-    NoticeCard: ({
-      title,
-      fix,
-      testID,
-    }: {
-      title: string;
-      fix?: { label: string; onPress: () => void; off?: boolean; testID: string };
-      testID: string;
-    }) => (
-      <View testID={testID}>
-        <Text>{title}</Text>
-        {fix != null && (
-          <Pressable
-            style={{ height: 40 }}
-            onPress={fix.onPress}
-            disabled={fix.off === true}
-            testID={fix.testID}
-          >
-            {fix.label}
-          </Pressable>
-        )}
-      </View>
-    ),
-  };
-});
-vi.mock('../writeToGuests/WriteLayer.tsx', async () => {
-  const { View, device: whole } = await import('../laidOutForTests.tsx');
-  const Layer = ({
-    head,
-    children,
-    testID,
-  }: {
-    head?: ReactNode;
-    children: ReactNode;
-    testID: string;
-  }) => (
-    <View testID={testID} style={{ position: 'absolute' }}>
-      {head}
-      {children}
-    </View>
-  );
-
-  return { LayerBody: Layer, Over: Layer, useWholeWindow: () => whole };
-});
-vi.mock('../writeToGuests/WriteParts.tsx', async () => {
-  const { Pressable } = await import('../laidOutForTests.tsx');
-
-  return { BarPill: Pressable, LinkButton: Pressable };
-});
-vi.mock('../automaticMessages/AutomaticParts.tsx', () => ({ MoreFade: () => null }));
-
-let host: HTMLElement;
-let root: Root;
-const rest = () => settle((told) => act(told));
-const find = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const there = (id: string) => {
-  const node = find(id);
-  if (node == null) throw new Error(`${id} is not there`);
-
-  return node;
-};
-const topOf = (id: string) => there(id).getBoundingClientRect().top;
-const show = (state: StateKey, layout: (typeof LAYOUTS)[number] = 'phone') => {
-  on.layout = layout;
-  Object.assign(device, SCREENS[layout]);
-  act(() => root.render(<KitchenStationDemo state={state} language="en" />));
-  rest();
-};
-const wait = (ms: number) => {
-  act(() => vi.advanceTimersByTime(ms));
-  rest();
-};
-const point = (node: HTMLElement, kind: 'pointerdown' | 'pointerup') =>
-  node.dispatchEvent(new MouseEvent(kind, { bubbles: true }));
-const press = (id: string) => {
-  const node = there(id);
-  act(() => {
-    point(node, 'pointerdown');
-    point(node, 'pointerup');
-    node.click();
-  });
-  rest();
-};
+const { begin, draw, drawn, end, find, there, topOf, wait, press, point, rest } = pageForTests();
+const show = (state: StateKey, layout: Layout = 'phone') =>
+  draw(<KitchenStationDemo state={state} language="en" />, layout);
 const turn = () => press('station.demo.turn');
 const card = (dish: string) => `station.dish.${dish}`;
+const isCard = (id: string) => /^station\.(tray\.\d+|dish\.\w+|notSent)$/.test(id);
 const order = (within: HTMLElement) =>
   [...within.querySelectorAll<HTMLElement>('[data-testid]')]
     .map((node) => node.dataset.testid ?? '')
-    .filter((id) => /^station\.(tray\.\d+|dish\.\w+|notSent)$/.test(id));
+    .filter(isCard);
 
-beforeEach(() => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date('2027-01-01T20:00:00Z'));
-  on.larger = false;
-  on.said = [];
-  on.focus = [];
-  host = document.createElement('div');
-  root = createRoot(host);
-});
-afterEach(() => {
-  act(() => root.unmount());
-  vi.useRealTimers();
-});
+beforeEach(begin);
+afterEach(end);
 
 describe('what stands where', () => {
   const TRAYS = ['station.tray.2', 'station.tray.10'];
@@ -242,11 +82,11 @@ describe.each(LAYOUTS)('what is being worked on, %s', (layout) => {
     turn();
 
     expect(topOf('station.tray.2')).toBe(was);
-    expect(order(host).filter((id) => id.includes('tray'))).toEqual([
-      'station.tray.2',
-      'station.tray.10',
-      'station.tray.5',
-    ]);
+    expect(
+      drawn()
+        .filter(isCard)
+        .filter((id) => id.includes('tray')),
+    ).toEqual(['station.tray.2', 'station.tray.10', 'station.tray.5']);
   });
 
   it('keeps the plates in their places as the flagged one goes on and the instruction goes', () => {
@@ -460,21 +300,21 @@ describe('a press', () => {
     show('left-to-dish');
     press('station.runOut.curry');
     wait(SETTLE_MS - 1);
-    press('station.question.runOut');
+    press('station.question.go');
     expect(find('station.question')).not.toBeNull();
 
-    press('station.question.cancel');
+    press('station.question.stay');
     expect(find('station.question')).toBeNull();
 
     wait(SETTLE_MS);
     press('station.runOut.curry');
-    press('station.question.cancel');
+    press('station.question.stay');
     expect(find('station.question')).toBeNull();
 
     wait(SETTLE_MS);
     press('station.runOut.curry');
     wait(SETTLE_MS);
-    press('station.question.runOut');
+    press('station.question.go');
     wait(3000);
     expect(there(card('curry')).textContent).toContain('Run out · 20:21');
   });
@@ -496,7 +336,7 @@ describe('a press', () => {
   it.each(LAYOUTS)('waits everywhere once the question is put away, %s', (layout) => {
     show('left-to-dish', layout);
     press('station.runOut.curry');
-    press('station.question.cancel');
+    press('station.question.stay');
     press('station.list');
     press('station.runOut.jollof');
     expect(find('station.stations')).toBeNull();

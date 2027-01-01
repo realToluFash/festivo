@@ -68,14 +68,14 @@ export function RunOutDialog({
                 kind="primary"
                 wide
                 onPress={acts.runOut}
-                testID="station.question.runOut"
+                testID="station.question.go"
               />
             </PressZone>
             <TextPress
               label={t('station.runOut.cancel')}
               centred
               onPress={acts.keepDish}
-              testID="station.question.cancel"
+              testID="station.question.stay"
             />
           </View>
         </LayerBody>

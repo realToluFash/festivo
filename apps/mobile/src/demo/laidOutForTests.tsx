@@ -157,6 +157,8 @@ const attributes = ({ style, ...props }: DrawnProps) => ({
   'data-pointers': props.pointerEvents,
   'aria-label': props.accessibilityLabel,
   'aria-checked': props.accessibilityState?.checked,
+  'aria-selected': props.accessibilityState?.selected,
+  'aria-busy': props.accessibilityState?.busy,
   'aria-hidden': props.accessibilityElementsHidden,
   role: props.accessibilityRole,
   onPointerDown: props.onPointerDown,
