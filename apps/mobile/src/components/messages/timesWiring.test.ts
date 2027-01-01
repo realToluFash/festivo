@@ -85,6 +85,6 @@ describe('Before you come uses the interactive receipt', () => {
 describe('the automatic send and page preview use the padded event clock (sc-179451)', () => {
   it('uses the event zone and the displayed language at each call site', () => {
     expect(automatic).toContain('formatEventMoment(at, timeZone, currentLocale())');
-    expect(preview).toContain('formatEventClock(event.startsAt, event.timeZone, guest.language)');
+    expect(preview).toContain('guestCoverLine(event, guest.language)');
   });
 });
