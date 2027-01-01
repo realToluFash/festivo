@@ -316,14 +316,14 @@ function Disher({ state }: { state: StateKey }) {
     return () => back.remove();
   }, [covered]);
 
-  // A dish run out elsewhere takes its open times with it, and a screen reader that was on them goes to what says so.
+  // A dish run out elsewhere takes its open times with it, and a screen reader that was on them goes to what says so; from anywhere else it stays where it is.
   const took = Object.entries(now.notes).find(([, note]) => note?.kind === 'ranOut')?.[0] ?? null;
   const wasTaken = useRef<string | null>(null);
   useEffect(() => {
-    if (took != null && took !== wasTaken.current)
+    if (took != null && took !== wasTaken.current && took === worked)
       setHeard({ words: null, lands: [`dish.${took}`] });
     wasTaken.current = took;
-  }, [took]);
+  }, [took, worked]);
 
   const [listed, ...rest] = run.turns;
   const world = listed ?? (reading === 'read' ? turnAfter(now) : null);

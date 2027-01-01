@@ -98,6 +98,10 @@ export function NextList({
   testID: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
+  // Animated lets go of its ref with each drawing and takes it again only after what is in the list has settled.
+  const keep = useCallback((node: ScrollViewInstance | null) => {
+    if (node != null) scroll.current = node;
+  }, []);
   const [y] = useState(() => new Animated.Value(from));
   const [moving] = useState(() => watched(from));
   const origin = useWindowOrigin();
@@ -162,7 +166,7 @@ export function NextList({
   return (
     <List.Provider value={list}>
       <Animated.ScrollView
-        ref={scroll as never}
+        ref={keep as never}
         style={style}
         contentContainerStyle={[content, { paddingBottom: foot }]}
         contentOffset={{ x: 0, y: from }}
