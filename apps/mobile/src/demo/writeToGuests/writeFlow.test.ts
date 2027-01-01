@@ -317,7 +317,7 @@ describe('a send that is refused', () => {
     expect([again.refused, first(again).state]).toEqual([false, 'counting']);
   });
 
-  it('keeps a refused Schedule on its sheet too, and the same button tries again', () => {
+  it('takes a Schedule refused offline back to the check, with its time kept for Later (sc-219202)', () => {
     const later = { do: 'schedule', goesAt: GOES_AT } as const;
     const refused = run(
       wrote(SHUTTLES, { ...START, refusals: 1 }),
@@ -327,12 +327,13 @@ describe('a send that is refused', () => {
     );
 
     expect(refused).toMatchObject({
-      sheet: 'when',
-      refused: true,
+      sheet: 'check',
+      refused: false,
+      missed: { why: 'offline', goesAt: GOES_AT },
       written: SHUTTLES,
       messages: [],
     });
-    expect(run(refused, { do: 'sheet', sheet: 'check' }).refused).toBe(false);
+    expect(run(refused, { do: 'edit' }).missed).toBeNull();
     expect(first(run(refused, later))).toMatchObject({ state: 'scheduled', goesAt: GOES_AT });
   });
 

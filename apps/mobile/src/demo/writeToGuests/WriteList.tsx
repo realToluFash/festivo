@@ -28,6 +28,7 @@ import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import {
+  type Draft,
   type Flow,
   type Message,
   doneMessages,
@@ -38,6 +39,7 @@ import {
 import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
+import { attemptRow, endedRow } from './scheduleAttempt.ts';
 import { unsentRow } from './unsentRow.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 
@@ -269,10 +271,11 @@ export function MessagesList({
         )}
         {automatic}
         {inbox}
-        {flow.drafts.map((draft) => {
+        {unansweredFirst(flow.drafts).map((draft) => {
           const { people, saved } = flow;
-          const { written } = draft;
+          const { written, attempt } = draft;
           const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
+          const asked = attempt && attemptRow(speech, attempt);
           const line = draftLine(
             speech,
             written,
@@ -284,12 +287,12 @@ export function MessagesList({
           return (
             <Alone key={draft.id} chosen={selected === draft.id}>
               <Row
-                disc="edit"
+                disc={asked == null ? 'edit' : 'clock'}
                 title={title}
                 titleLines={opens ? 2 : undefined}
-                line={line.shown.replace(unsent, unbroken(unsent))}
+                line={asked?.shown ?? line.shown.replace(unsent, unbroken(unsent))}
                 lineWhole
-                said={`${heard} ${line.said}`}
+                said={`${heard} ${asked?.said ?? line.said}`}
                 chosen={selected === draft.id}
                 onPress={() => acts.onDraft(draft.id)}
                 testID={`demo.write.${draft.id}`}
@@ -415,6 +418,14 @@ export function MessagesList({
   );
 }
 
+/** What may be on its way comes before what is only begun. */
+function unansweredFirst(drafts: readonly Draft[]): readonly Draft[] {
+  return [
+    ...drafts.filter((one) => one.attempt != null),
+    ...drafts.filter((one) => one.attempt == null),
+  ];
+}
+
 const INSET = 68;
 
 export function waitingLine(t: Say, waiting: ReturnType<typeof heldNotices>): string {
@@ -452,8 +463,13 @@ function MessageRow({
   const unbroken = useUnbroken();
   const { id, state, written, onItsWay } = message;
   const to = rowTo(t, written.to, flow.saved);
-  const said = state === 'sent' ? reachedSaid(t, message) : null;
-  const done = said == null || onItsWay ? said : unbroken(said);
+  const said =
+    message.ended != null
+      ? endedRow(speech, message.ended)
+      : state === 'sent'
+        ? reachedSaid(t, message)
+        : null;
+  const done = said == null || onItsWay || message.ended != null ? said : unbroken(said);
   const when =
     state === 'scheduled'
       ? new Intl.DateTimeFormat(locale, {

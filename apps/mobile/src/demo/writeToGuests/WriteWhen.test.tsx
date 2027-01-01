@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
+import { missedLine } from './scheduleAttempt.ts';
 import { type Flow, FRESH, reduce, startFlow } from './writeFlow.ts';
 import { type Language, LANGUAGES, speechIn } from './writeWords.ts';
 
@@ -106,19 +107,20 @@ it.each(LANGUAGES)(
         </SpeechProvider>,
       ),
     );
-    expect(at('demo.write.when.refused')).toBeNull();
-    act(() => at('demo.write.when.schedule')?.click());
-
     const date = at('demo.write.when.date')?.textContent ?? '';
     const time = at('demo.write.when.time')?.textContent ?? '';
-    const said = at('demo.write.when.refused')?.textContent ?? '';
-    const { t } = speechIn(language);
+    act(() => at('demo.write.when.schedule')?.click());
+
+    const speech = speechIn(language);
+    const { t } = speech;
     const shown = {
       date: date.replace(t('eventMessages.dateLabel'), ''),
       time: time.replace(t('eventMessages.timeLabel'), ''),
     };
     expect(shown.date).not.toBe('');
-    expect(said).toBe(t('eventMessages.scheduleOffline', shown));
-    expect([left.sheet, left.written.wire, left.messages]).toEqual(['when', 'Please reply', []]);
+    expect(left.missed && missedLine(speech, left.missed)).toBe(
+      t('eventMessages.scheduleOffline', shown),
+    );
+    expect([left.sheet, left.written.wire, left.messages]).toEqual(['check', 'Please reply', []]);
   },
 );

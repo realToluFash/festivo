@@ -15,9 +15,9 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import type { WhoReached } from '../automaticMessages/AutomaticWho.tsx';
 import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
-import { WriteScreen } from './WriteScreen.tsx';
+import { CHECK_MS, REPLY_MS, WriteScreen } from './WriteScreen.tsx';
 import type { MessagePage } from './WriteMessage.tsx';
-import type { Act } from './writeFlow.ts';
+import type { Act, Flow } from './writeFlow.ts';
 import type { StateKey } from './writeStates.ts';
 
 interface ScrollProps {
@@ -97,6 +97,10 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   readOut: (words: string) => seen.heard.push(words),
+  sayThenMove: (words: string, move: () => void) => {
+    seen.heard.push(words);
+    move();
+  },
 }));
 vi.mock('../../components/Screen.tsx', async () => {
   const { createContext } = await import('react');
@@ -185,11 +189,16 @@ vi.mock('./WriteFrame.tsx', () => ({
   useGutter: () => 20,
 }));
 vi.mock('./WriteCheck.tsx', () => ({
-  CheckSheet: ({ act: go }: { act: (one: Act) => void }) => (
-    <button
-      data-testid="send"
-      onClick={() => go({ do: 'confirm', at: '2026-10-24T08:41:00Z', without: null })}
-    />
+  CheckSheet: ({ flow, act: go }: { flow: Flow; act: (one: Act) => void }) => (
+    <>
+      <p data-testid="attempt">{flow.attempt?.state}</p>
+      <button
+        data-testid="send"
+        onClick={() => go({ do: 'confirm', at: '2026-10-24T08:41:00Z', without: null })}
+      />
+      <button data-testid="status" onClick={() => go({ do: 'checkStatus' })} />
+      <button data-testid="leave" onClick={() => go({ do: 'edit' })} />
+    </>
   ),
 }));
 vi.mock('./WriteMessage.tsx', () => ({
@@ -225,7 +234,12 @@ vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestio
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
-vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));
+vi.mock('./WriteNoAccess.tsx', () => ({ NoAccess: () => <p data-testid="noAccess" /> }));
+vi.mock('./WriteWhen.tsx', () => ({
+  WhenSheet: ({ act: go, opensAt }: { act: (one: Act) => void; opensAt: string }) => (
+    <button data-testid="schedule" onClick={() => go({ do: 'schedule', goesAt: opensAt })} />
+  ),
+}));
 
 let host: HTMLElement;
 let root: Root;
@@ -433,5 +447,39 @@ describe('a message with the keyboard up', () => {
     expect(still()).toBe(false);
     expect(seen.box?.flow.written).toBe(before?.written);
     expect(seen.box?.flow.messages).toBe(before?.messages);
+  });
+});
+
+describe('a schedule whose reply is lost (sc-219202)', () => {
+  const attempt = () => find('attempt')?.textContent;
+  const waits = (time: number) => act(() => vi.advanceTimersByTime(time));
+
+  it('says nothing was scheduled until Check status finds that it was', () => {
+    open('schedule-lost');
+    press('schedule');
+    expect([find('schedule') != null, seen.heard]).toEqual([true, []]);
+    waits(REPLY_MS);
+    expect(attempt()).toBe('unsure');
+    press('status');
+    expect(attempt()).toBe('looking');
+    waits(CHECK_MS);
+
+    expect(find('state')?.textContent).toBe('scheduled 0');
+    expect(seen.heard).toEqual(['Scheduled for Sat, Oct 31 at 10:00.']);
+  });
+
+  it('keeps waiting where a board holds the reply', () => {
+    open('schedule-waiting-check');
+    waits(10 * REPLY_MS);
+
+    expect(attempt()).toBe('waiting');
+  });
+
+  it('shows nothing but the refusal once access is gone', () => {
+    open('schedule-no-access');
+    press('status');
+    waits(CHECK_MS);
+
+    expect([find('noAccess') != null, find('attempt')]).toEqual([true, null]);
   });
 });

@@ -16,9 +16,12 @@ import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
 import { ErrorLine, HelpLine, SheetBar, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import type { Act, Flow } from './writeFlow.ts';
+import { missedIsWrong } from './scheduleAttempt.ts';
 import { againLine, cityTimeLine, laterDate, laterTime } from './writeLines.ts';
 
 const INK2 = tokens.colorInkSecondary;
+/** How faint what was pressed, and what it was pressed with, are until the reply comes. */
+export const WAITS = 0.5;
 
 /** When it goes: Later's day and time in the event's own zone. Back and Now go where it was opened from: the check, or the edit of a scheduled message. */
 export function WhenSheet({
@@ -39,7 +42,7 @@ export function WhenSheet({
   const { bottom } = useSafeAreaInsets();
   const title = useArrival(false);
   const [when, setWhen] = useState(() => wallIn(opensAt, event.zone));
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong] = useState(() => missedIsWrong(speech, flow.missed));
   /** The time a press asked for: a refusal names it, whatever is picked after. */
   const [asked, setAsked] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -49,6 +52,7 @@ export function WhenSheet({
   const instant = resolvedInstant(when.date, when.time, event.zone);
   const at = instant == null ? null : new Date(instant).toISOString();
   const editing = flow.scheduled != null;
+  const waits = flow.attempt != null;
   const back = () => act({ do: 'sheet', sheet: editing ? null : 'check' });
   const rule = t('eventMessages.laterRule', {
     date: laterDate(speech, event.endsAt),
@@ -158,6 +162,7 @@ export function WhenSheet({
                 value={shown.date}
                 glyph="calendar"
                 wrong={wrong}
+                off={waits}
                 stacked={stacked}
                 onPress={() => choose('date')}
                 testID="demo.write.when.date"
@@ -168,6 +173,7 @@ export function WhenSheet({
                 value={shown.time}
                 glyph="clock"
                 wrong={wrong}
+                off={waits}
                 stacked={stacked}
                 onPress={() => choose('time')}
                 testID="demo.write.when.time"
@@ -189,6 +195,8 @@ export function WhenSheet({
               }
               kind="main"
               tall
+              dim={waits ? WAITS : undefined}
+              busy={waits}
               onPress={schedule}
               testID="demo.write.when.schedule"
             />
@@ -220,6 +228,7 @@ function Box({
   value,
   glyph,
   wrong,
+  off,
   stacked,
   onPress,
   testID,
@@ -229,6 +238,8 @@ function Box({
   value: string;
   glyph: 'calendar' | 'clock';
   wrong: boolean;
+  /** Schedule has gone with this time, so a change would be dropped. */
+  off: boolean;
   stacked: boolean;
   onPress: () => void;
   testID: string;
@@ -239,14 +250,17 @@ function Box({
     <Pressable
       ref={ref}
       onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.box,
         !stacked && styles.grow,
         wrong && styles.boxWrong,
+        off && styles.boxOff,
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${value}`}
+      accessibilityState={{ disabled: off }}
       testID={testID}
     >
       <View style={styles.grow}>
@@ -293,6 +307,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: tokens.colorCard,
   },
+  boxOff: { opacity: WAITS },
   boxWrong: { borderColor: tokens.colorBroken },
   refused: { marginTop: 12 },
   rules: { gap: 12, marginTop: 11, marginBottom: 16, paddingHorizontal: 4 },

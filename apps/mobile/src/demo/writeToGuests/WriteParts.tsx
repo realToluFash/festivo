@@ -74,6 +74,7 @@ export function WideButton({
   starts = false,
   turns,
   dim,
+  busy = false,
   spoken = label,
   onPress,
   onPressIn,
@@ -96,6 +97,8 @@ export function WideButton({
   turns?: Turns;
   /** What it was pressed for is on its way or done: it keeps its colour this faint, and does not answer. */
   dim?: number | undefined;
+  /** It keeps the focus while what it was pressed for is on its way, and says that it is busy. */
+  busy?: boolean;
   /** The button aloud, where it also says whose it is. */
   spoken?: string;
   onPress: () => void;
@@ -115,11 +118,11 @@ export function WideButton({
   return (
     <Pressable
       ref={ref}
-      onPress={onPress}
+      onPress={busy ? undefined : onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
       onFocus={onFocus}
-      disabled={rests}
+      disabled={rests && !busy}
       style={({ pressed }) => [
         styles.button,
         tall && styles.buttonTall,
@@ -131,11 +134,12 @@ export function WideButton({
         kind === 'tint' && styles.buttonTint,
         off && styles.buttonOff,
         dim != null && { opacity: dim },
-        pressed && styles.pressed,
+        pressed && !busy && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
-      accessibilityState={{ disabled: rests }}
+      accessibilityState={{ disabled: rests || busy, busy }}
+      {...(busy && { 'aria-busy': true, 'aria-disabled': true })}
       testID={testID}
     >
       {glyph != null &&
