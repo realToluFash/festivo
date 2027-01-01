@@ -47,3 +47,29 @@ describe('a long amount on the web’s four budget cards (sc-215667)', () => {
     },
   );
 });
+
+describe('the costs table under What it costs (sc-220651)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+  });
+
+  afterEach(cleanup);
+
+  it('names every amount by its row and heading, and draws it in groups', SLOW, async () => {
+    await open('/demo/events/evt-wed-4?area=reports&state=costs_table');
+
+    const venue = screen.getByRole('link', { name: /^Venue/u });
+    const cells = [...venue.querySelectorAll('.wic-cell')].map((cell) => [
+      cell.querySelector('.wic-key')?.textContent,
+      cell.querySelector('.desk-unseen')?.textContent,
+      cell.querySelectorAll('.wic-group').length,
+    ]);
+    expect(cells).toEqual([
+      ['Planned', '£108,449,999', 3],
+      ['Committed', '£108,449,999', 3],
+      ['Paid', '£108,449,999', 3],
+    ]);
+    expect(venue.getAttribute('href')).toContain('category=venue');
+    expect(screen.getByRole('button', { name: 'Open the budget' })).toBeDefined();
+  });
+});

@@ -1,6 +1,8 @@
 import type { EventBudget } from '@soirely/api-client';
+import type { TFunction } from 'i18next';
 
 import { fromMinor } from '../routes/app/events/payersArea.ts';
+import type { CostRow, CostsTable } from '../routes/app/events/reportsCosts.ts';
 import { type CostLine, CURRENCY, amounts, totals } from './budget.ts';
 import { type DemoGroup, budgetAt } from './budgetSample.ts';
 
@@ -43,6 +45,8 @@ const named = (first: string): Readonly<Record<string, LongCost>> => ({
 export const LONG_PAYERS = named('payers_long');
 export const LONG_BUDGET = named('budget_long');
 export const LONG_COSTS = named('costs_long');
+/** What it costs with its table under the card (sc-220651). */
+export const LONG_TABLE = named('costs_table');
 /** A quote is one amount, never a range, so it has no state that breaks. */
 export const LONG_QUOTE: Readonly<Record<string, LongCost>> = {
   quote_long: 'nine',
@@ -82,6 +86,39 @@ export function longQuote(cost: LongCost): string {
   const lines = LONG_LINES[cost];
 
   return written(cost === 'nine' ? totals(lines).settled : amounts(lines[0] as CostLine).settled);
+}
+
+/** sc-220651's table: the venue quoted and paid at its fixed cost, except in the ordinary event, which has no quote. */
+export function longTable(t: TFunction, cost: LongCost): CostsTable {
+  const lines = LONG_LINES[cost];
+  const quoted = cost === 'small' ? null : written(amounts(lines[0] as CostLine).settled);
+
+  return {
+    categories: lines.map((line): CostRow => {
+      const vendor = line.category === 'venue' ? quoted : null;
+
+      return {
+        key: line.category,
+        name: t(`vendors.categories.${line.category}`),
+        line: null,
+        planned: written(amounts(line).settled),
+        notCounted: false,
+        notPriced: 0,
+        unpriced: false,
+        committed: vendor,
+        paid: vendor,
+        to: budgetAt('plan', { category: line.category }),
+      };
+    }),
+    quotes: [],
+    event: {
+      planned: written(totals(lines).settled),
+      excludes: false,
+      notPriced: 0,
+      committed: quoted ?? written(0),
+      paid: quoted ?? written(0),
+    },
+  };
 }
 
 export function longCostsAt(state: string): string {
@@ -137,6 +174,30 @@ export const LONG_PAGES: readonly DemoGroup[] = [
       { to: budgetAt('quote_long'), name: 'Quoted: 108,639,999 (quote_long)' },
       { to: budgetAt('quote_long_huge'), name: 'Quoted: 999,999,999,999 (quote_long_huge)' },
       { to: budgetAt('quote_long_small'), name: 'Quoted: 1,234, as before (quote_long_small)' },
+    ],
+  },
+];
+
+export const TABLE_PAGES: readonly DemoGroup[] = [
+  {
+    name: 'The costs table keeps its amounts and headings whole (sc-220651), at 320, 1024 and 1440 px, in the language the web is in',
+    states: [
+      {
+        to: longCostsAt('costs_table'),
+        name: 'Venue 108,449,999, planned, committed and paid, and Catering 190,000 (costs_table)',
+      },
+      {
+        to: longCostsAt('costs_table_huge'),
+        name: 'Venue 999,999,999,999, one line at 320 px (costs_table_huge)',
+      },
+      {
+        to: longCostsAt('costs_table_break'),
+        name: 'The event’s 1,000,000,189,999, whole or broken between groups of digits at 320 px (costs_table_break)',
+      },
+      {
+        to: longCostsAt('costs_table_small'),
+        name: 'Venue 1,234 and no quote, columns as before at a desk (costs_table_small)',
+      },
     ],
   },
 ];
