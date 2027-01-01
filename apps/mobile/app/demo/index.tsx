@@ -85,6 +85,7 @@ import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoard
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
+import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
 import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
@@ -194,6 +195,14 @@ interface Board {
 
 /** Every board in the design artifact, by its page, working on sample data. */
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
+  {
+    page: '221885 · Soirely Guest · what the planner sees (sc-221904)',
+    boards: Object.entries(REACH_BOARDS).map(([step, { title, what }]) => ({
+      title,
+      what,
+      href: `/demo/guest-reach?step=${step}` as Href,
+    })),
+  },
   {
     page: '26 · Foundation · Search in A, a command palette (sc-39534)',
     boards: SEARCH_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
