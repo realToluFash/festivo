@@ -7,13 +7,9 @@ import { Skeleton } from '../components/Skeleton.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { focusWhenFree } from '../layers.ts';
 import { GuestImportPasteBox } from '../routes/app/events/GuestImportPasteBox.tsx';
-import { DemoBell } from './DemoBell.tsx';
-import { EventsShell } from './EventParts.tsx';
-import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { clockOfKitchen } from './kitchen.ts';
 import { Wrong } from './MenuServed.tsx';
-import { keptInbox, waitingLine } from './messages.ts';
 import { type Entry, RW, rosterAt } from './roster.ts';
 import {
   type Act,
@@ -65,6 +61,7 @@ import {
 import { COUNTRIES, codeChoice } from './rules.ts';
 import { Select } from './Stations.tsx';
 import { STATIONS_EVENT } from './stations.ts';
+import { StaffShell, StaffTop } from './StaffShell.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -89,18 +86,7 @@ export function RosterPastePage() {
     return <Navigate to={`/demo/events/${event.id}?area=staff`} replace />;
 
   return (
-    <EventsShell
-      renderSide={(tell, covered) => (
-        <EventSidebar
-          event={event}
-          area="staff"
-          now={clockOfKitchen()}
-          tell={tell}
-          inert={covered}
-          waiting={waitingLine(keptInbox())}
-        />
-      )}
-    >
+    <StaffShell event={event} now={clockOfKitchen()}>
       {(tell) => (
         <RosterPaste
           key={raw ?? ''}
@@ -110,7 +96,7 @@ export function RosterPastePage() {
           tell={tell}
         />
       )}
-    </EventsShell>
+    </StaffShell>
   );
 }
 
@@ -419,7 +405,7 @@ function Crumbs({
           </li>
         </ol>
       </nav>
-      <DemoBell tell={tell} />
+      <StaffTop tell={tell} />
     </div>
   );
 }

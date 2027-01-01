@@ -5,9 +5,6 @@ import { Glyph } from '../components/Glyph.tsx';
 import { focusWhenFree } from '../layers.ts';
 import { Skeleton } from '../components/Skeleton.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
-import { DemoBell } from './DemoBell.tsx';
-import { EventsShell } from './EventParts.tsx';
-import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { Pill } from './GuestsParts.tsx';
 import {
@@ -37,7 +34,6 @@ import {
 import { When } from './JobsShifts.tsx';
 import { clockOfKitchen } from './kitchen.ts';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
-import { keptInbox, waitingLine } from './messages.ts';
 import { RW } from './roster.ts';
 import { SaveRefused } from './SaveRefused.tsx';
 import { JW, clock, jobsAt } from './shifts.ts';
@@ -46,6 +42,7 @@ import { STATIONS_EVENT } from './stations.ts';
 import { PanelFoot, PanelTop, StaffTabs } from './Stations.tsx';
 import { StaffingErased } from './StaffingErased.tsx';
 import { ERASED_CLOCK, STAFF_ERASED, erasedTotal } from './staffingErased.ts';
+import { StaffShell, StaffTop } from './StaffShell.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import { clockWords } from './tabKept.ts';
 import './menu.css';
@@ -76,17 +73,9 @@ function HoursAt({ id, raw }: { id: string | undefined; raw: string | null }) {
 
   return (
     <KeptArea eventId={event.id} area="staff" at={clockWords(clockOfKitchen(), event.timeZone)}>
-      <EventsShell
-        renderSide={(tell, covered) => (
-          <EventSidebar
-            event={event}
-            area="staff"
-            now={state.startsWith('staff_erased') ? ERASED_CLOCK : clockOfKitchen()}
-            tell={tell}
-            inert={covered}
-            waiting={waitingLine(keptInbox())}
-          />
-        )}
+      <StaffShell
+        event={event}
+        now={state.startsWith('staff_erased') ? ERASED_CLOCK : clockOfKitchen()}
       >
         {(tell) => (
           <HoursView
@@ -96,7 +85,7 @@ function HoursAt({ id, raw }: { id: string | undefined; raw: string | null }) {
             tell={tell}
           />
         )}
-      </EventsShell>
+      </StaffShell>
     </KeptArea>
   );
 }
@@ -255,7 +244,7 @@ function HoursView({
               </li>
             </ol>
           </nav>
-          <DemoBell tell={tell} />
+          <StaffTop tell={tell} />
         </div>
         <header className="gs-top">
           <div className="mn-head">
