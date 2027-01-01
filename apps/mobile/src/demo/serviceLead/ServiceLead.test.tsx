@@ -423,7 +423,7 @@ describe.each(LAYOUTS)('a section’s queue, %s', (layout) => {
     expect(laid(there('lead.move.forward.table-11').parentElement)).toMatchObject({
       flexWrap: 'wrap',
     });
-    expect(laid(pair).flexWrap).toBeUndefined();
+    expect(laid(pair)).not.toHaveProperty('flexWrap');
     for (const way of ['up', 'down']) {
       expect(pair.contains(there(`lead.move.${way}.table-11`))).toBe(true);
     }
