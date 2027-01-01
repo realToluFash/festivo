@@ -1,0 +1,32 @@
+# sc-178918 (qa6): on ${EV}'s ${AREA} assistant with a question asked, Start again clears and removes itself, a reopened sheet keeps the header, and Close closes the sheet.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=${AREA}
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- runFlow: ../../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- runFlow:
+    when: { notVisible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.input }
+      - inputText: 'How many guests are coming'
+      - tapOn: { id: assistant.ask }
+      - runFlow:
+          when: { platform: Android }
+          commands:
+            - hideKeyboard
+      - extendedWaitUntil: { visible: { id: assistant.startAgain }, timeout: 30000 }
+- tapOn: { id: assistant.close }
+- waitForAnimationToEnd
+- assertNotVisible: { id: assistant.input }
+- takeScreenshot: ${SHOT}-closed
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.startAgain }, timeout: 10000 }
+- takeScreenshot: ${SHOT}-reopened
+- tapOn: { id: assistant.startAgain }
+- waitForAnimationToEnd
+- assertNotVisible: { id: assistant.startAgain }
+- assertNotVisible: { id: assistant.turn }
+- takeScreenshot: ${SHOT}-cleared

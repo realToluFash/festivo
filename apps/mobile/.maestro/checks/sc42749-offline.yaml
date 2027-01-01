@@ -1,0 +1,11 @@
+# sc-42749: stop the API 30–75 s after launch (the 45 s wait is that window); the search field then says "Search needs a connection." and the tabs stay.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- takeScreenshot: online
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 45000, optional: true }
+- tapOn: { id: 'enquiries.search' }
+- inputText: 'oka'
+- extendedWaitUntil: { visible: '{{t:eventsSearch.searchOff}}', timeout: 20000 }
+- takeScreenshot: offline

@@ -1,0 +1,29 @@
+# sc-147449 (qa3): tablet on its side, a proposal pending, assistant closed: Floor plan, Seat in the Arrange / Seat switch, TABLE tapped with no guest picked opens its seating sheet with "Proposed: …" in its free chairs (dev4's path, #192441). Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: seat.banner
+    timeout: 40000
+- tapOn:
+    id: seating.view.plan
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: seating.tab.seat
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: 'seating\.item\.${TABLE}'
+- takeScreenshot: ${SHOT}-table-seatmode
+- tapOn:
+    id: 'seating\.item\.${TABLE}'
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seating.sheet.close
+    timeout: 10000
+- takeScreenshot: ${SHOT}-table-sheet

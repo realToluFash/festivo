@@ -1,0 +1,40 @@
+# sc-206779: both door code steps signed out, with Privacy, keys down, keys up and the 18+ refusal, in LANG. Pass LANG, CODE, NUMBER, PFX.
+appId: host.exp.Exponent
+---
+- runFlow: { file: qa2-set-app-language.yaml, env: { LANG: '${LANG}' } }
+- openLink: ${METRO_URL}/--/d
+- extendedWaitUntil: { visible: { id: 'redeem.enter.code' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible: { id: 'legal.privacy' }
+- takeScreenshot: ${PFX}-enter-product
+- tapOn: { id: 'redeem.enter.code' }
+- inputText: ${CODE}
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ${PFX}-enter-typed
+- tapOn: { id: 'redeem.enter.continue' }
+- extendedWaitUntil: { visible: { id: 'redeem.event.send' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: ${PFX}-number-product
+- scrollUntilVisible:
+    {
+      element: { id: 'redeem.name.field' },
+      direction: UP,
+      timeout: 10000,
+      visibilityPercentage: 100,
+    }
+- tapOn: { id: 'redeem.name.field' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${PFX}-keysname-product
+- inputText: 'Joao Pereira'
+- pressKey: Enter
+- waitForAnimationToEnd: { timeout: 2000 }
+- inputText: ${NUMBER}
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${PFX}-keysnumber-product
+- runFlow: qa4-sc206779-send.yaml
+- extendedWaitUntil: { visible: { id: 'redeem.event.adult.said' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: ${PFX}-keysadultblank-product
+- scrollUntilVisible:
+    { element: { id: 'legal.privacy' }, timeout: 10000, visibilityPercentage: 100 }
+- takeScreenshot: ${PFX}-keysadultblank-foot-product

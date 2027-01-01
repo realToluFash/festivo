@@ -1,0 +1,8 @@
+# sc-111057: the design demo's Events > Drafts reader card, beside the product's (side-by-side row).
+# Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events?state=draftsReader
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '{{t:eventLive.endPassedReader}}', timeout: 30000 }
+- takeScreenshot: demo-drafts-reader

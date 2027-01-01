@@ -1,0 +1,13 @@
+# sc-125896: the app's Messages demo list, to read the titles a demo check opens. Needs ${METRO_URL}, ${ORIENT}, ${STATE}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      text: '(Mensagens|Messages)'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    text: '(Mensagens|Messages)'
+- takeScreenshot: list

@@ -1,0 +1,27 @@
+# sc-163997 (qa3): the Reminders to answer row with the switch on shows its credit figure. Needs ${L2} (a live event, switch on, credits above 0, signed in as an editor), ${ORIENT}, ${LAYOUT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${L2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.automatic'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersSms'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- assertVisible:
+    id: 'auto.remindersSms.credits'
+- takeScreenshot: automatic-${LAYOUT}-on-product
