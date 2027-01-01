@@ -437,10 +437,33 @@
   container: no-org-card / inline-size;
 }
 
+.no-org-card > .p6 {
+  display: none;
+}
+
+.no-org-card .desk-on-card {
+  color: var(--colorInkOnDark);
+}
+
 /* sc-77292's rule: no confetti on a card under 560 px, where it would sit behind the words. */
 @container no-org-card (width < 560px) {
   .no-org-card > .desk-piece {
     display: none;
+  }
+}
+
+/* As Budget's card: each margin is how far the confetti reaches in from the inner box's right edge. */
+@container no-org-card (width >= 560px) {
+  .no-org-card .ev-card-inner > * {
+    max-width: calc(100% - 112px);
+  }
+
+  .no-org-card .ev-card-inner > :first-child {
+    max-width: calc(100% - 176px);
+  }
+
+  .no-org-card .ev-card-inner > .ev-card-name {
+    max-width: min(80%, calc(100% - 112px));
   }
 }
 
