@@ -75,6 +75,7 @@ import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoard
 import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBoards.ts';
 import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
 import { SCAN_CODE_BOARDS } from '../../src/demo/scanCode/ScanCodeBoards.ts';
+import { WAITER_NEXT_BOARDS } from '../../src/demo/serviceNext/ServiceNextBoards.ts';
 import { NEW_EVENT_BOARDS } from '../../src/demo/newEvent/NewEventBoards.ts';
 import { DATE_PICKER_BOARDS } from '../../src/demo/datePicker/DatePickerBoards.ts';
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
@@ -3705,6 +3706,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · Scan a code, the camera a stand-in (sc-190529) · phone, tablet portrait and landscape',
     boards: SCAN_CODE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The waiter’s Next on the day (sc-215994, sc-215996, sc-216001) · phone, tablet portrait and landscape',
+    boards: WAITER_NEXT_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
