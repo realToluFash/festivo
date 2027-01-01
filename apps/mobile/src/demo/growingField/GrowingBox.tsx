@@ -62,10 +62,6 @@ export function BoxInSight({ children }: { children: ReactNode }) {
         event.stopPropagation();
         watch.onFocus();
       }}
-      onBlur={(event) => {
-        event.stopPropagation();
-        watch.onBlur();
-      }}
     >
       {children}
     </View>
