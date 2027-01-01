@@ -16,7 +16,7 @@ import { Landing } from './NextKit.tsx';
 import type { ListHandle } from './NextList.tsx';
 import { NextPage } from './NextPage.tsx';
 import type { NextActs } from './nextActs.ts';
-import { type Pressed, landsOn, placeOf, wordsAfter } from './nextLanding.ts';
+import { type Pressed, landsOn, placeOf, saysItself, wordsAfter } from './nextLanding.ts';
 import {
   type Now,
   allServed,
@@ -118,10 +118,10 @@ function Waiter({ state }: { state: StateKey }) {
   useEffect(() => {
     if (heard == null) return;
     if (heard.top) list.current?.toTop();
-    const node = heard.lands == null ? null : place.at(heard.lands);
-    const { words } = heard;
-    if (node == null) return words == null ? undefined : readOut(words, {});
-    if (words == null) return void moveFocusBack(node);
+    const { lands, words } = heard;
+    const node = lands == null ? null : place.at(lands);
+    if (lands == null || node == null) return words == null ? undefined : readOut(words, {});
+    if (words == null || saysItself(lands)) return void moveFocusBack(node);
 
     return moveThenSay(words, () => moveFocusBack(node));
   }, [heard, place]);
@@ -241,6 +241,7 @@ function Waiter({ state }: { state: StateKey }) {
       <View style={styles.whole}>
         <NextPage
           {...{ now, reading, acts, list }}
+          event={run.event}
           lost={run.lost}
           moved={run.moved}
           control={

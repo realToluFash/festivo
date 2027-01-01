@@ -213,7 +213,7 @@ export function landsOn(was: Now, now: Now, pressed: Pressed): string | null {
       if (refusedNow || was.ask == null) return null;
       if (now.told != null && was.told !== now.told) return 'told';
       if (now.ask == null) return workAfter(was, now, was.ask.key);
-      if (now.ask.late[pressed.guest] != null) return `guest.${pressed.guest}`;
+      if (now.ask.late[pressed.guest] != null) return `late.${pressed.guest}`;
       const { guests } = now.ask;
       const open = (
         viewNow(now).asks.find((one) => askKey(one) === now.ask?.key)?.guests ?? []
@@ -226,6 +226,9 @@ export function landsOn(was: Now, now: Now, pressed: Pressed): string | null {
       return afterTray(was, now, pressed);
   }
 }
+
+/** The words a screen reader is sent to are heard there, and not said before as well. */
+export const saysItself = (lands: string) => lands === 'told' || lands.startsWith('late.');
 
 /** What is read out of a press: a refusal first, then what was done and until when it can be taken back. */
 export function wordsAfter(speech: Speech, was: Now, now: Now, pressed: Pressed): string | null {
