@@ -1,0 +1,26 @@
+# sc-188919 (qa1): the demo's Events at the top: Soirely silent, pull to refresh, the band; an unanswered Try again keeps it; an answered one clears it. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events?reach=on
+- extendedWaitUntil: { visible: { id: 'demo.reach' }, timeout: 60000 }
+- runFlow: ../developer-menu-close.yaml
+- assertVisible: { id: 'demo.reach' }
+- takeScreenshot: a-demo-loaded
+- tapOn: { id: 'demo.reach.soirely' }
+- swipe: { start: '50%, 35%', end: '50%, 75%', duration: 400 }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-demo-retry-band
+- tapOn: { id: 'offline.retry', point: '20%,50%' }
+- extendedWaitUntil: { visible: { id: 'offline.retry' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: d-demo-retry-failed
+- tapOn: { id: 'demo.reach.soirely' }
+- tapOn: { id: 'offline.retry', point: '20%,50%', optional: true }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'offline.band' }
+- takeScreenshot: e-demo-retry-ok

@@ -1,0 +1,23 @@
+# sc-188919 (qa1): the demo's Organisation, offline with the band up and Soirely silent; Try again's own load shows Refreshing…, then goes unanswered with the band still up. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/settings/organisation?as=member&reach=on
+- extendedWaitUntil: { visible: { id: 'demo.reach' }, timeout: 60000 }
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: 'demo.reach.soirely' }
+- tapOn: { id: 'demo.reach.device' }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 30000 }
+- tapOn: { id: 'demo.reach.device' }
+- extendedWaitUntil: { notVisible: '{{t:eventsScreen.refreshing}}', timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: a-demo-rest
+- tapOn: { id: 'offline.retry', waitToSettleTimeoutMs: 200, retryTapIfNoChange: false }
+- extendedWaitUntil: { visible: '{{t:eventsScreen.refreshing}}', timeout: 4000, optional: true }
+- takeScreenshot: b-demo-refreshing
+- extendedWaitUntil: { notVisible: '{{t:eventsScreen.refreshing}}', timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: c-demo-after

@@ -1,0 +1,27 @@
+# sc-188919 (qa1): loaded Events, API stopped, pull to refresh brings the band; an unanswered Try again keeps it and its time; an answered one clears it. Vars: METRO_URL, HELPER_URL, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: a-loaded
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=stopped' } }
+- swipe: { start: '50%, 35%', end: '50%, 85%', duration: 400 }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-retry-band
+- tapOn: { id: 'offline.retry', point: '20%,50%' }
+- extendedWaitUntil: { visible: { id: 'offline.retry' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: d-retry-failed
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- tapOn: { id: 'offline.retry', point: '20%,50%', optional: true }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'events.summary' }
+- takeScreenshot: e-retry-ok

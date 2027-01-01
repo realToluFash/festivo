@@ -1,0 +1,30 @@
+# sc-188919 (qa1): Events > Drafts scrolled by one swipe (a list too short to centre a row), Soirely gone (API and hub), the band and message come, Soirely back, they clear, no scrolling or tapping between. Vars: METRO_URL, HELPER_URL, ORIENT, ROW.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.summary' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'events.tab.drafts' }, direction: DOWN, centerElement: true, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'events.tab.drafts' }
+- waitForAnimationToEnd
+- swipe: { start: '60%, 75%', end: '60%, 66%', duration: 900 }
+- scrollUntilVisible:
+    { element: { text: '${ROW}' }, direction: DOWN, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: a-before
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=offline' } }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 90000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: b-band
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertVisible: '${ROW}'
+- takeScreenshot: c-cleared

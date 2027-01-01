@@ -1,0 +1,29 @@
+# sc-188919 (qa1): Organisation at its top with the band up (API stopped, app left and reopened); with the API paused, Try again's own load shows Refreshing…; the API back, it goes, and the band with it. Vars: METRO_URL, HELPER_URL, ORIENT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.card' }, timeout: 30000 }
+- extendedWaitUntil: { notVisible: { id: 'organisation.refreshing' }, timeout: 20000 }
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=stopped' } }
+- pressKey: Home
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 40000 }
+- extendedWaitUntil: { notVisible: { id: 'organisation.refreshing' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: a-rest
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=paused' } }
+- tapOn: { id: 'offline.retry', waitToSettleTimeoutMs: 200, retryTapIfNoChange: false }
+- extendedWaitUntil: { visible: { id: 'organisation.refreshing' }, timeout: 8000 }
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: b-refreshing
+- runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+- extendedWaitUntil: { notVisible: { id: 'organisation.refreshing' }, timeout: 30000 }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 40000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.card' }
+- takeScreenshot: c-after
