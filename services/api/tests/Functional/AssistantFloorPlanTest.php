@@ -383,8 +383,8 @@ final class AssistantFloorPlanTest extends ApiTestCase
     public static function provideFilesThatCannotBeRead(): iterable
     {
         yield 'an image under 1,000 px on its long edge' => [self::picture(999, 700), 'Too small to read. Send a picture at least 1,000 pixels on its longer side.'];
-        yield 'text called a photo' => ['a list of tables', 'This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.'];
-        yield 'an SVG' => ['<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000"/>', 'This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.'];
+        yield 'text called a photo' => ['a list of tables', 'This file format cannot be read. Send a JPEG, PNG, HEIC or PDF.'];
+        yield 'an SVG' => ['<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000"/>', 'This file format cannot be read. Send a JPEG, PNG, HEIC or PDF.'];
         $whole = self::picture(1600, 1000);
         $png = self::picture(1600, 1000, 'png');
         $damaged = 'The file may be damaged, so try another copy or take a new photo of the floor plan.';
@@ -403,7 +403,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
     #[Test]
     public function anUploadOfAnotherTypeOrOverTenMegabytesIsRefusedBeforeItIsSigned(): void
     {
-        self::assertSame(['This type of file can’t be read. Send a JPEG, PNG, HEIC or PDF.'], self::violations($this->askUpload('image/gif', 5000)));
+        self::assertSame(['This file format cannot be read. Send a JPEG, PNG, HEIC or PDF.'], self::violations($this->askUpload('image/gif', 5000)));
         self::assertSame(['The floor plan is over 10 MB.'], self::violations($this->askUpload('image/png', 10 * 1024 * 1024 + 1)));
         self::assertSame(0, self::em()->getRepository(FloorPlanUpload::class)->count([]));
     }
