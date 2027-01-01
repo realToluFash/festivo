@@ -227,6 +227,15 @@ DESIGN_BRANCH = "ux/"
 DEMO = ("apps/mobile/src/demo/", "apps/mobile/app/demo/", "apps/web/src/demo/")
 
 
+# The epics the owner's own design session draws: App presentation uplift and Soirely Guest
+# app. Nothing on their stories wakes ux, whose drawings there duplicated the owner's.
+OWNER_DRAWS = (190493, 221885)
+
+
+def owner_draws(story):
+    return bool(story) and story.get("epic_id") in OWNER_DRAWS
+
+
 def is_design_branch(branch):
     return (branch or "").startswith(DESIGN_BRANCH)
 

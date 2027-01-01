@@ -266,6 +266,10 @@ def to_draw(c, a):
     the owner, who pastes the prompt into a `/soirely-designer` session."""
     guard(c, "to-draw")
     story = c.story(a.story, fresh=False)
+    if R.owner_draws(story):
+        raise Refused(f"sc-{story['id']} is in an epic the owner's design session draws "
+                      f"({story['epic'] or story['epic_id']}): sq starts nothing there. "
+                      "Leave it to that session")
     prompt = a.text.strip()
     if not prompt.startswith("/soirely-designer"):
         prompt = f"/soirely-designer Draw sc-{story['id']} ({story['name']}). {prompt}"

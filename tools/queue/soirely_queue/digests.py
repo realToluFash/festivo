@@ -119,7 +119,21 @@ def design_lead(p, db, stories):
     p.add(f"Waiting for your review ({len(waiting)}), longest first:", *[line(s) for s in waiting])
 
 
-def designer(p, db, stories):
+def owners_drawings(p, db, stories):
+    """The open stories the owner's design session draws, and which hold a comment for it."""
+    theirs = [s for s in ordered(stories) if R.owner_draws(s)]
+    if not theirs:
+        return
+    handled = store.handled(db)
+    asked = [f"sc-{s['id']}" for s in theirs if W.open_for("ux", s, handled)]
+    p.add("", f"The owner's design session draws {len(theirs)} more, in "
+              + ", ".join(sorted({s["epic"] or f"epic {s['epic_id']}" for s in theirs}))
+              + ": an unattended run leaves them alone.",
+          f"  [ux] comments waiting for that session: {', '.join(asked) or 'none'}")
+
+
+def designer(p, db, everything):
+    stories = [s for s in everything if not R.owner_draws(s)]
     failed = [s for s in ordered(W.queued(p.role, stories, prs=store.prs(db)))
               if s["state"] == "Failed QA"]
     if failed:
@@ -154,6 +168,7 @@ def designer(p, db, stories):
                 changed.append(story)
     if changed:
         p.add("", "AC changed since you designed them:", *[line(s) for s in changed])
+    owners_drawings(p, db, everything)
 
 
 def stuck(p, every, epics):
