@@ -370,6 +370,7 @@ export const PURCHASE_PAGES: readonly { name: string; states: readonly DemoLink[
       at('solo-no-interval', 'Solo, the interval unknown'),
       at('solo-due', 'Solo monthly, Due, for billing.read alone', '&as=julien'),
       at('solo-check-confirmed', 'Processing: Check again finds the payment confirmed'),
+      at('agency-check-confirmed', 'Agency yearly, Processing: Check again finds it confirmed'),
       at('check-ended', 'Processing: Check again finds the purchase ended'),
       at('solo-confirmed', 'Confirmed: on Solo'),
       at('agency-confirmed', 'Confirmed: on Agency, yearly'),
