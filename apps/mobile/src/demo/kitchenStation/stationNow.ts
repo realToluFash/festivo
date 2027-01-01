@@ -55,6 +55,8 @@ export interface Now {
   server: readonly ServiceRead[];
   held: readonly ServiceRead[] | null;
   offlineSince: string | null;
+  /** Where the floor lead has them, whatever this device has open. */
+  assigned: readonly string[];
   stations: readonly string[];
   /** The trays here in the order the hands know: by time as the page opened, and the later ones under them. */
   order: readonly string[];
@@ -135,6 +137,7 @@ export const begun = ({
     server,
     held: null,
     offlineSince: null,
+    assigned: stations,
     stations,
     order: [],
     choosing: null,
@@ -236,11 +239,13 @@ export function openTimes(now: Now, dish: Dish): Now {
     : now;
 }
 
-/** Ready, or Preparing with a time or none. Ready on a dish that is ready only puts its times away. */
+/** Ready, or Preparing with a time or none. Ready on a dish that is ready only puts its times away. What was just marked changes nothing when marked again, or its Undo would have nothing to go back to. */
 export function mark(now: Now, dish: Dish, to: 'ready' | 'preparing', readyIn: Eta = null): Now {
   const item = itemOf(readsOf(now), dish);
   if (item == null || !takesMarks(now, dish)) return now;
   if (to === 'ready' && item.state === 'ready') return { ...now, choosing: null };
+  const again = item.state === to && item.readyIn === readyIn;
+  if (again && (undoOf(now, dish) != null || now.kept.some((one) => one.dish === dish))) return now;
   const { state, changedAt, changedBy, preparingSince } = item;
   const made: Made = {
     was: { state, readyIn: item.readyIn, changedAt, changedBy, preparingSince },

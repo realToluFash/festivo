@@ -2,8 +2,8 @@ import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import { wholeMoney } from '../routes/app/events/budgetArea.ts';
+import { isLongTable } from '../routes/app/events/reportsCosts.ts';
 import { CURRENCY } from './budget.ts';
-import { isLongTable } from './costsTable.ts';
 import { LONG_TABLE, TABLE_PAGES, longTable } from './longAmounts.ts';
 import { costsViewOf, tableOf } from './whatItCosts.ts';
 

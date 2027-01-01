@@ -21,6 +21,7 @@ interface DrawnProps extends PropsWithChildren {
   onLayout?: (event: object) => void;
   onPress?: () => void;
   onScroll?: (event: object) => void;
+  onContentSizeChange?: (wide: number, tall: number) => void;
   contentContainerStyle?: unknown;
   contentOffset?: { y: number };
   disabled?: boolean;
@@ -222,7 +223,13 @@ export function Pressable(props: DrawnProps) {
   );
 }
 
-export function ScrollView({ ref, contentContainerStyle, children, ...props }: DrawnProps) {
+export function ScrollView({
+  ref,
+  contentContainerStyle,
+  onContentSizeChange: sized,
+  children,
+  ...props
+}: DrawnProps) {
   const own = useOwn(props);
   const { onScroll } = props;
   const from = props.contentOffset?.y ?? 0;
@@ -257,7 +264,17 @@ export function ScrollView({ ref, contentContainerStyle, children, ...props }: D
   return createElement(
     'div',
     { ...attributes(props), ref: own },
-    createElement(View, { style: contentContainerStyle }, children),
+    createElement(
+      View,
+      {
+        style: contentContainerStyle,
+        onLayout: (event: object) => {
+          const { nativeEvent } = event as { nativeEvent: { layout: { height: number } } };
+          sized?.(353, nativeEvent.layout.height);
+        },
+      },
+      children,
+    ),
   );
 }
 

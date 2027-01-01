@@ -71,7 +71,11 @@ let mounts = 0;
 function Page({ ref }: { ref?: Ref<unknown> }) {
   useImperativeHandle(ref, () => null);
 
-  return <p ref={() => void (mounts += 1)}>The list</p>;
+  return (
+    <p ref={() => void (mounts += 1)}>
+      <button type="button">The list</button>
+    </p>
+  );
 }
 
 const draw = (covered: boolean) =>
@@ -124,6 +128,21 @@ describe('what a layer stands over (sc-190522, WG-11)', () => {
     expect(host.querySelectorAll('[inert] p')).toHaveLength(inert);
     draw(false);
     expect(host.querySelectorAll('[inert]')).toHaveLength(0);
+  });
+
+  it('gives a browser’s focus back to what opened the layer', () => {
+    device.OS = 'web';
+    document.body.append(host);
+    draw(false);
+    const opener = host.querySelector('button');
+    opener?.focus();
+    draw(true);
+    opener?.blur();
+    draw(false);
+    const at = document.activeElement;
+    host.remove();
+
+    expect(at).toBe(opener);
   });
 
   it('puts the focus back on the control that opened the layer, once it is gone', () => {
