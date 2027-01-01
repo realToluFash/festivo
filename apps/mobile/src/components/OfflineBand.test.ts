@@ -460,9 +460,9 @@ it.each([
 });
 
 interface HeldPage {
-  resize: (height: number) => Promise<void>;
+  resize: (height: number) => void;
   turn: (expected: boolean, inset?: number) => Promise<void>;
-  scroll: (y: number) => Promise<void>;
+  scroll: (y: number) => void;
 }
 
 it.each([
