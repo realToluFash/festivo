@@ -1930,6 +1930,16 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
     })),
   },
   {
+    name: 'From 1023 to 1060, the running night’s five rows stay inside the card (sc-224983)',
+    states: [
+      link('narrowNight'),
+      ...(['es-ES', 'fr-FR', 'pt-BR'] as const).map((locale) => ({
+        to: scheduleAt('narrowNight', `locale=${locale}`),
+        name: `${STATES.narrowNight().name}, in ${locale}`,
+      })),
+    ],
+  },
+  {
     name: 'The day tabs keep their words whole, from 375 to 1440 (sc-64803)',
     states: [
       { to: scheduleAt('populated', 'locale=fr-FR'), name: 'Three days, read in fr-FR' },
