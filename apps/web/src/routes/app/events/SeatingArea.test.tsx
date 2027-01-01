@@ -3439,6 +3439,24 @@ describe('Moving, turning and resizing on the Floor plan (sc-5028)', () => {
       expect(sent.some((one) => one.line.startsWith('POST'))).toBe(false);
     });
 
+    it('shows no preview under a finger', async () => {
+      signedIn();
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Add seat' }));
+      fireEvent.pointerMove(room(), {
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: AT.clientX,
+        clientY: AT.clientY,
+      });
+      expect(preview()).toBeNull();
+      hover(AT.clientX, AT.clientY);
+      expect(preview()).not.toBeNull();
+    });
+
     it('places on a table and a room feature without choosing either', async () => {
       signedIn();
       const stage = {
