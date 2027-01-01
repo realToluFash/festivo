@@ -78,6 +78,19 @@ it.each(['phone', 'portrait'] as const)(
   },
 );
 
+it.each(LAYOUTS)('lists what a guest can have first, and then what they cannot, %s', (layout) => {
+  draw(<ServiceNextDemo state="ask" language="en" />, layout);
+  const inOrder = (guest: string, answers: readonly string[]) =>
+    answers.map((one) => topOf(`next.answer.${guest}.${one}`));
+  const rising = (tops: readonly number[]) => [...tops].sort((one, other) => one - other);
+
+  for (const [guest, answers] of [
+    ['kunle', ['jollof', 'curry', 'without']],
+    ['remi', ['jollof', 'without', 'curry']],
+  ] as const)
+    expect(inOrder(guest, answers)).toEqual(rising(inOrder(guest, answers)));
+});
+
 describe.each(LAYOUTS)('an answer after the floor lead’s choice, %s', (layout) => {
   const late = (state: StateKey, answer: string) => {
     draw(<ServiceNextDemo state={state} language="en" />, layout);
