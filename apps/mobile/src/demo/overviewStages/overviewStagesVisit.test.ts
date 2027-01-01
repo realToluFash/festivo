@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FIVE_PAIRS } from '../events/GuestAnswersModel.ts';
 import { type RoomTable, done, roomSeed, take } from '../service/ServiceRoomModel.ts';
+import { pageShownOf } from './overviewStagesPages.ts';
 import { STAGE_STATES, cover, undoCover } from './overviewStagesRules.ts';
 import { BARS, MANAGER, TOLD, VIEWER, staged, wentLive } from './overviewStagesSample.ts';
 import {
@@ -11,6 +12,7 @@ import {
   arrived,
   beginAgain,
   begun,
+  begunAs,
   eventOf,
   keepVisit,
   kept,
@@ -18,6 +20,7 @@ import {
   listedIn,
   openListed,
   opened,
+  roleLostIn,
   roomAsLeft,
   served,
   switched,
@@ -279,6 +282,17 @@ describe('a visit keeps its work, by event', () => {
       ]);
     },
   );
+
+  it('leaves the same person reading once their role is refused, and begun as before', () => {
+    const was = switched(begun('planning'), WEDDING, MANAGER, 'muted', true);
+    const now = roleLostIn(was, WEDDING);
+    const { told } = now.events[WEDDING]!;
+
+    expect(pageShownOf(told)).toMatchObject({ edits: false, manage: [] });
+    expect(switchesOf(now, WEDDING, told.reader).muted).toBe(true);
+    expect(begunAs(now.events[WEDDING]!)).toBe(begunAs(was.events[WEDDING]!));
+    expect(roleLostIn(now, WEDDING)).toBe(now);
+  });
 
   it('lists the visit’s events at its one minute, each as it was left', () => {
     const { told, bar } = coveredBar();

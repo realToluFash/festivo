@@ -19,6 +19,7 @@ import {
   OPENS_ALL,
   TOLD,
   type Told,
+  VIEWER,
   notGuestsOf,
   owedOf,
   retried,
@@ -223,6 +224,15 @@ export function switched(
 
 export function answeredIn(visit: Visit, id: string, answers: readonly Pair[]): Visit {
   return { ...visit, answers: { ...visit.answers, [id]: answers } };
+}
+
+/** The same person with a viewer's role: their own mute stays theirs. */
+export function roleLostIn(visit: Visit, id: string): Visit {
+  const seen = visit.events[id];
+  if (seen == null || !seen.told.reader.edits) return visit;
+  const { told, begunBy = told.reader } = seen;
+
+  return kept(visit, id, { told: { ...told, reader: { ...VIEWER, id: told.reader.id } }, begunBy });
 }
 
 export function tablesOf(visit: Visit, id: string): readonly RoomTable[] | null {

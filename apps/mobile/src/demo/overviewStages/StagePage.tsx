@@ -22,6 +22,7 @@ import {
   eventOf,
   keepVisit,
   kept,
+  roleLostIn,
   switched,
   switchesOf,
   toldFor,
@@ -111,6 +112,7 @@ function Answered(props: PageProps) {
       kept={answers == null ? left : undefined}
       canChange={told.reader.edits}
       onPairs={(pairs) => keepVisit(answeredIn(visitNow(), told.event.id, pairs))}
+      onRoleLost={() => keepVisit(roleLostIn(visitNow(), told.event.id))}
     >
       <Page {...props} />
     </GuestAnswersProvider>

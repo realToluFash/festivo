@@ -76,6 +76,8 @@ export interface Draft {
   tried: boolean;
   busy: boolean;
   failed: Failure | null;
+  /** How this save ends, when it is not saved. */
+  next?: 'role';
 }
 
 export interface Removal {
@@ -198,6 +200,7 @@ export const ANSWER_STATES = {
   removed: { ...LIST, pairs: [SHUTTLE, DRESS], said: 'removed' },
   listAlike: { ...LIST, pairs: ALIKE },
   listAlikeView: { ...LIST, pairs: ALIKE, canChange: false },
+  removeLosesRole: ask({ next: 'role' }),
   removeLong: askLong(),
   removingLong: askLong({ busy: true }),
   removeLongRefused: askLong({ failed: 'refused' }),
@@ -205,6 +208,7 @@ export const ANSWER_STATES = {
   removeLongRole: { ...askLong({ failed: 'role' }), canChange: false },
   add: write({}),
   edit: write({ id: SHUTTLE.id, ...WRITTEN }),
+  editLosesRole: write({ id: SHUTTLE.id, ...WRITTEN, next: 'role' }, { pairs: ALIKE }),
   saving: write({ ...NEW_PAIR, busy: true }),
   blankQuestion: write({ answer: NEW_PAIR.answer, tried: true }),
   blankAnswer: write({ question: NEW_PAIR.question, tried: true }),
@@ -270,6 +274,10 @@ export const isAnswerState = (state: string | null | undefined): state is Answer
 export const answersStart = (state: string | null | undefined): Answers =>
   isAnswerState(state) ? ANSWER_STATES[state] : START;
 
+/** A save or a removal was refused because the reader's role no longer allows it. */
+export const roleLost = ({ draft, removal }: Answers) =>
+  draft?.failed === 'role' || removal?.failed === 'role';
+
 export const isFull = (now: Answers) => now.pairs.length >= MOST_PAIRS;
 
 export const mayAdd = (now: Answers) => now.canChange && !isFull(now);
@@ -309,6 +317,8 @@ export const listClosed = (now: Answers): Answers => ({
 export function saved(now: Answers): Answers {
   const { draft } = now;
   if (draft == null) return now;
+  if (draft.next != null)
+    return { ...now, canChange: false, draft: { ...draft, busy: false, failed: draft.next } };
   if (draft.id == null && isFull(now))
     return { ...now, draft: { ...draft, busy: false, failed: 'full' } };
   const pair = {
@@ -327,7 +337,11 @@ export function saved(now: Answers): Answers {
 export function removed(now: Answers): Answers {
   const { removal } = now;
   if (removal?.next != null)
-    return { ...now, removal: { id: removal.id, busy: false, failed: removal.next } };
+    return {
+      ...now,
+      canChange: now.canChange && removal.next !== 'role',
+      removal: { id: removal.id, busy: false, failed: removal.next },
+    };
 
   return {
     ...now,

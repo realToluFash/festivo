@@ -7,6 +7,7 @@ import {
   chooseOne,
   isFull,
   removed,
+  roleLost,
   saved,
   shownToAll,
 } from './GuestAnswersModel.ts';
@@ -63,6 +64,17 @@ describe('questions and answers', () => {
     expect(lost.removal).toEqual({ id: 'qa-shuttle', busy: false, failed: 'lost' });
     expect(removed(lost).pairs).toHaveLength(4);
     expect(removed(lost).said).toBe('removed');
+  });
+
+  it('keeps every pair and only reads once a removal or an edit is refused for the role', () => {
+    const refusals = [removed(ANSWER_STATES.removeLosesRole), saved(ANSWER_STATES.editLosesRole)];
+
+    expect(roleLost(ANSWER_STATES.removeLosesRole)).toBe(false);
+    for (const now of refusals) {
+      expect(roleLost(now)).toBe(true);
+      expect(now.canChange).toBe(false);
+      expect(now.pairs).toEqual(ANSWER_STATES.listAlike.pairs);
+    }
   });
 
   it('still saves an edit when the event is full', () => {

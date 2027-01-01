@@ -40,6 +40,7 @@ import {
   listClosed,
   mayAdd,
   removed,
+  roleLost,
   saved,
   shownToAll,
   wrongOf,
@@ -69,6 +70,7 @@ export function GuestAnswersProvider({
   kept,
   canChange = true,
   onPairs,
+  onRoleLost,
   children,
 }: {
   start: string | undefined;
@@ -77,6 +79,7 @@ export function GuestAnswersProvider({
   kept?: readonly Pair[] | undefined;
   canChange?: boolean;
   onPairs?: (pairs: readonly Pair[]) => void;
+  onRoleLost?: () => void;
   children: ReactNode;
 }) {
   const GA = useWords();
@@ -122,6 +125,11 @@ export function GuestAnswersProvider({
     if (load === 'ready') onPairs?.(pairs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pairs, load]);
+  const lost = roleLost(now);
+  useEffect(() => {
+    if (lost) onRoleLost?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lost]);
   const use = useMemo(
     () => ({
       now,
