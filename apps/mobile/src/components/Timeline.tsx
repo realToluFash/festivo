@@ -170,6 +170,7 @@ export function ComingUp({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const { load, now, ended, retried, retry } = timeline;
+  const [linkFocused, setLinkFocused] = useState(false);
   const panel =
     load.kind === 'loaded'
       ? comingUpPanel(
@@ -181,11 +182,12 @@ export function ComingUp({
 
   return (
     <View style={cardFrame(kind)} testID="timeline.comingUp">
+      {/* A failure keeps the link while a keyboard's focus is on it: Android sends the focus of a removed view to the window's first control (sc-225158). */}
       <View style={styles.head}>
         <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
           {t('timeline.comingUp')}
         </Text>
-        {load.kind === 'failed' ? (
+        {load.kind === 'failed' && !linkFocused ? (
           <View style={styles.linkHeld} {...HIDDEN}>
             <Text size={tokens.typeButton.size} weight="semibold">
               {t('timeline.allDates')}
@@ -195,6 +197,8 @@ export function ComingUp({
           <QuietButton
             label={t('timeline.allDates')}
             onPress={onAllDates}
+            onFocus={() => setLinkFocused(true)}
+            onBlur={() => setLinkFocused(false)}
             testID="timeline.allDates"
           />
         )}
