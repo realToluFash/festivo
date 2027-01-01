@@ -793,6 +793,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
     minHeight: tokens.sizeHit + tokens.spaceSm,
+    paddingVertical: tokens.spaceXs,
     paddingLeft: tokens.spaceXl,
     paddingRight: tokens.spaceSm,
     borderRadius: tokens.radiusInset,
