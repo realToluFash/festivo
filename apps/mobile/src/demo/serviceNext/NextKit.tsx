@@ -192,21 +192,45 @@ export function FactTiles({ children }: { children: ReactNode }) {
   return <View style={[styles.facts, useStacked() && styles.factsStacked]}>{children}</View>;
 }
 
-export function StageWord({ served, word }: { served: boolean; word: string }) {
-  const side = useMarkSize(20);
-  const mark = useMarkSize(12);
+/** A stage's own mark: on its colour, or plain where nothing is under way. */
+export function StageDisc({
+  glyph,
+  colour,
+  size = 20,
+}: {
+  glyph: StageGlyph;
+  colour: string | null;
+  size?: number;
+}) {
+  const side = useMarkSize(size);
+  const small = size < 30;
+  const mark = useMarkSize(size * (small ? 0.6 : 0.5));
 
   return (
+    <View
+      style={[
+        styles.stageDisc,
+        { width: side, height: side, borderRadius: side / 2 },
+        colour != null && tileFill(colour),
+      ]}
+    >
+      <Mark
+        name={glyph}
+        size={mark}
+        ink={colour == null ? INK2 : tokens.colorInkOnDark}
+        weight={colour == null ? 2.4 : small ? 3 : 2.2}
+      />
+    </View>
+  );
+}
+
+export function StageWord({ served, word }: { served: boolean; word: string }) {
+  return (
     <View style={styles.stage}>
-      <View
-        style={[
-          styles.stageDisc,
-          { width: side, height: side, borderRadius: side / 2 },
-          tileFill(served ? BOARD.colorReady : KITCHEN_BLUE),
-        ]}
-      >
-        <Mark name={served ? 'tick' : 'inbox'} size={mark} ink={tokens.colorInkOnDark} weight={3} />
-      </View>
+      <StageDisc
+        glyph={served ? 'tick' : 'inbox'}
+        colour={served ? BOARD.colorReady : KITCHEN_BLUE}
+      />
       <Words size={14} weight="semibold" style={[styles.grow, styles.stageWord]}>
         {word}
       </Words>
@@ -214,22 +238,7 @@ export function StageWord({ served, word }: { served: boolean; word: string }) {
   );
 }
 
-export function GreenTick() {
-  const side = useMarkSize(20);
-  const mark = useMarkSize(12);
-
-  return (
-    <View
-      style={[
-        styles.stageDisc,
-        { width: side, height: side, borderRadius: side / 2 },
-        tileFill(BOARD.colorReady),
-      ]}
-    >
-      <Mark name="tick" size={mark} ink={tokens.colorInkOnDark} weight={3} />
-    </View>
-  );
-}
+export const GreenTick = () => <StageDisc glyph="tick" colour={BOARD.colorReady} />;
 
 export function Tag({
   word,
@@ -272,7 +281,7 @@ export function Strip({
   testID,
   ref,
 }: {
-  look: 'topaz' | 'ruby';
+  look: 'topaz' | 'ruby' | 'sapphire';
   glyph: StageGlyph;
   words: string;
   testID?: string;
@@ -283,7 +292,7 @@ export function Strip({
   return (
     <View
       ref={ref}
-      style={[styles.strip, jewelled(look, 12)]}
+      style={[styles.strip, look === 'sapphire' ? SAPPHIRE : jewelled(look, 12)]}
       accessible
       accessibilityLabel={words}
       testID={testID}
@@ -430,6 +439,12 @@ export function Heard({
     </HeardAsOne>
   );
 }
+
+const SAPPHIRE = {
+  backgroundColor: KITCHEN_BLUE,
+  backgroundImage: `radial-gradient(ellipse 80% 130% at 0% 0%, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 60%), linear-gradient(120deg, ${KITCHEN_BLUE} 0%, #2A62E8 100%)`,
+  boxShadow: '0 5px 12px -5px rgba(27,63,181,0.3)',
+};
 
 const TAGS = {
   quiet: { backgroundColor: tokens.colorNeutralFill },

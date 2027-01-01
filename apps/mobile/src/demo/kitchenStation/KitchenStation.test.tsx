@@ -413,21 +413,21 @@ describe('a press', () => {
     show('left-to-dish');
     press('station.runOut.curry');
     wait(SETTLE_MS - 1);
-    press('station.question.runOut');
+    press('station.question.go');
     expect(find('station.question')).not.toBeNull();
 
-    press('station.question.cancel');
+    press('station.question.stay');
     expect(find('station.question')).toBeNull();
 
     wait(SETTLE_MS);
     press('station.runOut.curry');
-    press('station.question.cancel');
+    press('station.question.stay');
     expect(find('station.question')).toBeNull();
 
     wait(SETTLE_MS);
     press('station.runOut.curry');
     wait(SETTLE_MS);
-    press('station.question.runOut');
+    press('station.question.go');
     wait(3000);
     expect(there(card('curry')).textContent).toContain('Run out · 20:21');
   });
@@ -449,7 +449,7 @@ describe('a press', () => {
   it.each(LAYOUTS)('waits everywhere once the question is put away, %s', (layout) => {
     show('left-to-dish', layout);
     press('station.runOut.curry');
-    press('station.question.cancel');
+    press('station.question.stay');
     press('station.list');
     press('station.runOut.jollof');
     expect(find('station.stations')).toBeNull();
