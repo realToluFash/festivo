@@ -1,26 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
-import { MAIN, at, tableKey } from './leadEvening.ts';
+import { GARDEN, MAIN, at, tableKey } from './leadEvening.ts';
 import {
   type Now,
   answer,
+  available,
   changeFire,
   checkAgain,
   close,
   comeBack,
   dropOffline,
   fireSuggested,
+  move,
   notNow,
   notYet,
   openFire,
+  pause,
   read,
   readsNow,
   sendStep,
   shownOf,
+  threshold,
   tick,
 } from './leadNow.ts';
 import { type StateKey, startOf } from './leadStates.ts';
-import { roomOf } from './leadWorld.ts';
+import { requestTaken } from './leadTurns.ts';
+import { alertsOf, boardOf, goingOf, roomOf } from './leadWorld.ts';
 
 const LATER = at('20:17');
 const DROPPED = at('20:16');
@@ -59,6 +64,70 @@ describe('a step that is sent', () => {
 
     expect([now.sent, now.result, firedAt(now, 7)]).toEqual([null, null, undefined]);
   });
+});
+
+describe('while a step has no answer', () => {
+  const unknown = (state: StateKey, step: 'start' | 'fire' | 'next' | 'end') =>
+    read(answer(sendStep(from(state), step), LATER));
+  const NEXT = unknown('next-lost', 'next');
+  const queueOf = (now: Now) =>
+    boardOf(shownOf(now))
+      .sections.find(({ id }) => id === GARDEN.id)
+      ?.places.map(({ key }) => key);
+  const alertOf = (now: Now, kind: string) =>
+    alertsOf(shownOf(now), LATER).find((alert) => alert.kind === kind);
+
+  it('shows a move, a pause, a dish back and a request taken, and not the step', () => {
+    let now = move(NEXT, GARDEN.id, tableKey(10), 'forward');
+    expect(queueOf(now)).toEqual([10, 9, 11].map(tableKey));
+    now = pause(now, 'tray.chidi', LATER);
+    expect(alertOf(now, 'paused')).toMatchObject({ tray: 'tray.chidi' });
+    now = available(now);
+    expect(alertOf(now, 'runOut')).toBeUndefined();
+    now = threshold(now, 'dessert', 1);
+    expect(shownOf(now).suggestAt.dessert).toBe(80);
+    now = { ...now, server: requestTaken(now.server, LATER) };
+    expect(shownOf(now).requests[0]?.takenBy?.name).toContain('Chidi');
+
+    expect([now.sent?.stage, now.server.course, shownOf(now).course]).toEqual([
+      'unknown',
+      'dessert',
+      MAIN,
+    ]);
+    const found = read(checkAgain(now));
+    expect([found.result?.kind, shownOf(found)]).toEqual(['found', now.server]);
+  });
+
+  it.each([
+    ['start-lost', 'start'],
+    ['lost-fired', 'fire'],
+    ['lost-partly', 'fire'],
+    ['next-lost', 'next'],
+    ['end-lost', 'end'],
+  ] as const)('gives away nothing of what it did, %s', (state, step) => {
+    const was = from(state);
+    const lost = answer(sendStep(was, step), LATER);
+
+    expect(lost.server).not.toEqual(was.server);
+    expect(shownOf(lost)).toEqual(was.server);
+    expect(goingOf(shownOf(lost), LATER)).toEqual(goingOf(was.server, LATER));
+  });
+
+  it('keeps the whole page as last read once the connection goes, and no longer', () => {
+    const off = dropOffline(NEXT, LATER);
+    const taken = { ...off, server: requestTaken(off.server, LATER) };
+    expect(shownOf(taken)).toEqual(shownOf(NEXT));
+
+    const back = comeBack(taken);
+    expect(shownOf(back).requests).toEqual(taken.server.requests);
+    expect(shownOf(back).course).toBe(MAIN);
+  });
+});
+
+it('shows what is done after a sheet that was behind the room is left', () => {
+  const now = move(close(from('fire-nothing')), GARDEN.id, tableKey(10), 'forward');
+
+  expect(shownOf(now)).toBe(now.server);
 });
 
 describe('a connection that drops', () => {

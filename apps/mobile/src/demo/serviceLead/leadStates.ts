@@ -182,8 +182,9 @@ const STATES = {
   },
   'next-lost': {
     title: 'Next course, no answer',
-    what: 'Press Next course and Move to dessert: the read finds the room on dessert',
+    what: 'Press Next course and Move to dessert: the read finds the room on dessert. Until then the rest still works',
     now: on({ answers: ['lost'], reads: ['failed', 'done'] }),
+    turns: [TAKES],
   },
   suggested: {
     title: 'The next course suggested',

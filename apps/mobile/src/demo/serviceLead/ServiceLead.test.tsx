@@ -254,6 +254,47 @@ describe.each(LAYOUTS)('no answer, %s', (layout) => {
   });
 });
 
+describe.each(LAYOUTS)('while Next course has no answer, %s', (layout) => {
+  const lose = () => {
+    show('next-lost', layout);
+    settled('lead.next');
+    settled('lead.question.go');
+    wait(ANSWER);
+    wait(READ);
+    expect(find('lead.checkAgain')).not.toBeNull();
+  };
+  const unread = () => {
+    expect(find('lead.checkAgain')).not.toBeNull();
+    expect(words('lead.service')).not.toContain('Dessert');
+  };
+
+  it('moves a table where it says it did', () => {
+    lose();
+    settled('lead.section.garden');
+    settled('lead.move.forward.table-10');
+
+    expect(ids('lead.place.')).toEqual([10, 9, 11].map((table) => `lead.place.table-${table}`));
+    expect(saidTimes('Table 10')).toBe(1);
+  });
+
+  it('pauses a tray, and has its alert', () => {
+    lose();
+    settled('lead.pause.tray.chidi');
+
+    expect(find('lead.pause.tray.chidi')).toBeNull();
+    expect(find('lead.alert.paused.tray.chidi.go')).not.toBeNull();
+    unread();
+  });
+
+  it('has who took a request', () => {
+    lose();
+    turn();
+
+    expect(words('lead.alerts')).toContain('Chidi');
+    unread();
+  });
+});
+
 describe.each(LAYOUTS)('what is suggested, %s', (layout) => {
   it.each([
     ['prompt', 'lead.prompt'],

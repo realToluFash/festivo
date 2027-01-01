@@ -38,7 +38,7 @@ import {
   stepThreshold,
   targetsOf,
 } from './leadActs.ts';
-import { type Course, MAIN } from './leadEvening.ts';
+import { type Course, type Guest, MAIN } from './leadEvening.ts';
 import { type World, boardOf, isCourse, roomOf } from './leadWorld.ts';
 import type { Step } from './leadWords.ts';
 
@@ -66,6 +66,8 @@ export interface Sent {
   targets: readonly string[];
   stage: 'sent' | 'checking' | 'unknown';
   ask: FireAsk | null;
+  /** The evening as it was last read when the step was sent. */
+  before: World;
 }
 
 export type Result =
@@ -115,12 +117,33 @@ export function begun(more: Partial<Now> & Pick<Now, 'at' | 'server'>): Now {
   };
 }
 
-/** The evening as the screen has it: what was last read, not what the server has since done. */
-export const shownOf = (now: Now): World => now.kept ?? now.server;
+/** What an unanswered step could have changed stays as it was last read; the rest is as the server has it. */
+function unanswered(server: World, { step, targets, ask, before }: Sent): World {
+  const { phase, startedAt, endedAt, course, since, suggests, prompt, fired } = before;
+  const here = new Map(before.guests.map((guest) => [guest.id, guest.here]));
+  const unfired = (guest: Guest): Guest['plates'] =>
+    ask != null && targets.includes(guest.table)
+      ? Object.fromEntries(Object.entries(guest.plates).filter(([id]) => id !== ask.course))
+      : guest.plates;
+
+  return {
+    ...server,
+    ...{ phase, startedAt, endedAt, course, since, suggests, prompt, fired },
+    guests: server.guests.map((guest) => ({
+      ...guest,
+      here: step === 'start' ? (here.get(guest.id) ?? guest.here) : guest.here,
+      plates: unfired(guest),
+    })),
+  };
+}
+
+/** The evening as the screen has it, which with no connection is all as it was last read. */
+export const shownOf = ({ kept, sent, server }: Now): World =>
+  kept ?? (sent == null ? server : unanswered(server, sent));
 export const isOnline = (now: Now) => now.offlineSince == null;
 export const canStep = (now: Now) => isOnline(now) && now.sent == null;
 
-const withServer = (now: Now, server: World): Now => ({ ...now, server });
+const withServer = (now: Now, server: World): Now => ({ ...now, server, kept: null });
 
 export function fireOpens(room: ServiceRoom): Extract<Open, { kind: 'fire' }> {
   const current = room.course?.id ?? MAIN;
@@ -158,9 +181,9 @@ export function tick(now: Now, table: string): Now {
 
 /** Sends a step once: while it is unanswered nothing else can be sent, and what it was asked in stays open. */
 function send(now: Now, step: Step, targets: readonly string[], ask: FireAsk | null): Now {
-  const sent: Sent = { step, targets, stage: 'sent', ask };
+  const sent: Sent = { step, targets, stage: 'sent', ask, before: shownOf(now) };
 
-  return { ...now, result: null, kept: shownOf(now), sent, keeps: sent };
+  return { ...now, result: null, kept: null, sent, keeps: sent };
 }
 
 const unasked = ({ open }: Now) =>
@@ -424,7 +447,7 @@ export function dropOffline(now: Now, at: string): Now {
 
 export const comeBack = (now: Now): Now => ({
   ...now,
-  kept: now.sent == null ? null : now.kept,
+  kept: null,
   offlineSince: null,
   failed: null,
   queue: now.queue.notice?.kind === 'offline' ? { ...now.queue, notice: null } : now.queue,

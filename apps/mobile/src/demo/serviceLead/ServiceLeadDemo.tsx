@@ -400,7 +400,7 @@ function FloorLead({ state }: { state: StateKey }) {
     },
     askOne: (guest) => {
       change((was) => askOne(was, guest, clock()));
-      say(t('service.going.runOut.asking'), `choose.${guest}`);
+      if (online) say(t('service.going.runOut.asking'), `choose.${guest}`);
     },
     available: () => {
       change(available);
