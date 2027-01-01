@@ -1,6 +1,7 @@
 import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
+import { EVENTS } from './today.ts';
 import { BA_STATES, ORGS, baStartOf } from './billingAccount.ts';
 import { CEILING } from './eventCeiling.ts';
 import { RATES_STATES } from './messageRates.ts';
@@ -128,6 +129,13 @@ const FREE_USE: Usage = {
   bytes: 1.6 * GB,
 };
 
+const ENDED_USE: Usage = { ...FREE_USE, largest: { people: 64, event: EVENTS.ireti.name } };
+
+/** sc-222725: on Free and read-only for the ended Enterprise contract's invoice. */
+export function isEnded(state: AState): boolean {
+  return state === 'invoices-contract-ended' || state === 'invoices-contract-ended-unsold';
+}
+
 const FREE_FULL: Usage = {
   liveEvents: 2,
   seats: 3,
@@ -202,9 +210,9 @@ export function sampleOf(state: AState): Sample {
     case 'trial-13-dec':
       return { ...BASE, trialEnds: DAY_BOUNDARY, method: null, usage: FREE_USE, balance: 50 };
     case 'invoices-contract-ended':
-      return { ...BASE, ...free, standing: 'read_only' };
+      return { ...BASE, ...free, usage: ENDED_USE, standing: 'read_only' };
     case 'invoices-contract-ended-unsold':
-      return { ...BASE, ...free, standing: 'read_only', sold: false };
+      return { ...BASE, ...free, usage: ENDED_USE, standing: 'read_only', sold: false };
     case 'a-not-sold':
       return { ...BASE, ...free, sold: false };
     case 'a-failed':

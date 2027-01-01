@@ -11,11 +11,13 @@ import {
   TitleRow,
 } from '../components/SettingsParts.tsx';
 import { OfflineBox } from './DemoOffline.tsx';
+import { EventsTop, NewEventWords } from '../components/EventsList.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EVENT_WORDS } from './events.ts';
 import { type LegalLang, legalLang } from './legal.ts';
+import { typedFor } from './newEvent.ts';
 import { type FormHandle, NewEventForm } from './NewEventForm.tsx';
-import { type Recovery, kept, recoveryWords, typedOf } from './readOnlyRecovery.ts';
+import { type Recovery, ENDED_EVENTS, kept, recoveryWords, typedOf } from './readOnlyRecovery.ts';
 import { RecoveryLinks } from './RecoveryLinks.tsx';
 import {
   type Email,
@@ -39,6 +41,8 @@ import {
   wayPastOf,
 } from './readOnly.ts';
 import { SIDEBAR_EVENTS } from './settings.ts';
+import { useNamedIre } from './switcher.ts';
+import { EVENTS } from './today.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
 import '../components/ruleNotices.css';
 import './limitReached.css';
@@ -60,6 +64,7 @@ export function ReadOnly() {
   const name = readOnlyStateOf(params.get('state'));
   const state = readOnlyState(name);
   const page = pageOf(params.get('page')) ?? state.page;
+  useNamedIre(state.recovery == null ? null : ORGANISATION);
 
   if (state.email != null)
     return (
@@ -70,18 +75,24 @@ export function ReadOnly() {
     <EventsShell
       fit
       renderSide={(tell, covered) => (
-        <TodaySidebar events={SIDEBAR_EVENTS} tell={tell} settings inert={covered} />
+        <TodaySidebar
+          events={state.recovery == null ? SIDEBAR_EVENTS : ENDED_EVENTS}
+          tell={tell}
+          settings
+          inert={covered}
+        />
       )}
     >
       {(tell) => (
         <ReadOnlyPage
-          key={name}
+          key={state.recovery == null ? name : `${name}:${page}`}
           name={name}
           start={state.status}
           role={state.role}
           page={page}
           opens={state.opens}
           recovery={state.recovery}
+          arrived={page !== state.page}
           lang={legalLang(params.get('lang') ?? '')}
           offline={params.has('offline')}
           tell={tell}
@@ -98,6 +109,7 @@ function ReadOnlyPage({
   page,
   opens,
   recovery,
+  arrived,
   lang,
   offline: startOffline,
   tell,
@@ -108,6 +120,8 @@ function ReadOnlyPage({
   page: Page;
   opens: boolean;
   recovery: Recovery | null;
+  /** By a link on the page before, as New event from Events, so nothing is typed or refused yet. */
+  arrived: boolean;
   lang: LegalLang;
   offline: boolean;
   tell: Tell;
@@ -124,7 +138,7 @@ function ReadOnlyPage({
     isRefused(page) &&
       refuses(status) &&
       given == null &&
-      (recovery == null || recovery.form === 'filled')
+      (recovery == null || (!arrived && recovery.form === 'filled'))
       ? page
       : null,
   );
@@ -200,9 +214,9 @@ function ReadOnlyPage({
           <>
             <TitleRow title={EVENT_WORDS.newEvent} compact />
             <NewEventForm
-              state="whole"
+              state={arrived ? null : 'whole'}
               gate={{
-                typed: given ?? typedOf(recovery.form),
+                typed: given ?? (arrived ? typedFor(null) : typedOf(recovery.form)),
                 refuses: refuses(status),
                 onRefused: () => setOpen('createEvent'),
                 handle,
@@ -213,6 +227,7 @@ function ReadOnlyPage({
           <PageBody
             name={name}
             page={page}
+            rows={recovery == null ? ROWS : ENDED_ROWS}
             status={status}
             leaving={leaving}
             tell={tell}
@@ -337,7 +352,16 @@ function Running({ leaving }: { leaving: boolean }) {
   );
 }
 
-const ROWS = [
+interface Row {
+  name: string;
+  line: string;
+  phase: Parameters<typeof runsNormally>[1];
+  kind: 'yes' | 'now' | 'waiting';
+  word: string;
+  opens: Page;
+}
+
+const ROWS: readonly Row[] = [
   {
     name: 'Ama & Kofi’s wedding',
     line: 'Saturday, Dec 12 · The Savoy, London',
@@ -362,11 +386,31 @@ const ROWS = [
     word: 'Draft',
     opens: 'makeLive',
   },
-] as const;
+];
+
+const ENDED_ROWS: readonly Row[] = [
+  {
+    name: EVENTS.ireti.name,
+    line: 'Saturday, Nov 14 · Hackney, London',
+    phase: 'live',
+    kind: 'yes',
+    word: 'Live',
+    opens: 'eventView',
+  },
+  {
+    name: EVENTS.draft.name,
+    line: 'Saturday, Jan 9',
+    phase: 'draft',
+    kind: 'waiting',
+    word: 'Draft',
+    opens: 'makeLive',
+  },
+];
 
 function PageBody({
   name,
   page,
+  rows,
   status,
   leaving,
   tell,
@@ -374,19 +418,28 @@ function PageBody({
 }: {
   name: ReadOnlyStateName;
   page: Page;
+  rows: readonly Row[];
   status: Status;
   leaving: boolean;
   tell: Tell;
   onWork: (refused: Refused) => void;
 }) {
   const running = runsNormally(status, 'live');
+  const live = rows.find((row) => row.phase === 'live')!;
+  const draft = rows.find((row) => row.phase === 'draft')!;
 
   if (page === 'events')
     return (
       <div>
-        <TitleRow title="Events" />
+        <EventsTop
+          newEvent={
+            <Link className="ev-new" to={`/demo/read-only?state=${name}&page=createEvent`}>
+              <NewEventWords />
+            </Link>
+          }
+        />
         <ul className="desk-rows ro-rows">
-          {ROWS.map((row) => (
+          {rows.map((row) => (
             <li key={row.name}>
               <Link
                 className="desk-row ev-row"
@@ -414,15 +467,13 @@ function PageBody({
   if (page === 'eventView' || page === 'guests')
     return (
       <div className="ro-body">
-        <TitleRow title={page === 'guests' ? 'Guests' : 'Ama & Kofi’s wedding'} />
+        <TitleRow title={page === 'guests' ? 'Guests' : live.name} />
         <p className="ro-tags">
           <Tag kind="yes" word="Live" />
           {running && <Running leaving={leaving} />}
         </p>
         <p className="desk-line">
-          {page === 'guests'
-            ? 'Ama & Kofi’s wedding · Saturday, Dec 12'
-            : 'Saturday, Dec 12 · The Savoy, London'}
+          {page === 'guests' ? `${live.name} · ${live.line.split(' · ')[0]}` : live.line}
         </p>
         <div className="ro-actions">
           {(page === 'guests' ? ['Add guest', 'Import'] : ['Send a message']).map((verb) => (
@@ -449,7 +500,7 @@ function PageBody({
           ? `Settings · Members · ${ORGANISATION}`
           : page === 'createEvent'
             ? 'The New event form, filled in'
-            : 'Q4 partner summit · Friday, Dec 4 · Draft'}
+            : `${draft.name} · ${draft.line.split(' · ')[0]} · Draft`}
       </p>
       <p className="desk-line">The page the work is made on, as a shell.</p>
       <div className="ro-actions">
@@ -493,7 +544,7 @@ export function ReadOnlyRefusal({
       onDismiss={onBack}
       onConfirm={onBack}
     >
-      <div className="lr lr-hard-limit">
+      <div className={words == null ? 'lr lr-hard-limit' : 'lr lr-hard-limit ro-refusal'}>
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />
           {safe ?? (form ? words?.safe : null) ?? refusal.safe}

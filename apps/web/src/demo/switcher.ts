@@ -1,5 +1,5 @@
 import { formatDay, formattingLocale } from '@soirely/domain';
-import { useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 
 import { type CreateState, NEW_ORG, isCreateState } from './createOrg.ts';
@@ -291,6 +291,23 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener);
 
   return () => listeners.delete(listener);
+}
+
+/** sc-222725: the switcher names the organisation as its banner and refusal do while one of them is on the page. */
+export function useNamedIre(name: string | null): void {
+  useLayoutEffect(() => {
+    if (name == null) return;
+    const call = (called: string) =>
+      change((now) => ({
+        ...now,
+        places: now.places.map((place) =>
+          place.id === IRE.id ? { ...place, name: called } : place,
+        ),
+      }));
+    call(name);
+
+    return () => call(IRE.name);
+  }, [name]);
 }
 
 export function useWhere(): Where {

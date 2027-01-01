@@ -2,6 +2,7 @@ import i18next from 'i18next';
 
 import type { LegalLang } from './legal.ts';
 import { type NewTyped, FILLED, NO_PHOTO } from './newEvent.ts';
+import type { EventKey } from './today.ts';
 import { SAMPLE_PICTURE } from './hostCard.ts';
 
 /** sc-222725: a Free organisation still read-only for its ended Enterprise contract's invoice, as ReadOnlyRecovery.dc.html draws it. */
@@ -11,6 +12,9 @@ export interface Recovery {
   /** New event as it opens: filled in, or given back after a recovery link or a reload. */
   form: 'filled' | 'restored' | 'reloaded';
 }
+
+/** The organisation's two events: one live, which leaves Free room for another, and one draft. */
+export const ENDED_EVENTS: readonly EventKey[] = ['ireti', 'draft'];
 
 export const INVOICES_ID = 'invoices-and-payments';
 

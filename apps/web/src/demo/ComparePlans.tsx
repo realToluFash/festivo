@@ -45,6 +45,7 @@ import {
   upgradeDue,
   yearlyDue,
 } from './comparePlans.ts';
+import { ORG } from './dataControl.ts';
 import { type Lang, count } from './credits.ts';
 import { CountryPicker } from './CountryPicker.tsx';
 import { rowOf } from './countryRows.ts';
@@ -99,6 +100,7 @@ export function ComparePlans({
   billed = startPeriod,
   moves = true,
   renewing = false,
+  called = ORG,
   onTalk,
   onUpgrade,
   onBuy,
@@ -122,6 +124,8 @@ export function ComparePlans({
   moves?: boolean;
   /** From 30 minutes before the renewal: Compare plans stays readable and offers no move between paid plans (sc-181853). */
   renewing?: boolean;
+  /** The organisation's name as the page under this has it. */
+  called?: string | undefined;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
   /** Solo or Agency at the interval chosen, with the country whose prices were shown: Paddle's hosted checkout opens at the billing country's price (sc-181851, sc-181855). */
@@ -258,7 +262,7 @@ export function ComparePlans({
           </p>
         )}
 
-        <h3 className="cp-changes-title">{w.changes}</h3>
+        <h3 className="cp-changes-title">{w.changes.replace(ORG, called)}</h3>
         <div className="cp-boxes">
           {plans.map((plan) => (
             <PlanBox
@@ -271,6 +275,7 @@ export function ComparePlans({
               billed={billed}
               moves={moves}
               renewing={renewing}
+              called={called}
               currency={shownCurrency}
               buyer={shownBuyer}
               sold={priced}
@@ -371,6 +376,7 @@ function PlanBox({
   billed,
   moves,
   renewing,
+  called,
   currency,
   buyer,
   sold,
@@ -389,6 +395,7 @@ function PlanBox({
   billed: Period;
   moves: boolean;
   renewing: boolean;
+  called: string;
   buyer: Buyer;
   sold: boolean;
   /** Whether Buy is offered: not while the prices for a country just chosen are loading or did not load (sc-181855). */
@@ -403,12 +410,14 @@ function PlanBox({
   const w = COMPARE_WORDS[lang];
   const step = stepOf(plan, current, period, billed, moves, renewing);
   const paid: PaidKey | null = plan.key === 'free' ? null : plan.key;
-  const lines = changesFor(plan, catalogue[current], meter, locale, lang);
+  const lines = changesFor(plan, catalogue[current], meter, locale, lang).map((line) =>
+    line.replace(ORG, called),
+  );
 
   return (
     <section
       className={step === 'current' ? 'cp-box is-current' : 'cp-box'}
-      aria-label={`${w.names[plan.key]}: ${w.changes}`}
+      aria-label={`${w.names[plan.key]}: ${w.changes.replace(ORG, called)}`}
     >
       <p className="cp-box-name">
         {w.names[plan.key]}

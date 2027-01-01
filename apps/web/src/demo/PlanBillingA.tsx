@@ -26,6 +26,7 @@ import { legalLang } from './legal.ts';
 import { MessageRates } from './MessageRates.tsx';
 import {
   ORG_COUNTRY,
+  isEnded,
   RATES_WORDS,
   type RatesStart,
   type World,
@@ -51,7 +52,7 @@ import {
 import { PlanChange } from './PlanChange.tsx';
 import type { PlanChangeStart } from './planChange.ts';
 import { BillingBanner } from './ReadOnly.tsx';
-import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
+import { ORGANISATION, RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { kept, recoveryWords } from './readOnlyRecovery.ts';
 import { RecoveryLinks } from './RecoveryLinks.tsx';
 import { TaxInvoices } from './TaxInvoices.tsx';
@@ -87,7 +88,7 @@ export function PlanBillingA({
   const [notOpened, setNotOpened] = useState(false);
   const [params] = useSearchParams();
   const { key: arrival } = useLocation();
-  const ended = state === 'invoices-contract-ended' || state === 'invoices-contract-ended-unsold';
+  const ended = isEnded(state);
   const copy = legalLang(params.get('lang') ?? '');
   const usageHead = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -146,7 +147,7 @@ export function PlanBillingA({
   );
 
   return (
-    <div className="desk-page">
+    <div className={ended ? 'desk-page ro-ended' : 'desk-page'}>
       <div className="desk-column pb">
         {banner != null && (
           <BillingBanner
@@ -214,6 +215,13 @@ export function PlanBillingA({
                 manages={manages}
                 tell={tell}
                 {...(ended && {
+                  meter: {
+                    liveEvents: sample.usage.liveEvents,
+                    overPeople: 0,
+                    seats: sample.usage.seats,
+                    settings: [],
+                  },
+                  called: ORGANISATION,
                   comparing: params.get('plans') === 'compare' ? arrival : null,
                   onPaid: () => {
                     kept.paid();

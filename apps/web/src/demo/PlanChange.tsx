@@ -23,6 +23,7 @@ import {
   renewalAfter,
   renewalInstant,
   renewsOn,
+  type Meter,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { A_WORDS } from './planBillingA.ts';
@@ -45,6 +46,8 @@ export function PlanChange({
   tell,
   comparing,
   onPaid,
+  meter,
+  called,
 }: {
   start: PlanChangeStart;
   lang: Lang;
@@ -54,6 +57,9 @@ export function PlanChange({
   /** sc-222725: each arrival by `?plans=compare` by its own key, or null on a page opened without it; undefined leaves it to the state. */
   comparing?: string | null;
   onPaid?: () => void;
+  /** What the page under the comparison counts, where the state's own count is another organisation's. */
+  meter?: Meter;
+  called?: string;
 }) {
   const { currency, buyer, country, clock, copy } = from;
   const w = A_WORDS[lang];
@@ -441,7 +447,7 @@ export function PlanChange({
         <ComparePlans
           catalogue={listed}
           current={current}
-          meter={start.meter}
+          meter={meter ?? start.meter}
           currency={currency}
           buyer={buyer}
           lang={lang}
@@ -454,6 +460,7 @@ export function PlanChange({
           period={onPlan == null ? start.comparePeriod : period}
           billed={period}
           moves={start.moves}
+          called={called}
           renewing={renewing && !(start.late && ask != null)}
           onTalk={setTalk}
           onUpgrade={() => openAsk('upgrade')}
@@ -485,7 +492,7 @@ export function PlanChange({
           kind={ask}
           catalogue={catalogue}
           current={current}
-          meter={start.meter}
+          meter={meter ?? start.meter}
           currency={currency}
           buyer={buyer}
           lang={lang}

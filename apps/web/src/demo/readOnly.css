@@ -144,6 +144,17 @@
   }
 }
 
+/* The invoice list's hidden labels are placed against this page, so the shell's own frame has nothing to scroll to. */
+.ro-ended {
+  position: relative;
+}
+
+.ro-refusal .button:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
 /* sc-222725: Invoices and payments and Compare plans, with the one line beside Compare plans. */
 .ro-recover {
   display: flex;
@@ -186,6 +197,10 @@
 }
 
 @media (width <= 40rem) {
+  .ro-refusal .button {
+    --buttonHit: var(--sizeHitPhonePrimary);
+  }
+
   .ro-recover,
   .ro-recover.is-refusal,
   .ro-recover-plan {

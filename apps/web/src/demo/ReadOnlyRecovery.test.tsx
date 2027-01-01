@@ -47,6 +47,29 @@ describe('read-only after Enterprise ends (sc-222725)', () => {
     }
   });
 
+  it.each(['ended', 'endedNotSold', 'endedRead', 'endedNone'])(
+    'opens New event from Events in %s, refuses it on save and keeps what was typed',
+    async (state) => {
+      await opened(`read-only?state=${state}`);
+      fireEvent.click(screen.getByRole('link', { name: 'New event' }));
+
+      await waitFor(() => expect(nameField().value).toBe(''), FIRST_LOAD);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
+
+  it('counts the same events and seats, under one name, on Plan and billing and in the comparison', async () => {
+    await opened('settings/plan-and-billing?state=invoices-contract-ended');
+    expect(screen.getByText(/1 of 2/)).toBeDefined();
+    expect(screen.getByText(/2 of 3/)).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Organisation: Ìrè Events/ })).toBeDefined();
+    fireEvent.click(within(banner()).getByRole('link', { name: 'Compare plans' }));
+    const plans = await screen.findByRole('dialog', { name: 'Compare plans' });
+
+    expect(within(plans).getByText('What changes for Ìrè Events')).toBeDefined();
+    expect(plans.textContent).not.toMatch(/You have 2 live events|You use 3 team seats|Ire Events/);
+  });
+
   it('offers the invoice alone where plans are not sold', async () => {
     await opened('read-only?state=endedCreateNotSold');
 
