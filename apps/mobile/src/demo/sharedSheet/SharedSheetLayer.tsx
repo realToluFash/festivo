@@ -1,4 +1,11 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
@@ -99,6 +106,7 @@ export function SharedSheet({
   const content = useRef(0);
   const [placed, setPlaced] = useState(chosen == null && !toEnd);
   const [waiting, setWaiting] = useState(takesCaret);
+  const [tall, setTall] = useState(0);
   const [under, setUnder] = useState(false);
   const { cover, measure } = useKeysCover(layer, useWindowOrigin());
   useSystemBack(true, onClose);
@@ -107,12 +115,6 @@ export function SharedSheet({
     const later = setTimeout(() => moveScreenReaderFocus(head.current), 120);
     return () => clearTimeout(later);
   }, []);
-
-  useEffect(() => {
-    if (!waiting) return;
-    const later = setTimeout(() => setWaiting(false), cover > 0 ? RESIZED_MS : SETTLED_MS);
-    return () => clearTimeout(later);
-  }, [waiting, cover]);
 
   useLayoutEffect(() => {
     if (asked.current === query) return;
@@ -124,7 +126,8 @@ export function SharedSheet({
   }, [query]);
 
   const place = () => {
-    if (moved.current || viewport.current === 0 || content.current === 0) return;
+    if (moved.current || (placed && !takesCaret)) return;
+    if (viewport.current === 0 || content.current === 0) return;
     if (toEnd) {
       scroll.current?.scrollToEnd({ animated: false });
       setPlaced(true);
@@ -144,6 +147,18 @@ export function SharedSheet({
     setUnder(y > 0);
     setPlaced(true);
   };
+  const show = useEffectEvent(() => {
+    place();
+    setWaiting(false);
+  });
+
+  // Android holds a scroll to the list's old height until the shorter list is drawn.
+  useEffect(() => {
+    if (!takesCaret) return;
+    const later = setTimeout(() => show(), cover > 0 ? RESIZED_MS : SETTLED_MS);
+    return () => clearTimeout(later);
+  }, [takesCaret, cover, tall]);
+
   const rowLaid = (at: number) => (event: LayoutChangeEvent) => {
     const { y, height } = event.nativeEvent.layout;
     tops.current[at] = { top: y, height };
@@ -223,6 +238,7 @@ export function SharedSheet({
           }}
           onLayout={(event) => {
             viewport.current = event.nativeEvent.layout.height;
+            setTall(viewport.current);
             place();
           }}
           onContentSizeChange={(_width, height) => {
