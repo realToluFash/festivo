@@ -54,7 +54,6 @@ export interface Held {
   moved: string[];
 }
 
-/** Where the list has to stand, after what is in it has changed, for what is being worked on to stay where it was. */
 export function held(
   was: Stand,
   { spots, content }: { spots: ReadonlyMap<string, Spot>; content: number },
@@ -123,7 +122,6 @@ export function nameRow(
     /** How tall it is with the count, and without. */
     full: number;
     small: number;
-    /** The card's rows of buttons, from the card's top, in order. */
     rows: readonly Row[];
   },
   past: number,
