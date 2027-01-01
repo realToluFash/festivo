@@ -185,8 +185,14 @@ function rowNames(): string[] {
   return listedRows().map((row) => row.querySelector('.desk-row-name')?.textContent ?? '');
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   forgetEventsTab();
 });
 
