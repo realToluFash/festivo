@@ -21,15 +21,7 @@ import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
 import { catalogueCardWords } from './catalogueCompareWords.ts';
 import type { Talk } from './ComparePlans.tsx';
-import {
-  type PaidKey,
-  type Period,
-  COMPARE_WORDS,
-  answerTalk,
-  moveClockOf,
-  renewsOn,
-  sentWhen,
-} from './comparePlans.ts';
+import { COMPARE_WORDS, answerTalk, moveClockOf, renewsOn, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { legalLang } from './legal.ts';
 import { MessageRates } from './MessageRates.tsx';
@@ -98,7 +90,9 @@ export function PlanBillingA({
   const ended = isEnded(state);
   const [settled] = useState(() => ended && purchase == null && kept.settled());
   const [base, setSample] = useState<Sample>(() =>
-    settled ? { ...sampleOf(state), standing: 'active' } : sampleOf(state),
+    ended && purchase == null && kept.active()
+      ? { ...sampleOf(state), standing: 'active' }
+      : sampleOf(state),
   );
   const [page, setPage] = useState(base.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(base.failed);
@@ -263,9 +257,10 @@ export function PlanBillingA({
                     <StatusTag sample={sample} lang={lang} word={readOnlyWord} />
                   ),
                   comparing: params.get('plans') === 'compare' ? arrival : null,
-                  onPaid: (plan: PaidKey, period: Period) => {
-                    outstanding?.settled(plan, period);
-                    kept.paid();
+                  bought: purchase == null ? kept.bought() : null,
+                  onPaid: (plan) => {
+                    outstanding?.settled(plan.plan, plan.period);
+                    kept.paid(plan);
                     setSample((was) => ({ ...was, standing: 'active' }));
                   },
                 })}
