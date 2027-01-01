@@ -95,7 +95,7 @@ final readonly class RoomFeatureEditor
             $rotation = $fields['rotation'] ?? $feature->getRotation();
 
             try {
-                $this->seatingRules->featureLayout($widthCm, $lengthCm, $rotation, $plan, SeatingPlanEditor::systemOf($event));
+                $this->seatingRules->featureLayout($widthCm, $lengthCm, $rotation, $plan->getWidthCm(), $plan->getLengthCm(), SeatingPlanEditor::systemOf($event));
             } catch (ApiException $refused) {
                 $violations = [...$violations, ...$refused->violations];
             }

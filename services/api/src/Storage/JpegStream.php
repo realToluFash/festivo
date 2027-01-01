@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Event\Cover;
+namespace App\Storage;
 
 use Imagick;
 use Psl\Iter;

@@ -114,6 +114,7 @@ import {
   ownOpen,
   sameOpen,
   sectionsOf,
+  sendWaits,
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
@@ -1952,12 +1953,13 @@ function PaneConversation({
   const held = useHeldStream(stream, toEnd, pageView);
   const { draft } = talk.m;
   const notSent = draft?.going === 'refused' || draft?.going === 'offline' ? draft.going : null;
+  const sendWaiting = draft != null && sendWaits(draft) ? 'waiting' : null;
   const { subjectRef } = talk;
   const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
   const checkPage = useCheckPage(
     page,
     { checking, on: onePage },
-    draft?.unsure != null ? 'unsure' : notSent,
+    draft?.unsure != null ? 'unsure' : (notSent ?? sendWaiting),
     subjectFocused,
   );
   const { settle: settleHeld } = held;
