@@ -55,8 +55,8 @@ import { type OwnerReturn, provingOnReturn, signInOnReturn } from './ownerReturn
 
 /** What the last change on this page came to, said on the person's card (sc-3575). */
 type Outcome =
-  /** `unread`: it went through, but reading the person again did not. */
-  | { kind: 'suspended'; unread: boolean }
+  /** `stale`: the row it was done from, when reading the person again failed. Any newer row wins. */
+  | { kind: 'suspended'; stale: OrganisationMember | null }
   | { kind: 'restored'; role: string }
   | { kind: 'roleChanged'; role: string }
   | { kind: 'handedOver'; handed: Handed }
@@ -108,7 +108,7 @@ export function MemberPage({
   const [failed, setFailed] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
-  const unread = outcome?.kind === 'suspended' && outcome.unread;
+  const unread = outcome?.kind === 'suspended' && outcome.stale === read;
   const member: OrganisationMember = unread ? { ...read, status: 'suspended' } : read;
   const said = useRef<HTMLDivElement>(null);
   const handOver = useHandOver();
@@ -188,7 +188,7 @@ export function MemberPage({
       await api.suspendMember(organisation.id, member.id);
       const changed = await reread(member.id).catch(() => null);
       setAsking(null);
-      setOutcome({ kind: 'suspended', unread: changed == null });
+      setOutcome({ kind: 'suspended', stale: changed == null ? read : null });
       if (changed != null) onChanged(changed);
     } catch (error) {
       const conflict = error instanceof ApiError && error.status === 409;

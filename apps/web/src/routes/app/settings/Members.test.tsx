@@ -1455,6 +1455,10 @@ describe('the Suspend result and the focus (sc-225951)', () => {
       sent,
       release: () => release(),
       fail: () => (failing = true),
+      restoredElsewhere: () => {
+        failing = false;
+        bisi = { ...ACTIVE_BISI };
+      },
       stop: () => document.removeEventListener('focusin', record),
     };
   }
@@ -1496,6 +1500,23 @@ describe('the Suspend result and the focus (sc-225951)', () => {
     expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain('Suspended');
     expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
     expect(page().queryByRole('button', { name: 'Suspend…' })).toBeNull();
+  });
+
+  it('shows a later read that says Active, after the read after it failed', async () => {
+    const { fail, release, restoredElsewhere, stop } = await suspending();
+    fail();
+    release();
+    await page().findByText(SAYS.en.said);
+    stop();
+
+    restoredElsewhere();
+    await act(() => setLanguage('fr'));
+
+    expect(await page().findByRole('button', { name: SAYS.fr.open })).toBeDefined();
+    expect(result()?.textContent).toBe('');
+    expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain(
+      'Avec accès',
+    );
   });
 
   it('says nothing and stays Active when Suspend is cancelled', async () => {
