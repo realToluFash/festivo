@@ -4,8 +4,8 @@ import { oneDay, sameSpan, spanOf, spanWords } from './daySpan.ts';
 import { type Lang, type Visit, startOf } from './guest.ts';
 import {
   AGREED,
-  GUEST_DATES_STATES,
-  type GuestDatesState,
+  GUEST_DATES_ASK_STATES,
+  type GuestDatesAskState,
   MOVED,
   MOVED_AGAIN,
   afterDates,
@@ -17,10 +17,10 @@ import {
   failed,
   filledDates,
   pressed,
-} from './guestDates.ts';
+} from './guestDatesAsk.ts';
 import { DATE_WORDS } from './guestDatesWords.ts';
 
-const at = (state: GuestDatesState): Visit => startOf(state, {});
+const at = (state: GuestDatesAskState): Visit => startOf(state, {});
 const after = (was: Visit, change: Partial<Visit>): Visit => ({ ...was, ...change });
 
 describe('the question about new dates on the guest’s page (sc-219127)', () => {
@@ -57,7 +57,7 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
     const was = at('datesAsked');
     const busy = after(was, pressed(was, 'still'));
 
-    expect(busy.dates?.busy).toBe('still');
+    expect(busy.datesAsk?.busy).toBe('still');
     expect(pressed(busy, 'cant')).toEqual({});
     expect(answered(after(was, answered(was, 'still')), 'cant')).toEqual({});
   });
@@ -81,25 +81,25 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
   it('settles the question with any other answer sent from the page', () => {
     const was = at('datesAsked');
 
-    expect(afterDates(was, 'coming')).toMatchObject({ dates: null, datesSaid: 'thanks' });
-    expect(afterDates(was, 'notComing')).toMatchObject({ dates: null, datesSaid: null });
+    expect(afterDates(was, 'coming')).toMatchObject({ datesAsk: null, datesSaid: 'thanks' });
+    expect(afterDates(was, 'notComing')).toMatchObject({ datesAsk: null, datesSaid: null });
   });
 
   it('labels each date by its own length', () => {
-    const { dates } = at('datesDayToRange');
-    if (dates == null) throw new Error('no question');
+    const { datesAsk } = at('datesDayToRange');
+    if (datesAsk == null) throw new Error('no question');
 
-    expect(dateWords('en', dates)).toMatchObject({
+    expect(dateWords('en', datesAsk)).toMatchObject({
       current: 'New dates',
       previous: 'Date you agreed to',
     });
   });
 
   it('says both ranges when only the last day moved', () => {
-    const { dates } = at('datesLastDay');
+    const { datesAsk } = at('datesLastDay');
 
-    expect(dates?.agreed.first).toBe(dates?.current.first);
-    expect(dates?.agreed.last).not.toBe(dates?.current.last);
+    expect(datesAsk?.agreed.first).toBe(datesAsk?.current.first);
+    expect(datesAsk?.agreed.last).not.toBe(datesAsk?.current.last);
     expect(dateWords('en', asks(AGREED, MOVED)).question).toBe(
       'The dates have changed. Can you still come?',
     );
@@ -123,7 +123,7 @@ describe('the question about new dates on the guest’s page (sc-219127)', () =>
   });
 
   it('starts every state it lists', () => {
-    for (const state of Object.keys(GUEST_DATES_STATES) as GuestDatesState[])
+    for (const state of Object.keys(GUEST_DATES_ASK_STATES) as GuestDatesAskState[])
       expect(at(state).recorded, state).not.toBeNull();
   });
 });

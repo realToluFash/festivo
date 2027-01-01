@@ -148,6 +148,7 @@ const SHARED: readonly Family[] = [
       'guestCompanions.css',
       'guestCover.css',
       'guestDates.css',
+      'guestDatesAsk.css',
       'guestDay.css',
       'guestHouseholdAnswer.css',
       'guestKitchen.css',

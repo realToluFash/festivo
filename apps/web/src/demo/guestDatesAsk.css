@@ -1,0 +1,53 @@
+.gp-dates {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 8px;
+  border: 1px solid var(--colorBorder);
+  border-radius: 20px;
+  background: var(--colorCard);
+}
+
+.gp-dates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.gp-dates-list dt {
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.gp-dates-list dd {
+  margin: 0;
+  color: var(--colorInk);
+  font: 400 16px/1.4 var(--fontFamily);
+}
+
+.gp .gp-dates-now {
+  color: var(--colorInk);
+  font: 700 17px/1.35 var(--fontFamily);
+}
+
+/* Side by side where both fit on one line, one under the other where they do not. */
+.gp-dates-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+}
+
+.gp-dates-thanks {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.gp-dates-thanked {
+  font: 600 17px/1.4 var(--fontFamily);
+}
+
+.gp-dates-told:focus {
+  outline: none;
+}

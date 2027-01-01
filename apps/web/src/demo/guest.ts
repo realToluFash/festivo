@@ -45,11 +45,12 @@ import {
   type DateAsk,
   type DatesSaid,
   afterDates,
-  guestDatesStarts,
-  isGuestDatesState,
-} from './guestDates.ts';
+  guestDatesAskStarts,
+  isGuestDatesAskState,
+} from './guestDatesAsk.ts';
 import { type GuestCard, type Viewer, guestCardStarts, isGuestCardState } from './guestCard.ts';
 import type { GuestCover } from './guestCover.ts';
+import { type EventDates, datesOf, guestDatesStarts, isGuestDatesState } from './guestDates.ts';
 
 /** The guest's own page in A · The cover card (sc-31306), on the boards' sample: main's evt-wed-4 and one guest. */
 export const EVENT: SampleEvent = sampleEvent('evt-wed-4') as SampleEvent;
@@ -294,6 +295,8 @@ export interface Visit {
   cover: GuestCover | null;
   guestName: string;
   eventName: string;
+  /** sc-219529: null when the event has no start to show. */
+  dates: EventDates | null;
   lang: Lang;
   menuOpen: boolean;
   readerZone: string;
@@ -344,9 +347,8 @@ export interface Visit {
   /** sc-203585: null when the cover is not a picture guests could open whole. */
   card: GuestCard | null;
   viewer: Viewer;
-  startsAt: string;
   /** sc-219127: the open question about new dates; null when the guest has none to answer. */
-  dates: DateAsk | null;
+  datesAsk: DateAsk | null;
   datesNow: DaySpan | null;
   datesSaid: DatesSaid;
 }
@@ -385,6 +387,7 @@ const BASE: Visit = {
   cover: null,
   guestName: GUEST,
   eventName: EVENT.name,
+  dates: datesOf(EVENT),
   lang: 'en',
   menuOpen: false,
   readerZone: READER_ZONE,
@@ -422,8 +425,7 @@ const BASE: Visit = {
   yesRecords: false,
   card: null,
   viewer: 'closed',
-  startsAt: EVENT.startsAt,
-  dates: null,
+  datesAsk: null,
   datesNow: null,
   datesSaid: null,
 };
@@ -922,9 +924,10 @@ function startsOf(
   if (isAskState(value)) return askStarts(value, ask.replyBy, ask.days);
   if (isGuestKitchenState(value))
     return guestKitchenStarts(value, { earlier: EARLIER, companions: COMPANIONS });
+  if (isGuestDatesState(value)) return guestDatesStarts(value);
   if (isGuestNoteState(value)) return guestNoteStarts(value);
   if (isGuestLinkState(value)) return guestLinkStarts(value);
-  if (isGuestDatesState(value)) return guestDatesStarts(value);
+  if (isGuestDatesAskState(value)) return guestDatesAskStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
   if (isGuestPartyState(value)) return guestPartyStarts(value);
   if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
@@ -1235,10 +1238,6 @@ export function twoColumns(layout: Layout): boolean {
 
 const TAGS: Record<Lang, string> = { en: 'en-US', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' };
 
-export function tagOf(lang: Lang): string {
-  return TAGS[lang];
-}
-
 /** Money and dates in the reader's locale (CLDR): the shown language, refined by the browser's region when it speaks that language. */
 export function readerTag(
   lang: Lang,
@@ -1250,7 +1249,7 @@ export function readerTag(
 }
 
 function format(at: string | Date, lang: Lang, zone: string, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat(TAGS[lang], { timeZone: zone, ...options }).format(
+  return new Intl.DateTimeFormat(readerTag(lang), { timeZone: zone, ...options }).format(
     typeof at === 'string' ? new Date(at) : at,
   );
 }
@@ -1263,8 +1262,11 @@ export function dayOf(day: string, lang: Lang): string {
   });
 }
 
-export function eventDay(lang: Lang, startsAt: string = EVENT.startsAt): string {
-  return format(startsAt, lang, EVENT.timeZone, {
+export function eventDay(
+  lang: Lang,
+  dates: Pick<EventDates, 'startsAt' | 'timeZone'> = EVENT,
+): string {
+  return format(dates.startsAt, lang, dates.timeZone, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -1272,8 +1274,11 @@ export function eventDay(lang: Lang, startsAt: string = EVENT.startsAt): string 
   });
 }
 
-export function eventTime(lang: Lang): string {
-  return writtenTime(EVENT.startsAt, TAGS[lang], EVENT.timeZone);
+export function eventTime(
+  lang: Lang,
+  dates: Pick<EventDates, 'startsAt' | 'timeZone'> = EVENT,
+): string {
+  return writtenTime(dates.startsAt, TAGS[lang], dates.timeZone);
 }
 
 export function shortDay(at: string, lang: Lang, zone: string): string {

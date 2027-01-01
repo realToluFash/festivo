@@ -88,7 +88,7 @@ import { LinkAnswer } from './GuestLink.tsx';
 import { CardViewer, SeeCard } from './GuestCard.tsx';
 import { CARD_LOAD_MS, CARD_REFRESH_MS, cardLanded, firstZoom, opensCard } from './guestCard.ts';
 import { carriesOn } from './guestLink.ts';
-import { GuestDates } from './GuestDates.tsx';
+import { GuestDatesAsk } from './GuestDatesAsk.tsx';
 import {
   type AnswerFail,
   type DateAnswer,
@@ -99,7 +99,7 @@ import {
   focusAfter,
   isAnswerFail,
   pressed,
-} from './guestDates.ts';
+} from './guestDatesAsk.ts';
 import { DATE_WORDS } from './guestDatesWords.ts';
 import { coverStarts } from './guestCover.ts';
 import {
@@ -349,7 +349,7 @@ function Visitor({
   }
 
   function answerDates(chosen: DateAnswer): void {
-    if (dateAsked(visit) == null || visit.dates?.busy != null) return;
+    if (dateAsked(visit) == null || visit.datesAsk?.busy != null) return;
     const fail = answerFail;
 
     setAnswerFail(null);
@@ -787,7 +787,7 @@ function Under({
     return (
       <div className="gp-under is-day">
         <YourCode visit={visit} words={words} />
-        <GuestDates visit={visit} onAnswer={onDates} />
+        <GuestDatesAsk visit={visit} onAnswer={onDates} />
         <WhereBlock visit={visit} words={words} />
         {see}
         <YourTable visit={visit} onTheDay />
@@ -808,7 +808,7 @@ function Under({
 
   return (
     <div className={thanks ? 'gp-under is-thanks' : 'gp-under'}>
-      <GuestDates visit={visit} onAnswer={onDates} />
+      <GuestDatesAsk visit={visit} onAnswer={onDates} />
       <Shown
         key={view.kind === 'tellUs' ? `tellUs-${view.result ?? ''}` : view.kind}
         view={view}

@@ -10,7 +10,7 @@ import {
   eventTime,
 } from './guest.ts';
 import { hasStep, partyLine } from './guestCompanions.ts';
-import { dateAsked, filledDates } from './guestDates.ts';
+import { dateAsked, filledDates } from './guestDatesAsk.ts';
 import { DATE_WORDS } from './guestDatesWords.ts';
 import { dayWords, hasWhere, mapsLink, placeOf } from './guestDay.ts';
 import { HouseholdLines } from './GuestHousehold.tsx';
@@ -50,7 +50,7 @@ export function WhereBlock({ visit, words }: { visit: Visit; words: Words }) {
       </h2>
       <div className="gp-day-place">
         <p className="gp-day-time">
-          <time dateTime={visit.startsAt}>
+          <time dateTime={visit.dates?.startsAt ?? EVENT.startsAt}>
             {zoned ? words.timeInZone(time, EVENT.timeZone) : time}
           </time>
         </p>
