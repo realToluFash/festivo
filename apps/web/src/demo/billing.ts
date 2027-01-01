@@ -48,6 +48,8 @@ export const BILLING_STATES = [
   'yearly',
   'scheduled',
   'downgraded',
+  'compare_event_full',
+  'compare_events_mixed',
   'compare_yearly',
   'buy_checkout',
   'buy_confirming',
@@ -348,6 +350,8 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
       at('cancel_ask', 'Cancel Enterprise?'),
       at('scheduled', 'Moving to Free on Wednesday, Dec 2, 2026'),
       at('downgraded', 'On Free after the downgrade: nothing deleted'),
+      at('compare_event_full', 'Compare plans on Free: one event at 10,000 people'),
+      at('compare_events_mixed', 'Compare plans on Free: events at 101 and 10,000 people'),
     ],
   },
   {

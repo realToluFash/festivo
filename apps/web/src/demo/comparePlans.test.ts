@@ -18,6 +18,7 @@ import {
   changesFor,
   limitCell,
   moveDue,
+  overFree,
   priceLines,
   renewalAfter,
   seesPlans,
@@ -25,6 +26,7 @@ import {
   taxLine,
   yearlyDue,
 } from './comparePlans.ts';
+import { CEILING } from './eventCeiling.ts';
 
 describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
   it('offers Talk to us on a contract plan and Upgrade only on a self-serve one', () => {
@@ -111,19 +113,27 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
   });
 
   it.each(['solo', 'agency', 'enterprise'] as const)(
-    'offers room only up to that on %s, for an event over Free’s 100',
+    'gives the most an event holds on %s, and promises no event more room (sc-223959, CAP-01)',
     (key) => {
-      const lines = (overPeople: number, locale: string, lang: 'en' | 'fr') =>
-        changesFor(CATALOGUE[key], CATALOGUE.free, { ...FREE_METER, overPeople }, locale, lang);
+      const lines = (people: readonly number[], locale: string, lang: 'en' | 'fr') => {
+        const meter = { ...FREE_METER, overPeople: overFree(people) };
 
-      expect(lines(1, 'en-GB', 'en')).toContain(
-        '1 of your events has more than 100 people. On this plan you can add to it again, up to 10,000 people.',
+        return changesFor(CATALOGUE[key], CATALOGUE.free, meter, locale, lang);
+      };
+      const full = [CEILING];
+      const mixed = [100, 101, CEILING];
+
+      expect(lines(full, 'en-GB', 'en')).toContain(
+        '1 of your events has more than 100 people. Each event on this plan can have up to 10,000 people, including companion places.',
       );
-      expect(lines(3, 'en-GB', 'en')).toContain(
-        '3 of your events have more than 100 people. On this plan you can add to them again, up to 10,000 people per event.',
+      expect(lines(mixed, 'en-GB', 'en')).toContain(
+        '2 of your events have more than 100 people. Each event on this plan can have up to 10,000 people, including companion places.',
       );
-      expect(lines(3, 'fr-FR', 'fr')).toContain(
-        '3 de vos événements comptent plus de 100 personnes. Avec ce forfait, vous pourrez de nouveau y ajouter des invités, jusqu’à 10\u202f000 personnes par événement.',
+      expect(lines(full, 'fr-FR', 'fr')).toContain(
+        '1 de vos événements compte plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à 10\u202f000 personnes, places d’accompagnants comprises.',
+      );
+      expect(lines(mixed, 'fr-FR', 'fr')).toContain(
+        '2 de vos événements comptent plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à 10\u202f000 personnes, places d’accompagnants comprises.',
       );
     },
   );
