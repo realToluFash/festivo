@@ -141,10 +141,19 @@ def stories(db):
 
 def put_prs(db, prs):
     """A sync sees every open pull request, so one it no longer sees has closed."""
-    db.execute("delete from prs")
-    for pr in prs:
-        db.execute("insert into prs (number, story_id, head_sha, json) values (?, ?, ?, ?)",
-                   (pr["number"], pr.get("story_id"), pr.get("head_sha"), json.dumps(pr)))
+    own = not db.in_transaction
+    if own:
+        db.execute("begin immediate")
+    try:
+        db.execute("delete from prs")
+        db.executemany("insert or replace into prs (number, story_id, head_sha, json) values (?, ?, ?, ?)",
+                       [(pr["number"], pr.get("story_id"), pr.get("head_sha"), json.dumps(pr)) for pr in prs])
+    except BaseException:
+        if own:
+            db.execute("rollback")
+        raise
+    if own:
+        db.execute("commit")
 
 
 def put_pr(db, pr):
