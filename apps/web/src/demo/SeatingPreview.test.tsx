@@ -226,17 +226,28 @@ describe('the placing preview (sc-224200)', () => {
     },
   );
 
-  it('still places at the centre when the middle of the view is past a wall', SLOW, async () => {
-    await seating('rfPlan');
-    scroll(-700, 0);
-    fireEvent.click(screen.getByRole('button', { name: 'Add seat' }));
-    const count = tables();
+  it(
+    'starts from the nearest point inside when the middle of the view is past a wall',
+    SLOW,
+    async () => {
+      await seating('rfPlan');
+      scroll(-700, 0);
+      fireEvent.click(screen.getByRole('button', { name: 'Add seat' }));
+      const count = tables();
 
-    hover(middle());
-    expect(preview()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
-    expect(tables()).toBe(count + 1);
-  });
+      hover(middle());
+      expect(preview()).toBeNull();
+      hover([corner(1)[0], middle()[1]]);
+      const shown = shapes(preview());
+
+      expect(shown.length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+      expect(tables()).toBe(count + 1);
+      const after = shapes(room().innerHTML);
+
+      expect(shown.filter((one) => !after.includes(one))).toEqual([]);
+    },
+  );
 
   it(
     'outlines the whole row before the click once its seats are too small to draw',
