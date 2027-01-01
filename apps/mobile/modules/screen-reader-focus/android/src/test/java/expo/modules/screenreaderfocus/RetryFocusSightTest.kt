@@ -85,21 +85,23 @@ class RetryFocusSightTest {
   }
 
   @Test
+  @Config(qualifiers = "xhdpi")
   fun `the focused control clears the tab bar`() {
     dates.bottomInset = 80f
     allDates.requestFocus()
     answer(datesHeight = 450, allDatesTop = 700)
 
-    assertEquals(420, scroll.scrollY)
+    assertEquals(500, scroll.scrollY)
   }
 
   @Test
+  @Config(qualifiers = "xhdpi")
   fun `the focused control clears the offline band`() {
     dates.topInset = 50f
     currency.requestFocus()
     answer(datesHeight = 450, allDatesTop = 700)
 
-    assertEquals(70, scroll.scrollY)
+    assertEquals(20, scroll.scrollY)
   }
 
   @Test

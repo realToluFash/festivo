@@ -6,8 +6,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComingUp, type TimelineRead } from './Timeline.tsx';
 
 vi.mock('react-native', () => ({
+  Animated: {
+    Value: class {},
+    createAnimatedComponent: () => () => null,
+  },
   PixelRatio: { get: () => 1 },
   Platform: { OS: 'android' },
+  Pressable: ({
+    children,
+    testID,
+    onFocus,
+    onBlur,
+  }: {
+    children?: ReactNode;
+    testID?: string;
+    onFocus?: () => void;
+    onBlur?: () => void;
+  }) => (
+    <button data-testid={testID} onFocus={onFocus} onBlur={onBlur}>
+      {children}
+    </button>
+  ),
   StyleSheet: { create: (styles: unknown) => styles },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
@@ -30,18 +49,8 @@ vi.mock('./Skeleton.tsx', () => ({
 vi.mock('./Text.tsx', () => ({
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));
-vi.mock('./Buttons.tsx', () => ({
-  QuietButton: ({
-    testID,
-    onFocus,
-    onBlur,
-  }: {
-    testID: string;
-    onFocus?: () => void;
-    onBlur?: () => void;
-  }) => <button data-testid={testID} onFocus={onFocus} onBlur={onBlur} />,
-  SecondaryButton: () => null,
-}));
+vi.mock('./Field.tsx', () => ({ CONTROL_TEXT_SIZE: 16 }));
+vi.mock('./Title.tsx', () => ({ GrownWords: () => null }));
 
 const holder = document.createElement('div');
 let root: ReturnType<typeof createRoot>;
