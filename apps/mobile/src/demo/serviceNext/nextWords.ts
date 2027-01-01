@@ -13,11 +13,12 @@ interface StoryWords {
   noTray: string;
   seatSaid: (table: string, seat: string) => string;
   stage: string;
+  onIt: string;
   opened: string;
   nobody: string;
 }
 
-/** The linguist's words for the story (sc-216084), and three short labels the boards draw in English alone. */
+/** The linguist's words for the story (sc-216084). */
 const STORY: Record<Language, StoryWords> = {
   en: {
     setDown: 'Tray set down',
@@ -26,6 +27,7 @@ const STORY: Record<Language, StoryWords> = {
     noTray: 'No tray in hand. Start the tray from the list.',
     seatSaid: (table, seat) => `${table}, seat ${seat}`,
     stage: 'Stage',
+    onIt: 'On it',
     opened: 'Opened',
     nobody: 'Nobody',
   },
@@ -36,6 +38,7 @@ const STORY: Record<Language, StoryWords> = {
     noTray: 'No hay ninguna bandeja en curso. Empiece la bandeja desde la lista.',
     seatSaid: (table, seat) => `${table}, asiento ${seat}`,
     stage: 'Estado',
+    onIt: 'A cargo',
     opened: 'Abierta',
     nobody: 'Nadie',
   },
@@ -46,6 +49,7 @@ const STORY: Record<Language, StoryWords> = {
     noTray: 'Aucun plateau en cours. Commencez le plateau depuis la liste.',
     seatSaid: (table, seat) => `${table}, place ${seat}`,
     stage: 'État',
+    onIt: 'Responsable',
     opened: 'Ouverte',
     nobody: 'Personne',
   },
@@ -56,6 +60,7 @@ const STORY: Record<Language, StoryWords> = {
     noTray: 'Nenhum tabuleiro em curso. Comece o tabuleiro a partir da lista.',
     seatSaid: (table, seat) => `${table}, lugar ${seat}`,
     stage: 'Estado',
+    onIt: 'Responsável',
     opened: 'Aberto',
     nobody: 'Ninguém',
   },

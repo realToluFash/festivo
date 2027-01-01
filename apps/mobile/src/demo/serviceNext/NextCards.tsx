@@ -669,7 +669,7 @@ export function RequestCard({
       }
     >
       <FactTiles>
-        <FactTile glyph="person" label={t('service.queue.onIt')}>
+        <FactTile glyph="person" label={story.onIt}>
           <Words size={15} weight="semibold">
             {request.takenBy == null
               ? story.nobody
