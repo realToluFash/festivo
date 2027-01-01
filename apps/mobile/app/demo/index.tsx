@@ -75,6 +75,8 @@ import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoard
 import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBoards.ts';
 import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
 import { SCAN_CODE_BOARDS } from '../../src/demo/scanCode/ScanCodeBoards.ts';
+import { WAITER_NEXT_BOARDS } from '../../src/demo/serviceNext/ServiceNextBoards.ts';
+import { KITCHEN_STATION_BOARDS } from '../../src/demo/kitchenStation/KitchenStationBoards.ts';
 import { NEW_EVENT_BOARDS } from '../../src/demo/newEvent/NewEventBoards.ts';
 import { DATE_PICKER_BOARDS } from '../../src/demo/datePicker/DatePickerBoards.ts';
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
@@ -84,6 +86,7 @@ import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoard
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
+import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
 import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
@@ -193,6 +196,14 @@ interface Board {
 
 /** Every board in the design artifact, by its page, working on sample data. */
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
+  {
+    page: '221885 · Soirely Guest · what the planner sees (sc-221904)',
+    boards: Object.entries(REACH_BOARDS).map(([step, { title, what }]) => ({
+      title,
+      what,
+      href: `/demo/guest-reach?step=${step}` as Href,
+    })),
+  },
   {
     page: '26 · Foundation · Search in A, a command palette (sc-39534)',
     boards: SEARCH_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
@@ -3705,6 +3716,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · Scan a code, the camera a stand-in (sc-190529) · phone, tablet portrait and landscape',
     boards: SCAN_CODE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The waiter’s Next on the day (sc-215994, sc-215996, sc-216001) · phone, tablet portrait and landscape',
+    boards: WAITER_NEXT_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A kitchen station on the day (sc-215995, sc-215997) · phone, tablet portrait and landscape',
+    boards: KITCHEN_STATION_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

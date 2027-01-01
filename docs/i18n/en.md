@@ -1297,3 +1297,7 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 - **Pasting a crew list** (sc-210740). A roster conflict confirms that nobody was
   added. When the connection drops, the outcome is unconfirmed. Tell the organiser
   to retry the same list without edits and explain that nobody will be added twice.
+
+- **Floor-plan proposals** (sc-219893). A floor plan is the uploaded drawing. The assistant
+  proposes tables and room features alongside what is already in the room. Accept adds the
+  proposed items. The charge line counts an included draft or credits, as in the shared assistant.

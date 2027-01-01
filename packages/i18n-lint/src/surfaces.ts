@@ -65,6 +65,11 @@ export const SURFACES: readonly Surface[] = [
   },
 ];
 
+/** Apps scanned for literals that have no catalogue yet. One leaves for SURFACES when its four locales arrive. */
+export const UNTRANSLATED: readonly Pick<Surface, 'name' | 'sources'>[] = [
+  { name: 'apps/guest', sources: ['apps/guest/src', 'apps/guest/app'] },
+];
+
 export const LOCALES = LOCALE_CODES;
 
 /** Slots holding a number a person reads. One that names (a phone number, a code, a year) is never grouped. */
@@ -200,6 +205,11 @@ export const LITERAL_EXEMPT: readonly Exemption[] = [
     path: 'apps/mobile/app/demo/',
     because:
       "The design demo's screens, opened only in development, QA and phone builds (src/demo/gate.ts). Its words are the boards' English by sc-28825's AC; the product screen built from it puts them in the four locales.",
+  },
+  {
+    path: 'apps/guest/src/',
+    because:
+      "Soirely Guest's proposed design on sample data (epic 221885), with no store build. Its words are the boards' English; each screen's go in the four locales when it is built on the API.",
   },
   {
     path: 'apps/web/src/demo/',

@@ -15,6 +15,7 @@ use Doctrine\DBAL\Connection;
 use Psl\Dict;
 use Psl\Math;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -82,7 +83,7 @@ final readonly class UsageReader
         return false === $stored ? null : Type\int()->coerce($stored);
     }
 
-    /** @return array<value-of<UsageLine>, int> the parts or messages of the kind sent in the period that the plan did not include, by line, every line present; a correction takes off what it corrects (sc-134121) */
+    /** @return array<value-of<UsageLine>, int> the parts or messages of the kind sent in the period that the plan did not include, by line, every message line present; a correction takes off what it corrects (sc-134121) */
     public function lines(Uuid $organisationId, SubscriptionPeriod $period, UsageKind $kind): array
     {
         $sent = Dict\pull(
@@ -101,7 +102,7 @@ final readonly class UsageReader
             static fn (array $row): string => $row['line'],
         );
 
-        return Dict\pull(UsageLine::cases(), static fn (UsageLine $line): int => $sent[$line->value] ?? 0, static fn (UsageLine $line): string => $line->value);
+        return Dict\pull(Vec\filter(UsageLine::cases(), static fn (UsageLine $line): bool => $line->isMessage()), static fn (UsageLine $line): int => $sent[$line->value] ?? 0, static fn (UsageLine $line): string => $line->value);
     }
 
     /** @return Type\TypeInterface<array{kind: string, used: int, included_used: int, included_held: int, credits_taken: int}> */

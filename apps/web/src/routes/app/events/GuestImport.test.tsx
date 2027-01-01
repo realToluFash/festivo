@@ -186,6 +186,8 @@ function rowOf(name: string): HTMLElement {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
   window.localStorage.clear();
   signedIn();
 });
@@ -193,6 +195,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('Import guests from a spreadsheet (sc-3781)', () => {

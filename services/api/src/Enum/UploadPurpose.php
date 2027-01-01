@@ -10,6 +10,7 @@ enum UploadPurpose: string
     case GuestImport = 'guest_import';
     case SupportAttachment = 'support_attachment';
     case OrganisationLogo = 'organisation_logo';
+    case FloorPlan = 'floor_plan';
 
     /** @return list<string> */
     public function allowedTypes(): array
@@ -21,6 +22,13 @@ enum UploadPurpose: string
                 'image/webp',
                 'image/heic',
                 'image/heif',
+            ],
+            self::FloorPlan => [
+                'image/jpeg',
+                'image/png',
+                'image/heic',
+                'image/heif',
+                'application/pdf',
             ],
             self::OrganisationLogo => [
                 'image/jpeg',
@@ -46,6 +54,7 @@ enum UploadPurpose: string
     {
         return match ($this) {
             self::OrganisationLogo => 2 * 1024 * 1024,
+            self::FloorPlan => 10 * 1024 * 1024,
             self::EventCover, self::GuestImport => 15 * 1024 * 1024,
             self::SupportAttachment => 25 * 1024 * 1024,
         };
@@ -56,7 +65,7 @@ enum UploadPurpose: string
     {
         return match ($this) {
             self::OrganisationLogo => true,
-            self::EventCover, self::GuestImport, self::SupportAttachment => false,
+            self::EventCover, self::GuestImport, self::SupportAttachment, self::FloorPlan => false,
         };
     }
 

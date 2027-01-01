@@ -5,6 +5,7 @@ import { WheelchairGlyph } from './RoomFeatures.tsx';
 import {
   type Chair,
   type Detail,
+  type DrawnOf,
   type Item,
   type Plan,
   type Point,
@@ -13,10 +14,12 @@ import {
   CHAIR_R,
   chairsTakePointer,
   SW,
+  bounds,
   chairSaid,
   free,
   chairsOf,
   chosenWords,
+  detailOf,
   extent,
   filled,
   initials,
@@ -101,6 +104,11 @@ const SEC_CLASS: Record<string, string> = {
 /** The name goes inside the table when it fits, else under it (seating_dir_kit's rule). */
 function fits(name: string, width: number): boolean {
   return textWidth(name, '600 12px "Instrument Sans", sans-serif', 6.2) <= width - 3;
+}
+
+/** Where a row's label tab sits from the row's middle, before it turns. */
+function rowTabAt(item: Item): Point {
+  return [(-(item.chairs.length - 1) / 2) * (item.spacing ?? 50) - 52, 0];
 }
 
 function f(value: number): number {
@@ -388,10 +396,7 @@ function ItemDrawing({
       />,
     );
   else if (item.kind === 'row') {
-    const [sx, sy] = turn(
-      [(-(item.chairs.length - 1) / 2) * (item.spacing ?? 50) - 52, 0],
-      item.rot,
-    );
+    const [sx, sy] = turn(rowTabAt(item), item.rot);
     const tx = cx + sx * s;
     const ty = cy + sy * s;
     const th = Math.max(20, 2 * CHAIR_R * s);
@@ -888,6 +893,26 @@ function ringStacks(
   return stacks;
 }
 
+const SPAN_PAST_TAB = 5;
+
+/** Below 50%, where a row's seats aren't drawn, the floor they will take, to scale. Its near end shows past the badge, which stays 24 px wide. */
+function RowSpan({ item, s, ox, oy }: { item: Item; s: number; ox: number; oy: number }) {
+  const [ex, ey] = extent(item);
+  const left = Math.min(-ex * s, rowTabAt(item)[0] * s - 12 - SPAN_PAST_TAB);
+
+  return (
+    <rect
+      className="st-row-span"
+      transform={`translate(${f(ox + item.x * s)} ${f(oy + item.y * s)}) rotate(${item.rot})`}
+      x={f(left)}
+      y={f(-ey * s)}
+      width={f(ex * s - left)}
+      height={f(2 * ey * s)}
+      rx="3"
+    />
+  );
+}
+
 /** Where an item's name, and below 50% its fill bar and count, are written on the plan. */
 function nameBox(
   item: Item,
@@ -895,7 +920,7 @@ function nameBox(
   ox: number,
   oy: number,
   detail: Detail,
-  look: Look,
+  look: Pick<Look, 'picking'>,
 ): Box | null {
   const cx = ox + item.x * s;
   const cy = oy + item.y * s;
@@ -920,6 +945,45 @@ function nameBox(
   const y = fits(item.name, bodyW) && bodyH >= 15 ? cy : cy + ey * s + 10;
 
   return { x0: cx - w / 2, y0: y - 9, x1: cx + w / 2, y1: y + 9 };
+}
+
+const LIT_REACH = 10;
+
+/** What an item covers at a scale, in cm, so a new one can be put where neither hides the other's words. */
+export function drawnAt(s: number): DrawnOf {
+  return (item) => {
+    const body = bounds(item);
+    const reach = LIT_REACH / s;
+    const name = nameBox(item, s, 0, 0, detailOf(s), {});
+    const words: Box[] = name == null ? [] : [inCm(name, s)];
+
+    if (item.kind === 'row') {
+      const [dx, dy] = turn(rowTabAt(item), item.rot);
+      const half = Math.max(10 / s, CHAIR_R);
+
+      words.push({
+        x0: item.x + dx - 12 / s,
+        y0: item.y + dy - half,
+        x1: item.x + dx + 12 / s,
+        y1: item.y + dy + half,
+      });
+    }
+
+    return {
+      body,
+      chosen: {
+        x0: body.x0 - reach,
+        y0: body.y0 - reach,
+        x1: body.x1 + reach,
+        y1: body.y1 + reach,
+      },
+      words,
+    };
+  };
+}
+
+function inCm(box: Box, s: number): Box {
+  return { x0: box.x0 / s, y0: box.y0 / s, x1: box.x1 / s, y1: box.y1 / s };
 }
 
 /** Places every stack of pills in reading order, each at the first of its six places clear of the canvas's edge, every tool floating over it, every word and every pill placed before it (sc-146691). */
@@ -1193,6 +1257,8 @@ export function RoomDrawing({
   under = null,
   banner = null,
   onFloor,
+  onFloorMove,
+  onFloorLeave,
   onFloorMouse,
 }: {
   under?: ReactNode;
@@ -1217,6 +1283,8 @@ export function RoomDrawing({
   cover?: Box | null;
   tools?: readonly Box[];
   onFloor?: (event: PointerEvent<SVGSVGElement>) => void;
+  onFloorMove?: (event: PointerEvent<SVGSVGElement>) => void;
+  onFloorLeave?: () => void;
   onFloorMouse?: (event: MouseEvent<SVGSVGElement>) => void;
 }) {
   useFontsArrived();
@@ -1296,6 +1364,8 @@ export function RoomDrawing({
         length: lengthOf(room.l, units),
       })}
       onPointerDown={onFloor}
+      onPointerMove={onFloorMove}
+      onPointerLeave={onFloorLeave}
       onMouseDown={onFloorMouse}
     >
       <rect className="st-floor" x={f(ox)} y={f(oy)} width={f(rw)} height={f(rl)} />
@@ -1353,6 +1423,9 @@ export function RoomDrawing({
       ))}
       {ghostAt != null && (
         <g className="st-placing" aria-hidden="true">
+          {detail === 'out' && ghostAt.kind === 'row' && (
+            <RowSpan item={ghostAt} s={s} ox={ox} oy={oy} />
+          )}
           <ItemDrawing
             plan={plan}
             item={ghostAt}

@@ -41,6 +41,7 @@ import { DoorsCard, GuestsCard } from './StageDoors.tsx';
 import { type FormPart, useEventForms } from './StageForms.tsx';
 import { StageFrame } from './StageFrame.tsx';
 import { Grown, JewelDisc, Words } from './StageMarks.tsx';
+import { HeldSpot, type Spot } from './HeldSpot.tsx';
 import { type Resume, StageStanding, useResume } from './StageStanding.tsx';
 import { StageToast } from './StageToast.tsx';
 import {
@@ -160,7 +161,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   });
   const { openForm, forms, covered, dated, fromTop: datedTop } = useEventForms(told, setTold);
   const toMessages = useToMessages(told);
-  const { statusRef, aimedAtResume, ...resume } = useResume(id, setTold, setBar);
+  const { buttonRef, statusRef, spotRef, ...resume } = useResume(id, setTold, setBar);
   const event = useMemo(() => staged(told), [told]);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const shown = useMemo(() => shownSample(told), [told]);
@@ -198,9 +199,6 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
       const view = whosHereView(to, phone, told);
       router.push((view == null ? wayTo(to, told) : whosHereHref(id, view)) as Href);
     }
-  };
-  const openHere: Open = (to, from) => {
-    if (!aimedAtResume()) open(to, from);
   };
   const onRetry = () => {
     setTold((was) => readAgain(seen, was));
@@ -256,13 +254,15 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
               event={event}
               allOpen={seen.allOpen}
               onAll={() => keepVisit(kept(visitNow(), id, { allOpen: true }))}
-              open={openHere}
+              open={open}
               onCover={covering.onCover}
               onRetry={onRetry}
               coverRef={covering.opener}
               dated={dated}
               resume={resume}
+              resumeRef={buttonRef}
               statusRef={statusRef}
+              spotRef={spotRef}
             />
           )}
         </StageFrame>
@@ -293,7 +293,9 @@ function Loaded({
   coverRef,
   dated,
   resume,
+  resumeRef,
   statusRef,
+  spotRef,
 }: {
   state: StageState;
   event: StageSample;
@@ -305,7 +307,9 @@ function Loaded({
   coverRef: RefObject<ViewInstance | null>;
   dated: ReactNode;
   resume: Resume;
+  resumeRef: RefObject<ViewInstance | null>;
   statusRef: RefObject<ViewInstance | null>;
+  spotRef: RefObject<Spot | null>;
 }) {
   const { layout } = useShell();
   const phone = layout === 'phone';
@@ -314,7 +318,9 @@ function Loaded({
   const openDoor = (door: Door) => router.push(doorHref(door, state, event.event.id) as Href);
   const off = event.standing === 'calledOff';
   const page = off ? CALLED_OFF_SECTIONS : SECTIONS[stage];
-  const standing = <StageStanding key="standing" event={event} resume={resume} />;
+  const standing = (
+    <StageStanding key="standing" event={event} resume={resume} resumeRef={resumeRef} />
+  );
 
   const section = (key: Section) => {
     switch (key) {
@@ -364,7 +370,7 @@ function Loaded({
   };
 
   return (
-    <View style={styles.cards}>
+    <HeldSpot ref={spotRef} buttonRef={resumeRef} style={styles.cards}>
       <View style={styles.top}>
         <StageCover event={event} layout={layout} statusRef={statusRef} />
         {dated}
@@ -387,7 +393,7 @@ function Loaded({
         </View>
       )}
       <DoorsCard event={event} across={across} open={openDoor} />
-    </View>
+    </HeldSpot>
   );
 }
 

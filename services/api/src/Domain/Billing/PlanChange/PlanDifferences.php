@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\PlanChange;
 
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
+use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\PlanChange\Model\Meter;
 use App\Domain\Billing\PlanChange\Model\PlanDifference;
@@ -77,7 +78,7 @@ final readonly class PlanDifferences
             $down ? $people : null,
             $seatsOver,
             $eventsFreed,
-            $down ? null : $people,
+            $down || null === $people ? null : [...$people, 'most' => HardLimits::peopleAllowed($allowed($target, CatalogueLimit::GuestsPerEvent))],
             $seatsFreed,
             self::monthly($target),
             self::monthly($current),
@@ -99,7 +100,7 @@ final readonly class PlanDifferences
 
         return [
             'liveEvents' => $allowed(CatalogueLimit::LiveEvents),
-            'peoplePerEvent' => $allowed(CatalogueLimit::GuestsPerEvent),
+            'peoplePerEvent' => HardLimits::peopleAllowed($allowed(CatalogueLimit::GuestsPerEvent)),
             'teamSeats' => $allowed(CatalogueLimit::TeamSeats),
             ...self::monthly($terms),
         ];
