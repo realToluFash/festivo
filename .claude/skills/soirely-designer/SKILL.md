@@ -133,6 +133,9 @@ file, with what is approved, what is owed and the owner's standing words. Its bo
 [a canvas of their own](https://claude.ai/artifact/TZsunzEt2zjKe95MYGy7jQ), page `e190493`,
 which is also called Redesign 4. Revise them there: the canvas in section 6 is another one.
 
+**Any story on an app screen the uplift covers is drawn and demoed on the uplift's version**,
+whatever its epic, even when its board or demo began on the old one: [`docs/design/uplift.md`](../../../docs/design/uplift.md).
+
 **`Needs Design` is your queue.** The product manager moves a story there once its AC is
 settled and it needs a screen, and a developer sends one back when its demo is missing or
 lacks a state. Each story then goes through two reviews (section 8), its drawing by the

@@ -86,6 +86,9 @@ For "partly", say which part is missing. For "not at all", say so plainly.
 Expect this to be the useful part. **Report the table and wait for a go-ahead before
 building anything.**
 
+**An app screen the uplift covers is drawn on its uplift version**, whatever the epic:
+[uplift.md](../uplift.md) has the list.
+
 ## Step two: build the missing screens
 
 **Every new board goes in [Soirely — Redesign 4](https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8)**, one page per epic. Add your boards to your epic's page, creating the
