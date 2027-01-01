@@ -1162,6 +1162,7 @@ export function EventMessages({
   } | null>(null);
   const [followFailed, setFollowFailed] = useState<string | null>(null);
   const sentDay = open?.kind === 'sent' ? open.row.id : null;
+  const beforeOpen = open?.kind === 'sent' && open.row.name === 'beforeYouCome';
   const [sentSend, setSentSend] = useState<AutomaticSendDetails | null>(null);
   const [sentFailed, setSentFailed] = useState<string | null>(null);
 
@@ -1521,7 +1522,7 @@ export function EventMessages({
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983), or Menu for Write to them (sc-216604).
   const goesBack = !forbidden && (pushes || (kind === 'tabletPortrait' && leavesReminder));
   const backLabel = t(
-    open?.kind === 'reached' || queueFrom != null || leavesReminder
+    open?.kind === 'reached' || beforeOpen || queueFrom != null || leavesReminder
       ? 'focusedScreen.back'
       : 'eventNav.messages',
   );
@@ -3975,7 +3976,7 @@ export function EventMessages({
       </ScrollView>
     );
   else if (open?.kind === 'sent') {
-    const header = (
+    const sentHeader = (
       <>
         <View style={styles.sentHead}>
           <AutomaticTile eventId={event.id} side={44} />
@@ -4005,12 +4006,24 @@ export function EventMessages({
         />
       </>
     );
+    const header = beforeOpen ? (
+      <View style={styles.reachedPhone}>
+        {phone && (
+          <View style={styles.reachedTop}>
+            <Back
+              label={backLabel}
+              onPress={() => latestBack.current?.()}
+              testID="messages.reached.back"
+            />
+          </View>
+        )}
+        <View style={styles.beforeHead}>{sentHeader}</View>
+      </View>
+    ) : (
+      sentHeader
+    );
     const before =
-      open.row.name === 'beforeYouCome' &&
-      sentSend?.id === open.row.id &&
-      sentFailed !== open.row.id
-        ? sentSend
-        : null;
+      beforeOpen && sentSend?.id === open.row.id && sentFailed !== open.row.id ? sentSend : null;
     const billing = organisation != null && roleHolds(organisation, 'billing.manage');
     const closeResend = () => setOpen({ kind: 'sent', row: open.row });
     page =
@@ -4038,7 +4051,13 @@ export function EventMessages({
       ) : (
         <ScrollView
           style={styles.fill}
-          contentContainerStyle={phone ? styles.phonePage : styles.page}
+          contentContainerStyle={[
+            phone ? styles.phonePage : styles.page,
+            beforeOpen && {
+              gap: tokens.spaceXl,
+              paddingBottom: phone ? Math.max(insets.bottom, tokens.spaceLg) : 0,
+            },
+          ]}
         >
           {header}
           {before && open.resend && (
@@ -4064,6 +4083,12 @@ export function EventMessages({
             />
           )}
         </ScrollView>
+      );
+    if (beforeOpen && phone)
+      page = (
+        <View style={[styles.fill, { marginTop: insets.top }, sideInsets('phone', insets)]}>
+          {page}
+        </View>
       );
   } else if (open?.kind === 'new' && newPage != null) page = newPage;
   else if (open?.kind === 'person')
@@ -4895,7 +4920,7 @@ export function EventMessages({
   const pushedOpen =
     phone &&
     page != null &&
-    (open?.kind === 'message' || open?.kind === 'reached' || open?.kind === 'person');
+    (open?.kind === 'message' || open?.kind === 'reached' || open?.kind === 'person' || beforeOpen);
   const underPushed = pushedOpen ? (givingWay == null ? null : newPage) : page;
   const newBoxAtRest = newDraft != null && !keysUp && (previewing == null || people == null);
   const pageFoot = newBoxAtRest ? tokens.spaceXs : tokens.spaceMd;
@@ -4929,7 +4954,7 @@ export function EventMessages({
     ) : null;
   const pushed = pushedOpen ? (
     <Pushed
-      key={openId}
+      key={openId ?? sentDay}
       drag={swipe.taking ? swipe.shift : undefined}
       inPlace={givingWay != null}
       onDrawn={checkGaveWay}
@@ -6247,6 +6272,7 @@ const styles = StyleSheet.create({
   gap: { gap: tokens.spaceMd },
   start: { alignSelf: 'flex-start' },
   reachedPhone: { gap: tokens.spaceXl },
+  beforeHead: { gap: tokens.spaceMd, paddingBottom: tokens.spaceMd },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
   reachedName: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },

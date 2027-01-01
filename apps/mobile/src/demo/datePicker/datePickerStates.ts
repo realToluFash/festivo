@@ -1,8 +1,8 @@
+import type { Begins } from '../../components/datePicker/DatePickerCard.tsx';
 import { timesIn } from '../editPart/partLines.ts';
 import type { Draft } from '../editPart/partRules.ts';
 import { FILLED } from '../newEvent/newEventSample.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
-import type { Begins } from './linkOpens.ts';
 
 const BUENOS_AIRES = 'America/Argentina/Buenos_Aires';
 

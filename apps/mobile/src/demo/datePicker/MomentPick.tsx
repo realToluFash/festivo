@@ -1,23 +1,27 @@
-import { type ComponentProps, type ReactNode, useRef } from 'react';
-import type { ViewInstance } from 'react-native';
+import { type ComponentProps, type ReactNode, useContext, useEffect, useState } from 'react';
 
-import {
-  MomentBox as AppBox,
-  PickerLayer as AppLayer,
-  pick as openAsTheApp,
-} from '../../components/MomentPick.tsx';
-import { bothRefs } from '../../components/Screen.tsx';
-import { DatePickerCard, type Picking } from './DatePickerCard.tsx';
-import { rememberOpener } from './opener.ts';
+import { DatePickerCard } from '../../components/datePicker/DatePickerCard.tsx';
+import { PickerLayer as AppLayer, type Picking } from '../../components/MomentPick.tsx';
+import { LinkOpens } from './linkOpens.ts';
+import { useNoSwipeBack } from './useNoSwipeBack.ts';
 
-export { rememberOpener };
+export { MomentBox, pick, rememberOpener } from '../../components/MomentPick.tsx';
 export type { Picking };
 
-export const pick: (picking: Picking, hold: (picking: Picking) => void) => void = openAsTheApp;
+type LayerProps = ComponentProps<typeof AppLayer>;
 
-/** The app’s, with the calendar in the demo’s own card. The clock stays as it is. */
-export function PickerLayer(props: { picking: Picking; locale: string; onClose: () => void }) {
-  return props.picking.mode === 'date' ? <DatePickerCard {...props} /> : <AppLayer {...props} />;
+function LinkedCard(props: LayerProps) {
+  const link = useContext(LinkOpens);
+  const [begins] = useState(link.peek);
+  useNoSwipeBack();
+  useEffect(() => link.letGo(), [link]);
+
+  return <DatePickerCard {...props} begins={begins} />;
+}
+
+/** The app’s, which a link may open on a day, a title or a place of its own. */
+export function PickerLayer(props: LayerProps) {
+  return props.picking.mode === 'date' ? <LinkedCard {...props} /> : <AppLayer {...props} />;
 }
 
 export function pickerOver(
@@ -28,19 +32,4 @@ export function pickerOver(
   return picking == null
     ? null
     : { layer: <PickerLayer picking={picking} locale={locale} onClose={onClose} />, onClose };
-}
-
-export function MomentBox({ ref, onPress, ...props }: ComponentProps<typeof AppBox>) {
-  const own = useRef<ViewInstance>(null);
-
-  return (
-    <AppBox
-      {...props}
-      ref={bothRefs(own, ref)}
-      onPress={() => {
-        rememberOpener(own);
-        onPress();
-      }}
-    />
-  );
 }

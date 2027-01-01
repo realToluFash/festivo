@@ -25,6 +25,7 @@ import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts
 import { fullWindow } from '../../components/messages/conversationScrollRules.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import { StayingBar } from '../../components/StayingBar.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
@@ -36,6 +37,8 @@ import { popoverLeft } from './popoverLeft.ts';
 import { START_CLEAR, stepInto } from './stepInto.ts';
 import { type Rests, useRest } from './useRest.ts';
 import { NUDGE } from './wholeRows.ts';
+
+export { StayingBar };
 
 export const SHEET_TOP = 6;
 
@@ -101,7 +104,6 @@ export function useKeysAtFoot(short = 0): number {
   return Math.max(0, useWindowKeysCover(useWholeWindow().height, useKeysUp()) - short);
 }
 
-const BAR_ENDS = 6;
 /** Of the blank a body ends on, nobody misses what is over this. */
 const FOOT_KEPT = 25;
 
@@ -120,35 +122,6 @@ export interface BodyHandle {
   showRefused: (field: ViewInstance | null, form: ViewInstance | null) => void;
   keepPlace: () => void;
   backToPlace: () => void;
-}
-
-/** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
-export function StayingBar({
-  at: { top, room, content },
-  blank,
-  down,
-}: {
-  at: { top: number; room: number; content: number };
-  blank: number;
-  down: Animated.Value;
-}) {
-  const hidden = content - room;
-  if (room <= 0 || hidden <= blank) return null;
-  const track = room - 2 * BAR_ENDS;
-  const long = Math.max(36, (track * room) / content);
-  const translateY = down.interpolate({
-    inputRange: [0, hidden],
-    outputRange: [0, track - long],
-    extrapolate: 'clamp',
-  });
-
-  return (
-    <Animated.View
-      style={[styles.bar, { top: top + BAR_ENDS, height: long, transform: [{ translateY }] }]}
-      pointerEvents="none"
-      accessibilityElementsHidden
-    />
-  );
 }
 
 export function LayerBody({
@@ -527,13 +500,6 @@ const styles = StyleSheet.create({
     borderColor: LOOK.hair,
     borderRadius: 16,
     boxShadow: LOOK.layer,
-  },
-  bar: {
-    position: 'absolute',
-    right: 4,
-    width: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(60, 60, 67, 0.45)',
   },
   handle: {
     alignSelf: 'center',
