@@ -407,6 +407,7 @@ function SeatRing({ guests }: { guests: readonly FloorGuest[] }) {
 
 const styles = StyleSheet.create({
   beside: {
+    flex: 1,
     width: TABLE_BESIDE,
     borderLeftWidth: 1,
     borderLeftColor: BOARD.colorHairline,
