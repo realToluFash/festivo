@@ -61,7 +61,6 @@ const LEADS = [
   'service.room.alerts.team',
 ] as const;
 
-/** The service's own tabs, with Service the one that is here. */
 export const serviceTabs = (manage: boolean, acts: LeadActs) => ({
   tabs: manage ? LEADS : LEADS.slice(0, 3),
   here: 'service.run.title',
@@ -93,6 +92,13 @@ export interface PageProps {
   list: RefObject<ListHandle | null>;
   parts: Ref<HeldHandle>;
   startAt: string | null;
+}
+
+/** What a change leaves in its place: a step's own card under the title until the next one is asked, and otherwise the chosen section. */
+function workedOn({ keeps, result }: Now, section: QueueBoardSection | null): string | null {
+  if (keeps != null || result != null) return 'head';
+
+  return section == null ? null : `section.${section.id}`;
 }
 
 export function LeadPage(props: PageProps) {
@@ -162,7 +168,7 @@ export function LeadPage(props: PageProps) {
         >
           <Holds
             ref={parts}
-            worked={view === 'going' && !phone && section != null ? `section.${section.id}` : null}
+            worked={phone || view !== 'going' ? null : workedOn(now, section)}
             startAt={startAt}
             style={styles.column}
           >
