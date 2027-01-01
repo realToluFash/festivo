@@ -1436,10 +1436,14 @@ describe('the Suspend result and the focus (sc-225951)', () => {
       name: SAYS[language].go,
     });
     go.focus();
-    const focused: { on: EventTarget | null; text: string | null; covered: boolean }[] = [];
+    const focused: { onResult: boolean; text: string | null; covered: boolean }[] = [];
     const record = ({ target }: FocusEvent) => {
       const on = target as HTMLElement;
-      focused.push({ on, text: on.textContent, covered: on.closest('[inert]') != null });
+      focused.push({
+        onResult: on === result(),
+        text: on.textContent,
+        covered: on.closest('[inert]') != null,
+      });
     };
     document.addEventListener('focusin', record);
     fireEvent.click(go);
@@ -1473,7 +1477,7 @@ describe('the Suspend result and the focus (sc-225951)', () => {
 
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(focused).toHaveLength(1);
-      expect(focused[0]).toMatchObject({ on: result(), covered: false });
+      expect(focused[0]).toMatchObject({ onResult: true, covered: false });
       expect(focused[0]?.text).toMatch(SAYS[language].said);
     },
   );
