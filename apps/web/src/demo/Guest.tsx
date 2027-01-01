@@ -29,6 +29,8 @@ import {
   sentAnswer,
   shows,
   showsMessages,
+  pairStarts,
+  showsPairs,
   startOf,
   stepBack,
   twoColumns,
@@ -51,6 +53,7 @@ import {
   LanguageUnsaved,
   Line,
   Mark,
+  GoodToKnow,
   Messages,
   Notice,
   PhaseNotice,
@@ -120,6 +123,7 @@ export function GuestPage() {
   const wallet = params.get('wallet');
   const cover = params.get('cover');
   const names = params.get('names');
+  const answers = params.get('answers');
   const ask = {
     ...(isReplyByChoice(replyBy) ? { replyBy } : {}),
     ...(days != null && (DAYS_CHOICES as readonly string[]).includes(days)
@@ -129,13 +133,14 @@ export function GuestPage() {
 
   return (
     <Visitor
-      key={`${state ?? 'open'}|${replyBy ?? ''}|${days ?? ''}|${save ?? ''}|${cover ?? ''}|${names ?? ''}`}
+      key={`${state ?? 'open'}|${replyBy ?? ''}|${days ?? ''}|${save ?? ''}|${cover ?? ''}|${names ?? ''}|${answers ?? ''}`}
       state={state}
       ask={ask}
       saveFails={isSaveFail(save) ? save : null}
       wallet={wallet}
       cover={cover}
       names={names}
+      answers={answers}
     />
   );
 }
@@ -158,6 +163,7 @@ function Visitor({
   wallet,
   cover,
   names,
+  answers,
 }: {
   state: string | null;
   ask: Parameters<typeof startOf>[1];
@@ -165,10 +171,12 @@ function Visitor({
   wallet: string | null;
   cover: string | null;
   names: string | null;
+  answers: string | null;
 }) {
   const [visit, setVisit] = useState(() => ({
     ...startOf(state, ask),
     ...coverStarts(cover, names, EVENT.id),
+    ...pairStarts(answers),
   }));
   const [saveFail, setSaveFail] = useState(saveFails);
   const [retrying, setRetrying] = useState(false);
@@ -764,6 +772,7 @@ function Under({
         {showsMessages(visit) && (
           <Messages visit={visit} words={words} onDraft={onDraft} onSend={onSendMessage} />
         )}
+        {!showsMessages(visit) && showsPairs(visit) && <GoodToKnow visit={visit} level={2} />}
         <AddToCalendar words={words} />
       </div>
     );
@@ -793,6 +802,7 @@ function Under({
       {showsMessages(visit) && (
         <Messages visit={visit} words={words} onDraft={onDraft} onSend={onSendMessage} />
       )}
+      {!showsMessages(visit) && showsPairs(visit) && <GoodToKnow visit={visit} level={2} />}
       {forTheDay(visit) && (
         <>
           <DoorCode

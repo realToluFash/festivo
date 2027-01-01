@@ -1,3 +1,4 @@
+import { ShowToEveryGuest } from './GuestAnswers.tsx';
 import {
   type FormEvent,
   Fragment,
@@ -390,7 +391,7 @@ function GuestThread({
   onDone: (id: ConvoId) => void;
   onSortKey: SortKey;
 }) {
-  const { inbox, act, keys, focus, say, to } = useInbox();
+  const { inbox, act, keys, focus, say, to, tell } = useInbox();
   const [picking, setPicking] = useState(state === 'matchPicker' && id === 'unknown');
   const done = inbox.done.includes(id);
   const match = id === 'unknown' ? MATCHES.find((one) => one.name === inbox.matched) : null;
@@ -633,7 +634,11 @@ function GuestThread({
               body={answer.text}
               bits={answerBits(answer, toldBy, reader)}
               look={answer.stage === 'sending' ? 'arriving' : 'sent'}
-            />
+            >
+              {guest != null && answer.stage !== 'sending' && (
+                <ShowToEveryGuest reply={answer.text} tell={tell} />
+              )}
+            </HostBubble>
           </Fragment>
         ))}
         {againAfter != null && againAfter >= answers.length && again != null && guest != null && (

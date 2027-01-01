@@ -1,3 +1,5 @@
+import { FIVE_PAIRS, PRIVATE_REPLY, type Pair, SHUTTLE, TWO_PAIRS } from './guestAnswers.ts';
+import { FULL_PAIRS, UNBROKEN } from './guestAnswersSample.ts';
 import {
   GUEST_PAGE_MESSAGE_MAXIMUM as MESSAGE_MOST,
   LOCALES,
@@ -304,6 +306,8 @@ export interface Visit {
   box: 'open' | 'none' | 'refused';
   /** sc-3978, ux's proposal on dev3's #182255: Messages with the box alone, before the hosts have written. */
   asksFirst: boolean;
+  /** sc-224230: what the hosts show every guest; none past the retention, as the messages. */
+  pairs: readonly Pair[];
   arrival: boolean;
   /** sc-3790: the switch said once in the new language, and a choice the guest's record did not take. */
   said: number;
@@ -388,6 +392,7 @@ const BASE: Visit = {
   draftTried: false,
   box: 'open',
   asksFirst: false,
+  pairs: [],
   arrival: false,
   said: 0,
   unsaved: false,
@@ -416,6 +421,7 @@ const BASE: Visit = {
 
 const COMING = { answer: 'coming', on: TODAY } as const;
 const MESSAGED: Partial<Visit> = { recorded: COMING, view: RECORDED, messages: 3 };
+const ASKED = 'Hello! Which time does the bus to the party go, please?';
 const SENT_MINE: Mine = { words: MINE, at: MINE_AT, sent: true };
 
 function yourMessages(yours: Partial<Yours>, rest: Partial<Visit> = {}): Partial<Visit> {
@@ -1188,6 +1194,49 @@ export function showsMessages(visit: Visit): boolean {
       visit.notes.length > 0 ||
       visit.mine.length > 0 ||
       (visit.asksFirst && visit.box !== 'none')) &&
+    (visit.view.kind === 'answer' || visit.view.kind === 'recorded' || visit.view.kind === 'closed')
+  );
+}
+
+/** The guest's page by its `?answers=`: how many pairs, and the two guests who read the same one. */
+export function pairStarts(value: string | null): Partial<Visit> {
+  const toAda: Partial<Visit> = {
+    recorded: COMING,
+    view: RECORDED,
+    guestName: 'Ada Nwosu',
+    mine: [{ words: ASKED, at: '2026-11-03T08:12:00Z', sent: true }],
+    later: [{ id: 'm-ada', at: '2026-11-03T09:20:00Z', words: PRIVATE_REPLY }],
+    pairs: [SHUTTLE],
+  };
+  switch (value) {
+    case 'one':
+      return { pairs: [SHUTTLE] };
+    case 'two':
+      return { pairs: TWO_PAIRS };
+    case 'five':
+      return { pairs: FIVE_PAIRS };
+    case 'full':
+      return { pairs: FULL_PAIRS };
+    case 'unbroken':
+      return { pairs: [UNBROKEN] };
+    case 'ada':
+      return toAda;
+    case 'kwame':
+      return {
+        recorded: COMING,
+        view: RECORDED,
+        guestName: 'Kwame Mensah',
+        asksFirst: true,
+        pairs: [SHUTTLE],
+      };
+    default:
+      return {};
+  }
+}
+
+export function showsPairs(visit: Visit): boolean {
+  return (
+    visit.pairs.length > 0 &&
     (visit.view.kind === 'answer' || visit.view.kind === 'recorded' || visit.view.kind === 'closed')
   );
 }

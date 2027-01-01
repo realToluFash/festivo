@@ -1,0 +1,125 @@
+/* sc-224230: the pairs every guest reads, on their page and in the host's list. */
+
+.gp-pairs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gp-messages > .gp-pairs {
+  margin-top: 28px;
+}
+
+/* Nothing said yet: the two headings are one step apart. */
+.gp-messages > .gp-h2 + .gp-pairs {
+  margin-top: 4px;
+}
+
+.gp-messages > .gp-pairs + .gp-compose {
+  margin-top: 24px;
+}
+
+.gp-pairs-h {
+  font: 700 17px/1.3 var(--fontFamily);
+}
+
+.gp-pairs dl {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.gp-pair {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--colorBorder);
+  border-radius: 14px;
+  background: var(--colorInset);
+  font: 400 16px/1.5 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.gp-pair dt {
+  font-weight: 700;
+}
+
+.gp-pair dd {
+  margin: 2px 0 0;
+  white-space: pre-line;
+}
+
+.desk .qa-row {
+  width: 100%;
+  text-align: start;
+}
+
+.desk .qa-said > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--colorAccent);
+}
+
+.desk .qa-row > .glyph:last-child,
+.desk .qa-row > svg:last-child {
+  flex: none;
+  color: var(--colorInkSecondary);
+}
+
+.desk .qa-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desk .qa-pair {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--colorBorder);
+  border-radius: 14px;
+  background: var(--colorInset);
+  font: 400 16px/1.5 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.desk .qa-question {
+  font-weight: 700;
+}
+
+.desk .qa-answer {
+  margin-top: 2px;
+  white-space: pre-line;
+}
+
+.desk .qa-acts {
+  display: flex;
+  gap: var(--spaceXl);
+  margin-bottom: -8px;
+}
+
+.desk .qa-said {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  color: var(--colorInk);
+  font: 600 15px/1.45 var(--fontFamily);
+}
+
+.desk .qa-show {
+  align-self: flex-end;
+}
+
+/* The dialog scrolls, not the field, so a long reply is there in full. */
+.desk .ev-note-box.qa-words textarea {
+  max-height: none;
+}
+
+.desk .ev-note-box.qa-one-line textarea {
+  min-height: 48px;
+  resize: none;
+}

@@ -1,3 +1,5 @@
+import { GOOD_TO_KNOW } from './guestAnswersWords.ts';
+import './guestAnswers.css';
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
@@ -655,6 +657,27 @@ export function AddToCalendar({ words }: { words: Words }) {
   );
 }
 
+/** The pairs every guest reads (sc-224230): a level under Messages when its heading shows, and at its level when it does not. */
+export function GoodToKnow({ visit, level }: { visit: Visit; level: 2 | 3 }) {
+  const Heading = level === 2 ? 'h2' : 'h3';
+
+  return (
+    <section className="gp-pairs" aria-labelledby="gp-pairs-h">
+      <Heading id="gp-pairs-h" className={level === 2 ? 'gp-h2' : 'gp-pairs-h'}>
+        {GOOD_TO_KNOW[visit.lang]}
+      </Heading>
+      <dl>
+        {visit.pairs.map((pair) => (
+          <div key={pair.id} className="gp-pair">
+            <dt>{pair.question}</dt>
+            <dd>{pair.answer}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function Messages({
   visit,
   words,
@@ -700,6 +723,7 @@ export function Messages({
           />
         );
       })}
+      {visit.pairs.length > 0 && <GoodToKnow visit={visit} level={3} />}
       {visit.box !== 'none' && (
         <GuestMessageComposer
           draft={visit.draft}

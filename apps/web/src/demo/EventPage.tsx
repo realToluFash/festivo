@@ -172,6 +172,7 @@ import {
   PartRow,
 } from '../components/EventPageParts.tsx';
 import { JustForYou } from '../components/JustForYou.tsx';
+import { GuestAnswersRow } from './GuestAnswers.tsx';
 import { GuestsCanWrite } from './GuestsCanWrite.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
@@ -1384,6 +1385,7 @@ function GuestsPage({ state }: { state: EventStateName | null }) {
         </div>
       </div>
       <GuestsCanWrite state={state} />
+      <GuestAnswersRow />
     </section>
   );
 }

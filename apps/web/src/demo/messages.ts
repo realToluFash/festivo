@@ -1,3 +1,4 @@
+import { PRIVATE_REPLY } from './guestAnswers.ts';
 import { crowdName } from './sampleNames.ts';
 import {
   CHOOSE_GROUP,
@@ -1049,7 +1050,24 @@ export const GUESTS: Record<GuestId, SampleGuest> = {
 };
 
 /** A guest as the open state has them: sc-3976's states change one fact of the sample, such as the channel they wrote by. */
+/** sc-224230: whose reply Show this to every guest… starts from. */
+export const ADA: SampleGuest = {
+  initials: 'AN',
+  name: 'Ada Nwosu',
+  contact: 'ada.nwosu@gmail.com',
+  asked: 'Hello! Which time does the bus to the party go, please?',
+  where: 'page',
+  day: 'Today',
+  at: '08:12',
+  row: '08:12',
+  toldBy: 'email',
+  canAlso: [],
+};
+
+const withAda = () => new URLSearchParams(window.location.search).has('answers');
+
 export function guestOf(inbox: Pick<Inbox, 'notice'>, id: GuestId): SampleGuest {
+  if (id === 'ines' && withAda()) return ADA;
   const turn = inbox.notice?.id === id ? inbox.notice.turn : undefined;
 
   return turn == null ? GUESTS[id] : { ...GUESTS[id], ...turn };
@@ -5205,6 +5223,14 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       };
     case 'answered':
     case 'answeredWritesAgain':
+      if (withAda())
+        return {
+          ...base,
+          answered: ['ines'],
+          answers: { ines: [{ text: PRIVATE_REPLY, at: '09:20', stage: 'seen', seen: '09:31' }] },
+          pane: open('ines'),
+        };
+
       return {
         ...base,
         answered: ['ines'],
