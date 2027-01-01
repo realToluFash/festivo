@@ -7,7 +7,6 @@ import { Text, TitleCap } from '../../components/Text.tsx';
 import { GrownWords } from '../../components/Title.tsx';
 import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
 import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
-import { useStepTitleSize } from '../../steps/Lines.tsx';
 import { StepBar } from '../../steps/StepScreen.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { closeFlow } from '../DemoScreen.tsx';
@@ -23,7 +22,6 @@ export function OrganisationBar({
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
-  const heading = useStepTitleSize();
   const [room, setRoom] = useState(0);
   const [step, steps] = barStep(short);
   const name = t('steps.organisationTitle');
@@ -36,7 +34,7 @@ export function OrganisationBar({
 
   if (atAccessibilitySizes(fontScale)) {
     return (
-      <TitleCap.Provider value={titleSize(heading, fontScale)}>
+      <TitleCap.Provider value={titleSize(tokens.typeTitleFrame.size, fontScale)}>
         <View style={styles.bar} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
           <GrownWords
             size={tokens.typeRowTitle.size}

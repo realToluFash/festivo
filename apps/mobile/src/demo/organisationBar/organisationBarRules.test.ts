@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { ORGANISATION_BAR_BOARDS } from './OrganisationBarBoards.ts';
-import { barStep, footInPage, nameBasis, readingOf, signOutRoom } from './organisationBarRules.ts';
+import {
+  barStep,
+  nameBasis,
+  readingOf,
+  scrollsWhole,
+  signOutRoom,
+} from './organisationBarRules.ts';
 
 describe('Your organisation bar demo (sc-190530)', () => {
   it('reads only in the loading state, and holds the read when asked', () => {
@@ -16,11 +22,11 @@ describe('Your organisation bar demo (sc-190530)', () => {
     expect(barStep(true)).toEqual([1, 2]);
   });
 
-  it('moves Terms and Continue into the page from the first accessibility size, and no sooner', () => {
-    expect(footInPage(1)).toBe(false);
-    expect(footInPage(1.353)).toBe(false);
-    expect(footInPage(1.786)).toBe(true);
-    expect(footInPage(3.119)).toBe(true);
+  it('moves the bar, Terms and Continue into the page from the first accessibility size, and no sooner', () => {
+    expect(scrollsWhole(1)).toBe(false);
+    expect(scrollsWhole(1.353)).toBe(false);
+    expect(scrollsWhole(1.786)).toBe(true);
+    expect(scrollsWhole(3.119)).toBe(true);
   });
 
   it('keeps the name more room beside Sign out as the text grows', () => {

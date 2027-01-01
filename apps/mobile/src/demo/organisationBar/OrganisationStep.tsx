@@ -5,23 +5,27 @@ import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DemoScreen } from '../DemoScreen.tsx';
 import { OrganisationBar } from './OrganisationBar.tsx';
-import { footInPage } from './organisationBarRules.ts';
+import { scrollsWhole } from './organisationBarRules.ts';
 
-/** A screen of the organisation step: its foot docked, or after the fields in the page where large text would leave the fields no room over it. */
+/** A screen of the organisation step: its bar and its foot docked, or both in the page where large text would leave the fields no room between them. */
 export function OrganisationStep({
   short = false,
+  waiting = false,
   foot,
   children,
 }: {
   short?: boolean;
+  waiting?: boolean;
   foot?: ReactNode;
   children: ReactNode;
 }) {
   const { fontScale } = useWindowDimensions();
-  const inPage = footInPage(fontScale);
+  const inPage = scrollsWhole(fontScale);
+  const bar = <OrganisationBar short={short} />;
 
   return (
-    <DemoScreen nav={<OrganisationBar short={short} />} foot={inPage ? undefined : foot}>
+    <DemoScreen nav={inPage ? undefined : bar} foot={inPage ? undefined : foot} waiting={waiting}>
+      {inPage && bar}
       {children}
       {inPage && foot != null && <View style={styles.foot}>{foot}</View>}
     </DemoScreen>

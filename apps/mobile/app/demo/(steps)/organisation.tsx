@@ -9,9 +9,7 @@ import { Field, focusChecked, TextField } from '../../../src/components/Field.ts
 import { Notice } from '../../../src/components/Notice.tsx';
 import { OrgTile } from '../../../src/components/OrgTile.tsx';
 import { Text } from '../../../src/components/Text.tsx';
-import { DemoScreen } from '../../../src/demo/DemoScreen.tsx';
 import { Pending } from '../../../src/components/Pending.tsx';
-import { OrganisationBar } from '../../../src/demo/organisationBar/OrganisationBar.tsx';
 import { OrganisationStep } from '../../../src/demo/organisationBar/OrganisationStep.tsx';
 import { readingOf, READ_MS } from '../../../src/demo/organisationBar/organisationBarRules.ts';
 import { ManagedBanner } from '../../../src/demo/Managed.tsx';
@@ -60,9 +58,9 @@ export default function Organisation() {
 
   if (!read) {
     return (
-      <DemoScreen nav={<OrganisationBar short={via === 'google'} />} waiting>
+      <OrganisationStep short={via === 'google'} waiting>
         <Pending />
-      </DemoScreen>
+      </OrganisationStep>
     );
   }
 

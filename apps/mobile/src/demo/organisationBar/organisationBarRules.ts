@@ -28,7 +28,7 @@ export function signOutRoom(bar: number): number {
   return Math.max(0, bar - 2 * (tokens.spaceXxl - tokens.spaceXl));
 }
 
-/** From the first accessibility size a docked Terms line and Continue can cover every field on a phone. */
-export function footInPage(fontScale: number): boolean {
+/** From the first accessibility size a docked bar and foot can leave a phone no room for a field, less still with the keys up. */
+export function scrollsWhole(fontScale: number): boolean {
   return atAccessibilitySizes(fontScale);
 }
