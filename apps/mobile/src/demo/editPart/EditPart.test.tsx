@@ -69,6 +69,7 @@ vi.mock('../datePicker/MomentPick.tsx', () => ({
   PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (
     <button
       data-testid="done"
+      aria-label={picking.title}
       onClick={() => {
         picking.take({ ...picking.field, [picking.mode]: seen.picks[picking.mode] });
         onClose();
@@ -542,6 +543,19 @@ describe('Dates', () => {
       timeZone: 'Europe/Paris',
       startsAt: '2026-11-05T17:00:00.000Z',
     });
+  });
+
+  it.each<[Language, string, string]>([
+    ['en', 'Times in Aden', 'Aden (UTC+03:00)'],
+    ['es', 'Horas en Adén', 'Adén (UTC+03:00)'],
+    ['fr', 'Heures dans le fuseau Aden', 'Aden (UTC+03:00)'],
+    ['pt', 'Horas no fuso horário Adem', 'Adem (UTC+03:00)'],
+  ])('opens the start’s clock from its link, titled by the city: %s', (language, title, zone) => {
+    drawState('dates-aden-start', language);
+
+    expect(seen.opensOn).toEqual(['time 2026-11-05 18:00']);
+    expect(host.querySelector('[data-testid="done"]')?.getAttribute('aria-label')).toBe(title);
+    expect(at('dates.zone')?.getAttribute('aria-label')).toContain(zone);
   });
 
   it('opens the zones on the whole list, with nothing to search it by (DR-190508-02)', () => {

@@ -18,7 +18,15 @@ import type { Wall } from '../events/startOffsets.ts';
 import { PickBox } from '../replyBy/PickBox.tsx';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { ErrorLine, HelpLine } from '../writeToGuests/WriteParts.tsx';
-import { Group, LabelRow, MomentBoxes, MovedLine, PartCard } from './PartFields.tsx';
+import {
+  Group,
+  LabelRow,
+  MomentBoxes,
+  MovedLine,
+  PartCard,
+  sentTo,
+  useSentToBox,
+} from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
 import { fieldCity, timesIn, zoneShown } from './partLines.ts';
 import { type Draft, type Moment, type Moved, settledIn, startsAt, wallAt } from './partRules.ts';
@@ -218,8 +226,11 @@ export function DatesForm({
         <ZoneGroup
           ref={zoneBox}
           draft={draft}
+          errorAt={errorAt}
           hold={hold}
           onPress={askZone}
+          sent={sent}
+          show={show}
           speech={speech}
           testID={ID}
         />
@@ -231,11 +242,14 @@ export function DatesForm({
 export function ZoneGroup({
   ref,
   draft,
+  errorAt,
   hold,
   onPress,
+  sent,
+  show,
   speech,
   testID,
-}: Pick<FormProps, 'draft' | 'hold' | 'speech'> & {
+}: Pick<FormProps, 'draft' | 'errorAt' | 'hold' | 'sent' | 'show' | 'speech'> & {
   ref: Opener;
   onPress: () => void;
   testID: string;
@@ -243,6 +257,8 @@ export function ZoneGroup({
   const label = speech.t('eventForm.timeZone');
   const zone = zoneShown(speech, draft);
   const times = timesIn(speech, draft.zone);
+  const error = errorAt('timeZone');
+  useSentToBox(sentTo(sent, 'timeZone'), ref, show);
 
   return (
     <Group>
@@ -253,12 +269,17 @@ export function ZoneGroup({
         shown={zone || null}
         hint={label}
         glyph="down"
+        error={error}
         off={hold !== 'none'}
         greys={hold === 'held'}
         onPress={onPress}
         testID={`${testID}.zone`}
       />
-      {times != null && <HelpLine words={times} testID={`${testID}.timesIn`} />}
+      {error != null ? (
+        <ErrorLine words={error} testID={`${testID}.zone.error`} />
+      ) : (
+        times != null && <HelpLine words={times} testID={`${testID}.timesIn`} />
+      )}
     </Group>
   );
 }

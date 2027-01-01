@@ -769,6 +769,46 @@ describe('the time zone and currency it names (sc-190508)', () => {
     expect(says()).not.toContain('Times in');
   });
 
+  it('is not created with no time zone, all else filled in, until one is chosen', () => {
+    draw('zone-none');
+    pick('starts.date', { date: '2026-11-05' });
+    pick('starts.time', { time: '18:00' });
+    pick('ends.date', { date: '2026-11-05' });
+    pick('ends.time', { time: '23:00' });
+    press('zone.currency');
+    press('currencies.of.EUR');
+    create();
+    goesThrough();
+
+    expect(made()).toBeUndefined();
+    expect(at('summary')?.textContent).toContain('Time zone.');
+    expect(at('zone.zone.error')?.textContent).toBe('Choose a time zone from the list.');
+
+    press('zone.zone');
+    click(host.querySelector<HTMLElement>('[data-testid="demo.editPart.zone.of.Africa/Lagos"]'));
+    expect(at('zone.zone.error')).toBeNull();
+    create();
+    goesThrough();
+
+    expect(made()?.event).toMatchObject({
+      timeZone: 'Africa/Lagos',
+      currency: 'EUR',
+      startsAt: '2026-11-05T17:00:00.000Z',
+    });
+  });
+
+  it.each<[Language, string]>([
+    ['en', 'Times in Aden'],
+    ['es', 'Horas en Adén'],
+    ['fr', 'Heures dans le fuseau Aden'],
+    ['pt', 'Horas no fuso horário Adem'],
+  ])('opens the start’s clock from its link, titled by the city: %s', (language, title) => {
+    draw('aden-start', { language });
+
+    expect(seen.opensOn).toEqual(['time 2026-11-05T18:00']);
+    expect(host.querySelector('[data-modal="true"]')?.textContent).toContain(title);
+  });
+
   it('shows a zone and a code with no name once each', () => {
     draw('zone-unlisted');
 

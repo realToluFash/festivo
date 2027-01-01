@@ -37,6 +37,10 @@ describe('what stops an event being created', () => {
       'host2 eventHosts.blank',
       'currency orgGeneral.currencyBlank',
     ]);
+    expect(wrong({ ...FILLED, zone: '', currency: '' })).toEqual([
+      'timeZone timeZone.choose',
+      'currency orgGeneral.currencyBlank',
+    ]);
   });
 
   it('names a host said twice', () => {
