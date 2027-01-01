@@ -12,12 +12,14 @@ import {
 } from 'react';
 import {
   Animated,
+  type FocusEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Platform,
   type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
+  TextInput,
   View,
   type ViewInstance,
   type ViewStyle,
@@ -26,6 +28,7 @@ import {
 import { bringIntoView } from '../../components/intoView.ts';
 import { useWindowOrigin } from '../../components/Screen.tsx';
 import { useScreenReaderOn } from '../../components/screenReaderFocus.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useKeptAt } from './keptAt.ts';
 import { type Sight, linesStay, sightOf } from './nextEdges.ts';
@@ -117,6 +120,7 @@ export function NextList({
   const [above, setAbove] = useState(0);
   const top = useMemo(() => ({ above, setAbove }), [above]);
   const origin = useWindowOrigin();
+  const phone = useShellLayout() === 'phone';
   const list = useMemo<Moving>(
     () => ({
       y,
@@ -179,6 +183,17 @@ export function NextList({
     [y, moving],
   );
 
+  // Android brings what a keyboard reaches only just inside the list, which goes on under the system's own bar. A field has the keys to stay over instead.
+  const reached = ({ target }: FocusEvent) => {
+    if (Platform.OS !== 'android' || target === TextInput.State.currentlyFocusedInput()) return;
+    const offset = { current: moving.at().offset };
+    bringIntoView(
+      { ref: scroll, offset, origin: { current: origin }, bottomInset: foot },
+      target as ViewInstance,
+      false,
+    );
+  };
+
   return (
     <List.Provider value={list}>
       <Animated.ScrollView
@@ -186,6 +201,9 @@ export function NextList({
         style={style}
         contentContainerStyle={[content, { paddingBottom: foot }]}
         contentOffset={{ x: 0, y: from }}
+        // On an iPad iOS takes a press in the page's top bar for its own way to the top.
+        scrollsToTop={phone}
+        onFocus={reached}
         onScroll={onScroll}
         scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"

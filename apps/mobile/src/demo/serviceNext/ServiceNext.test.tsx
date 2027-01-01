@@ -20,6 +20,7 @@ vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
 vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
 vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
 vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
 vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
