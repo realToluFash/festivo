@@ -1,14 +1,11 @@
+import { MOST_COMPANIONS } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
+import { companionsOf } from './companionSample.ts';
 import {
-  COMPANIONS_MOST,
-  type Companion,
   HOSTS_MOST,
   type Keyed,
   added,
-  blankNth,
-  companionShown,
-  companionsOf,
   dragTarget,
   draftOf,
   hostRemovedLine,
@@ -17,10 +14,9 @@ import {
   kindOf,
   movedTo,
   movesOf,
-  needsLine,
   nextKey,
+  offsetForNew,
   removedAt,
-  removedLine,
   settled,
   shiftOf,
   stateOf,
@@ -98,7 +94,7 @@ describe('the list draft', () => {
   it('keeps Undo while a full list has a place left, and ends it with the last place', () => {
     const lists: { items: readonly Keyed[]; most: number }[] = [
       { items: hostsOf('full'), most: HOSTS_MOST },
-      { items: companionsOf('full'), most: COMPANIONS_MOST },
+      { items: companionsOf('full'), most: MOST_COMPANIONS },
     ];
 
     for (const { items, most } of lists) {
@@ -201,30 +197,9 @@ describe('the states and words', () => {
     expect(companionsOf(stateOf('one'))).toHaveLength(1);
     expect(hostsOf(stateOf(undefined))).toHaveLength(3);
     expect(hostsOf(stateOf('full'))).toHaveLength(HOSTS_MOST);
-    expect(companionsOf(stateOf('full'))).toHaveLength(COMPANIONS_MOST);
+    expect(companionsOf(stateOf('full'))).toHaveLength(MOST_COMPANIONS);
     expect(kindOf('companions')).toBe('companions');
     expect(kindOf('nonsense')).toBe('hosts');
-  });
-
-  it('calls a nameless companion as the form does', () => {
-    const companions: Companion[] = [
-      { key: 1, name: '', diet: [], note: '' },
-      { key: 2, name: 'Kunle', diet: [], note: '' },
-      { key: 3, name: ' ', diet: [], note: '' },
-    ];
-
-    expect(companionShown(companions[0]!, 'Nadia', blankNth(companions, 0))).toBe('Nadia’s guest');
-    expect(companionShown(companions[1]!, 'Nadia', blankNth(companions, 1))).toBe('Kunle');
-    expect(companionShown(companions[2]!, 'Nadia', blankNth(companions, 2))).toBe(
-      'Nadia’s guest 2',
-    );
-  });
-
-  it('confirms a removal by the full name as entered, or by what was removed', () => {
-    expect(removedLine('hosts', ' Chief Emeka Okafor ')).toBe('Chief Emeka Okafor removed.');
-    expect(removedLine('companions', 'Kunle Bello')).toBe('Kunle Bello removed.');
-    expect(removedLine('hosts', ' ')).toBe('Host removed.');
-    expect(removedLine('companions', '')).toBe('Companion removed.');
   });
 
   it.each([
@@ -239,11 +214,22 @@ describe('the states and words', () => {
       expect(hostRemovedLine(language, ' ')).toBe(blank);
     },
   );
+});
 
-  it('sums up needs on one line', () => {
-    expect(needsLine({ key: 1, name: '', diet: [], note: '' })).toBe('None recorded');
-    expect(needsLine({ key: 1, name: '', diet: ['Halal', 'Vegan'], note: 'x' })).toBe(
-      'Halal · Vegan · Private note',
-    );
+describe('a field just added', () => {
+  const at = { top: 500, feet: [548, 608, 668], offset: 0, room: 400, margin: 8 } as const;
+
+  it('comes over the keys with the add row and Undo under it', () => {
+    expect(offsetForNew(at)).toBe(668 + 8 - 400);
+  });
+
+  it('keeps the add row where Undo has no room, and the field where neither has', () => {
+    expect(offsetForNew({ ...at, room: 140 })).toBe(608 + 8 - 140);
+    expect(offsetForNew({ ...at, room: 90 })).toBe(548 + 8 - 90);
+  });
+
+  it('stays where all of it shows, and comes back down to one above the page', () => {
+    expect(offsetForNew({ ...at, offset: 300 })).toBeNull();
+    expect(offsetForNew({ ...at, offset: 520 })).toBe(492);
   });
 });

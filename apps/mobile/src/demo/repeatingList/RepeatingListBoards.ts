@@ -43,12 +43,12 @@ export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
   },
   {
     title: 'Companions · empty',
-    what: 'Add guest with no companions: None yet · 0 of 10 and Add a companion; add one and its name takes the keys',
+    what: 'Add guest with no companions: None yet · 0 of 10 and Add a companion, which opens their own sheet with the name taking the keys; Done adds the row, Cancel adds nothing',
     href: '/demo/repeating-list?list=companions&state=empty',
   },
   {
     title: 'Companions · one companion',
-    what: 'One companion row: the name, Their needs under it, and the remove icon; Undo restores the name and the needs',
+    what: 'One companion row: the name with their needs under it, and the remove icon; the row opens their sheet, and Undo restores the name and the needs',
     href: '/demo/repeating-list?list=companions&state=one',
   },
   {
@@ -58,7 +58,22 @@ export const REPEATING_LIST_BOARDS: readonly RepeatingListBoard[] = [
   },
   {
     title: 'Companions · ten companions, the most',
-    what: 'Remove two and add one: Undo stays, for the latest removal; add another to fill the tenth place and Undo goes',
+    what: 'Remove one, then Add a companion: Cancel keeps nine and Undo, and only Done takes the tenth place and ends Undo',
     href: '/demo/repeating-list?list=companions&state=full',
+  },
+  {
+    title: 'Companions · three companions, in Spanish',
+    what: 'The same list in Spanish: its rows, sheet, removal and Undo, and what a screen reader hears of each',
+    href: '/demo/repeating-list?list=companions&state=many&words=es',
+  },
+  {
+    title: 'Companions · three companions, in French',
+    what: 'The same list in French: its rows, sheet, removal and Undo, and what a screen reader hears of each',
+    href: '/demo/repeating-list?list=companions&state=many&words=fr',
+  },
+  {
+    title: 'Companions · three companions, in Portuguese',
+    what: 'The same list in Portuguese: its rows, sheet, removal and Undo, and what a screen reader hears of each',
+    href: '/demo/repeating-list?list=companions&state=many&words=pt',
   },
 ];

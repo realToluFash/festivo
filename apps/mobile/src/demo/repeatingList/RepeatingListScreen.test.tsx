@@ -24,20 +24,34 @@ const Named = vi.hoisted(
 );
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('expo-router', async () => ({ ...(await drawn()).ROUTER, router: {} }));
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
+vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PARTS);
 vi.mock('react-native-safe-area-context', async () => (await drawn()).SAFE_AREA);
 vi.mock('react-native-svg', () => ({ default: nothing, Circle: nothing, Path: nothing }));
 vi.mock('../../components/AlertLine.tsx', () => ({
   AlertLine: ({ text }: { text: string }) => <p>{text}</p>,
 }));
-vi.mock('../../components/Field.tsx', () => ({
-  TextField: Named,
-  focusNewField: () => () => undefined,
-}));
+vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: nothing }));
 vi.mock('../../components/MomentPick.tsx', () => ({ BoxField: Named }));
-vi.mock('../../components/ReadOut.tsx', () => ({
+vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
+vi.mock('../../components/ReadOut.tsx', async () => ({
+  ...(await drawn()).READ_OUT,
   readOut: (words: string) => heard.push(words),
 }));
+vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
+vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
+vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  useKeysUp: () => false,
+  keyboardTopNow: () => null,
+}));
+vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => {} }));
+vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../../components/SummaryRows.tsx', async () => {
   const { Pressable } = (await drawn()).REACT_NATIVE;
 
@@ -47,8 +61,14 @@ vi.mock('../../components/SummaryRows.tsx', async () => {
     ),
   };
 });
-vi.mock('../../components/Text.tsx', async () => ({ Text: (await drawn()).REACT_NATIVE.View }));
-vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => undefined }) }));
+vi.mock('../../components/Text.tsx', async () => {
+  const { createContext } = await import('react');
+
+  return { Text: (await drawn()).REACT_NATIVE.View, TitleCap: createContext(1) };
+});
+vi.mock('../../motion.ts', () => ({
+  glide: () => ({ start: () => undefined, stop: () => undefined }),
+}));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
 vi.mock('../../steps/Lines.tsx', async () => ({ DemoOnly: (await drawn()).REACT_NATIVE.View }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
@@ -142,8 +162,89 @@ it.each([
   },
 );
 
-it('keeps Companions in English, with no handle, whatever the language', () => {
-  draw('companions', 'many', 'fr');
-  expect(spoken('companion.0')).toBe('Companion’s full name, 1 of 3');
-  expect(at('companions.row.0.handle')).toBeNull();
+const sheet = (id: string) =>
+  host.querySelector<HTMLElement>(`[data-testid="demo.addingGuests.${id}"]`);
+const tap = (view: HTMLElement | null) => act(() => view?.click());
+const typeName = (name: string) =>
+  act(() => {
+    const input = sheet('companion.name') as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, name);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const inDraft = () => at('draft')?.textContent ?? '';
+
+it.each([
+  ['en', 'Companions', '3 of 10', 'Kunle Bello removed.', 'Companion removed.', 'Undo'],
+  [
+    'es',
+    'Acompañantes',
+    '3 de 10',
+    'Se ha quitado a Kunle Bello.',
+    'Se ha quitado un acompañante.',
+    'Deshacer',
+  ],
+  [
+    'fr',
+    'Accompagnants',
+    '3 sur 10',
+    'Vous avez retiré Kunle Bello.',
+    'Vous avez retiré un accompagnant.',
+    'Annuler',
+  ],
+  ['pt', 'Acompanhantes', '3 de 10', 'Removeu Kunle Bello.', 'Removeu um acompanhante.', 'Anular'],
+] as const)(
+  'says Companions whole in %s, with no handle',
+  (language, heading, count, named, blank, undo) => {
+    draw('companions', 'many', language);
+    const list = at('companions')?.textContent;
+    expect(list).toContain(heading);
+    expect(list).toContain(count);
+    expect(at('companions.row.0.handle')).toBeNull();
+    press('companions.row.2.remove');
+    expect(at('companions.undo')?.textContent).toBe(`${blank}${undo}`);
+    press('companions.row.0.remove');
+    expect(at('companions.undo')?.textContent).toBe(`${named}${undo}`);
+  },
+);
+
+it('keeps Undo at nine through a cancelled sheet, and gives back the name, needs and place', () => {
+  draw('companions', 'full', 'en');
+  const before = inDraft();
+  press('companions.row.0.remove');
+  press('companions.add');
+  expect(sheet('companion.name')).not.toBeNull();
+  expect(at('companions.row.9')).toBeNull();
+  tap(sheet('companion.cancel'));
+  expect(sheet('companion.name')).toBeNull();
+  expect(at('companions.row.9')).toBeNull();
+  press('companions.undo.action');
+  expect(inDraft()).toBe(before);
+  expect(before).toContain('Kunle Bello (Vegetarian)');
+});
+
+it('asks before it loses a name typed in the sheet, and keeps Undo either way', () => {
+  draw('companions', 'full', 'en');
+  press('companions.row.0.remove');
+  press('companions.add');
+  typeName('Tomi Dada');
+  tap(sheet('companion.cancel'));
+  tap(sheet('form.ask.keep'));
+  expect((sheet('companion.name') as HTMLInputElement).value).toBe('Tomi Dada');
+  tap(sheet('companion.cancel'));
+  tap(sheet('form.ask.discard'));
+  expect(sheet('companion.name')).toBeNull();
+  expect(inDraft()).not.toContain('Tomi Dada');
+  expect(at('companions.undo')).not.toBeNull();
+});
+
+it('ends Undo only when Done takes the tenth place', () => {
+  draw('companions', 'full', 'en');
+  press('companions.row.0.remove');
+  press('companions.add');
+  typeName('Tomi Dada');
+  expect(at('companions.undo')).not.toBeNull();
+  tap(sheet('companion.done'));
+  expect(at('companions.undo')).toBeNull();
+  expect(at('companions.row.9')?.textContent).toContain('Tomi Dada');
+  expect(at('companions.most')).not.toBeNull();
 });
