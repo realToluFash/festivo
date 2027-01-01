@@ -1319,7 +1319,7 @@ function PlaceTable({
             <tr className={move?.dropAt === 'start' ? 'is-drop' : undefined} {...over('start')}>
               {move != null && (
                 <th scope="col" className="ro-handle">
-                  <span className="visually-hidden">{MW.move}</span>
+                  <span className="visually-hidden">{words.move}</span>
                 </th>
               )}
               <th scope="col" className="ro-starts">
@@ -1327,11 +1327,11 @@ function PlaceTable({
                 {dropWords('start')}
               </th>
               <th scope="col" className="ro-wide ro-lasts">
-                {RW.lasts}
+                {words.lasts}
               </th>
               <th scope="col">{words.item}</th>
               <th scope="col" className="ro-wide ro-owner">
-                {ownersErased ? RW.role : RW.owner}
+                {ownersErased ? words.role : words.owner}
               </th>
             </tr>
           </thead>
@@ -1451,7 +1451,7 @@ const MARK_GLYPH = { done: 'tick', running: 'clock', skipped: 'slash' } as const
 function MoveCell({
   one,
   move,
-  words: { marks, move: word },
+  words: { marks, move: word, moveOf },
 }: {
   one: Item;
   move: RowMove;
@@ -1472,7 +1472,7 @@ function MoveCell({
       id={`ro-grip-${one.id}`}
       type="button"
       className="ro-grip"
-      aria-label={MW.moveOf(one.title)}
+      aria-label={moveOf(one.title)}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move';

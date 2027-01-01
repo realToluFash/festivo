@@ -183,7 +183,7 @@ export function FactTile({
           {label}
         </Words>
       </View>
-      <View style={across && styles.factSaid}>{children}</View>
+      <View>{children}</View>
     </View>
   );
 }
@@ -485,13 +485,8 @@ const styles = StyleSheet.create({
   factAcross: {
     flexGrow: 0,
     flexBasis: 'auto',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: 12,
   },
   factLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  factSaid: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0 },
   stage: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   stageDisc: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   stageWord: { paddingTop: 1 },

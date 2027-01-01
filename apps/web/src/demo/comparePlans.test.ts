@@ -102,6 +102,32 @@ describe('Compare plans › the catalogue and what changes (sc-3935)', () => {
     expect(limitCell(CATALOGUE.free, 'storageGb', 'en-US', 'en')).toBe('2 GB');
   });
 
+  it('gives the paid plans the most people an event holds, as Pricing does (sc-223959)', () => {
+    const row = (locale: string, lang: 'en' | 'fr') =>
+      PLAN_ORDER.map((key) => limitCell(CATALOGUE[key], 'peoplePerEvent', locale, lang));
+
+    expect(row('en-GB', 'en')).toEqual(['100', '10,000', '10,000', '10,000']);
+    expect(row('fr-FR', 'fr')).toEqual(['100', ...Array(3).fill('10\u202f000')]);
+  });
+
+  it.each(['solo', 'agency', 'enterprise'] as const)(
+    'offers room only up to that on %s, for an event over Free’s 100',
+    (key) => {
+      const lines = (overPeople: number, locale: string, lang: 'en' | 'fr') =>
+        changesFor(CATALOGUE[key], CATALOGUE.free, { ...FREE_METER, overPeople }, locale, lang);
+
+      expect(lines(1, 'en-GB', 'en')).toContain(
+        '1 of your events has more than 100 people. On this plan you can add to it again, up to 10,000 people.',
+      );
+      expect(lines(3, 'en-GB', 'en')).toContain(
+        '3 of your events have more than 100 people. On this plan you can add to them again, up to 10,000 people per event.',
+      );
+      expect(lines(3, 'fr-FR', 'fr')).toContain(
+        '3 de vos événements comptent plus de 100 personnes. Avec ce forfait, vous pourrez de nouveau y ajouter des invités, jusqu’à 10\u202f000 personnes par événement.',
+      );
+    },
+  );
+
   it('writes storage in the locale’s unit, as Plan and billing does (qa4 #117485)', () => {
     expect(limitCell(CATALOGUE.free, 'storageGb', 'fr-FR', 'fr')).toBe('2\u202fGo');
     expect(limitCell(CATALOGUE.enterprise, 'storageGb', 'fr-FR', 'fr')).toBe('100\u202fGo');
