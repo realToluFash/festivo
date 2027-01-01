@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { scrollTo } from '../laidOutForTests.tsx';
 import { LAYOUTS, pageForTests } from '../serviceForTests.tsx';
 import { WEDDING } from './nextEvening.ts';
+import { KEPT_GAP } from './NextList.tsx';
 import type { StateKey } from './nextStates.ts';
 import { ServiceNextDemo } from './ServiceNextDemo.tsx';
 
@@ -35,7 +37,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', async () => (await parts()).writeLaye
 vi.mock('../writeToGuests/WriteParts.tsx', async () => (await parts()).writeParts);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await parts()).automaticParts);
 
-const { begin, draw, end, wordsOf } = pageForTests();
+const { begin, draw, end, find, press, rest, there, topOf, wait, wordsOf } = pageForTests();
 const READINGS: readonly StateKey[] = ['start', 'paused', 'offline', 'opening', 'did-not-load'];
 
 beforeEach(begin);
@@ -48,3 +50,30 @@ describe.each(LAYOUTS)('the event the work is at, %s', (layout) => {
     expect(wordsOf('next.list')).toContain(`${WEDDING}\nNext`);
   });
 });
+
+it.each(['phone', 'landscape'] as const)(
+  'leaves out of a question opened again who the floor lead chose for, %s',
+  (layout) => {
+    draw(<ServiceNextDemo state="lead-chose" language="en" />, layout);
+    there('next.late.kunle');
+    wait(1000);
+    press('next.ask.close');
+    wait(1000);
+    press('next.ask');
+
+    there('next.asked.remi');
+    expect(find('next.asked.kunle')).toBeNull();
+  },
+);
+
+it.each(['phone', 'portrait'] as const)(
+  'keeps a late answer in sight however far down Next is, %s',
+  (layout) => {
+    draw(<ServiceNextDemo state="last-answer-late" language="en" />, layout);
+    scrollTo(there('next.list'), 300);
+    rest();
+
+    expect(topOf('next.toldStays')).toBeLessThan(0);
+    expect(topOf('next.told') - topOf('next.list')).toBeCloseTo(KEPT_GAP);
+  },
+);

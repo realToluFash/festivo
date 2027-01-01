@@ -34,7 +34,7 @@ import {
   TopLine,
 } from './NextHead.tsx';
 import { INK2, useLanding } from './NextKit.tsx';
-import { type ListHandle, NextList } from './NextList.tsx';
+import { type ListHandle, NextList, StaysAtTop } from './NextList.tsx';
 import type { NextActs } from './nextActs.ts';
 import { type Now, askKey, floorNow, stillWaiting, viewNow } from './nextNow.ts';
 import type { Reading } from './nextStates.ts';
@@ -196,7 +196,11 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
       titleRef={title}
     />
   );
-  const told = read && <ToldNotice {...{ now, floor }} />;
+  const told = read && now.told != null && (
+    <StaysAtTop testID="next.toldStays">
+      <ToldNotice {...{ now, floor }} />
+    </StaysAtTop>
+  );
   const notices = read && <HeadNotices {...{ now, view, floor, lost, acts }} moved={moved} />;
   const instead =
     reading === 'opening' ? (
@@ -374,7 +378,12 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
           isNew
           style={[styles.over, styles.askPage, { paddingTop: insets.top }]}
         >
-          <TopLine back={t('service.next.title')} onBack={acts.closeAsk} control={control} />
+          <TopLine
+            back={t('service.next.title')}
+            onBack={acts.closeAsk}
+            control={control}
+            testID="next.ask.close"
+          />
           <NextList
             key={ask.key}
             foot={foot}

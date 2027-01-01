@@ -26,6 +26,7 @@ export function sightOf({
   offset,
   tall,
   gap,
+  above = 0,
 }: {
   card: Box;
   /** How tall the lines are that stay at the edge. */
@@ -36,11 +37,15 @@ export function sightOf({
   /** How much of the list is in view; 0 before it is known. */
   tall: number;
   gap: number;
+  /** How much of the list's top a notice that stays there has. */
+  above?: number;
 }): Sight {
   if (tall === 0 || row.tall === 0) return 'whole';
   const top = card.top - offset;
   const from = top + lines + row.top;
-  const under = linesStay({ lines, row, tall, gap }) ? Math.max(top, gap) + lines : 0;
+  const under = linesStay({ lines, row, tall, gap: above + gap })
+    ? Math.max(top, above + gap) + lines
+    : above;
 
   return from >= under && from + row.tall <= tall ? 'whole' : 'none';
 }
