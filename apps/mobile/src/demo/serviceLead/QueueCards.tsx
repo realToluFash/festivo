@@ -333,7 +333,8 @@ function Place({
             ...tags.map(({ label }) => label),
             line,
           ])}
-          style={styles.placeWords}
+          place={styles.placeWords}
+          style={styles.placeLines}
         >
           <Words size={16} line={1.3} weight="semibold">
             {name}
@@ -599,7 +600,8 @@ const styles = StyleSheet.create({
   place: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   placePick: { paddingVertical: 12 },
   placeBeside: { alignItems: 'center' },
-  placeWords: { flex: 1, minWidth: 0, gap: 4 },
+  placeWords: { flex: 1, minWidth: 0 },
+  placeLines: { gap: 4 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   moves: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   forwardRoom: { width: 149, height: 48 },

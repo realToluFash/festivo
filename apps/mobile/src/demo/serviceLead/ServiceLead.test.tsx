@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Layout, LAYOUTS, on, pageForTests } from '../serviceForTests.tsx';
 import { SETTLE_MS } from '../serviceNext/settle.ts';
 import { ServiceLeadDemo } from './ServiceLeadDemo.tsx';
+import { TABLE_BESIDE } from './TablePanel.tsx';
 import type { StateKey } from './leadStates.ts';
 
 const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
@@ -45,6 +46,7 @@ const settled = (id: string) => {
   press(id);
 };
 const words = (id = 'lead.page') => wordsOf(id);
+const laid = (node: HTMLElement | null) => JSON.parse(node?.dataset.laid ?? '{}') as object;
 const isOff = (id: string) => (there(id) as HTMLButtonElement).disabled;
 const ids = (start: string, last = '') =>
   drawn().filter((id) => id.startsWith(start) && id.endsWith(last));
@@ -392,6 +394,17 @@ describe.each(LAYOUTS)('a section’s queue, %s', (layout) => {
     expect(saidTimes('Table 10')).toBe(1);
   });
 
+  it('gives a table’s words what its buttons leave of the row', () => {
+    show('before', layout);
+    if (layout === 'phone') settled('lead.section.garden');
+
+    expect(
+      laid(there('lead.place.table-11').querySelector<HTMLElement>('[aria-label]')),
+    ).toMatchObject({
+      flex: 1,
+    });
+  });
+
   it('keeps somebody else’s order when they saved first', () => {
     show('queue-taken', layout);
     turn();
@@ -400,6 +413,17 @@ describe.each(LAYOUTS)('a section’s queue, %s', (layout) => {
     expect(tables()).toEqual(['10', '9', '11']);
     expect(words('lead.queue')).toContain('Sade');
   });
+});
+
+it('opens a table the whole height beside the page, and over it on an upright iPad', () => {
+  show('table', 'landscape');
+  const beside = there('lead.opened');
+  expect(laid(beside)).toMatchObject({ flex: 1, width: TABLE_BESIDE });
+  expect(beside.contains(there('lead.opened.body'))).toBe(true);
+  end();
+  begin();
+  show('table', 'portrait');
+  expect(laid(there('lead.opened'))).not.toMatchObject({ flex: 1, width: TABLE_BESIDE });
 });
 
 describe('every state', () => {
