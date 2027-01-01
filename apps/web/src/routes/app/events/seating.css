@@ -1384,6 +1384,38 @@
   font-variant-numeric: tabular-nums;
 }
 
+.st-placing {
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.st-placing .st-body {
+  stroke: var(--colorInkSecondary);
+  stroke-dasharray: 5 3;
+}
+
+.st-row-span {
+  fill: none;
+  stroke: var(--colorInkSecondary);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+
+.st-placing .st-body.is-single {
+  stroke-dasharray: 3 2.5;
+}
+
+.st-placing .st-chair.is-empty,
+.st-placing .st-row-tab {
+  stroke: var(--colorInkSecondary);
+}
+
+.st-placing .st-name,
+.st-placing .st-name.is-quiet,
+.st-placing .st-of {
+  fill: var(--colorInk);
+}
+
 .st-zoom,
 .st-minimap {
   display: flex;
