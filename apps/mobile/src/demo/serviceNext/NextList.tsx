@@ -60,6 +60,8 @@ function watched(from: number) {
 }
 
 interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
+  /** Does this as soon as the list can be measured and moved, which while it is being drawn again is once it is drawn. */
+  settled: (move: () => void) => void;
   y: Animated.Value;
   by: (down: number) => void;
   to: (y: number) => void;
@@ -67,7 +69,6 @@ interface Moving extends Pick<ReturnType<typeof watched>, 'at' | 'watch'> {
   content: () => number;
   /** Where the list itself is in the window. */
   frame: () => { top: number; height: number } | null;
-  /** How far down the whole list something in it is, or null before it is there. */
   topOf: (node: ViewInstance | null) => number | null;
   into: (node: ViewInstance | null, sight: { covered: number; aboveKeys: boolean }) => void;
 }
@@ -98,10 +99,14 @@ export function NextList({
   testID: string;
 }) {
   const scroll = useRef<ScrollViewInstance>(null);
-  // Animated lets go of its ref with each drawing and takes it again only after what is in the list has settled.
+  const waiting = useRef<(() => void)[]>([]);
+  // Animated lets go of the device's list with each drawing, and has it again only after what is in the list has settled.
   const keep = useCallback((node: ScrollViewInstance | null) => {
     if (node != null) scroll.current = node;
   }, []);
+  useLayoutEffect(() => {
+    waiting.current.splice(0).forEach((move) => move());
+  });
   const [y] = useState(() => new Animated.Value(from));
   const [moving] = useState(() => watched(from));
   const origin = useWindowOrigin();
@@ -110,6 +115,10 @@ export function NextList({
       y,
       at: moving.at,
       watch: moving.watch,
+      settled: (move) => {
+        if (scroll.current?.getNativeScrollRef() == null) waiting.current.push(move);
+        else move();
+      },
       by: (down) => {
         const to = Math.max(0, moving.at().offset + down);
         scroll.current?.scrollTo({ y: to, animated: false });
@@ -205,7 +214,7 @@ export function GrowsUp({
     const before = was.current;
     was.current = { as, of, tall };
     if (before == null || before.of !== of || before.as === as || tall === 0) return;
-    list?.by(tall - before.tall);
+    list?.settled(() => list.by(tall - before.tall));
   });
 
   return (

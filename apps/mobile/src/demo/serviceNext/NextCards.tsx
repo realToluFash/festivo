@@ -18,7 +18,14 @@ import { heldRunOutLine } from '../../kit/runOutWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DrawnField } from '../DrawnField.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
-import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Chevron,
+  Mark,
+  Words,
+  useMarkSize,
+  useStacked,
+} from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
@@ -595,6 +602,7 @@ export function RequestCard({
   const speech = useSpeech();
   const { t } = speech;
   const story = storyWords(speech);
+  const stacked = useStacked();
   const mark = useMarkSize(14);
   const lines = useLanding(`lines.${request.id}`);
   const table =
@@ -624,8 +632,10 @@ export function RequestCard({
             request.words,
           ])}
         >
-          <View style={styles.mark}>
-            <Mark name="request" size={mark} ink={INK2} weight={2.4} />
+          <View style={[styles.mark, stacked && styles.markHigh]}>
+            <AtFirstLine on={stacked} words={13} mark={mark}>
+              <Mark name="request" size={mark} ink={INK2} weight={2.4} />
+            </AtFirstLine>
             <Words size={13} weight="semibold" ink={INK2} figures style={styles.shrink}>
               {t('service.next.request', { where })}
             </Words>
@@ -637,8 +647,8 @@ export function RequestCard({
       }
       decisions={
         beaten || declining != null ? null : (
-          <View style={styles.decisions}>
-            <View style={styles.half}>
+          <View style={[styles.decisions, stacked && styles.stacked]}>
+            <View style={!stacked && styles.half}>
               <Press
                 label={act}
                 says={says(act)}
@@ -652,7 +662,7 @@ export function RequestCard({
                 testID={`next.request.${request.id}.${yours ? 'done' : 'take'}`}
               />
             </View>
-            <View style={styles.half}>
+            <View style={!stacked && styles.half}>
               <Press
                 label={no}
                 says={says(no)}
@@ -793,6 +803,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   lines: { gap: 4 },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  markHigh: { alignItems: 'flex-start' },
   waiting: { paddingVertical: 12 },
   choices: {
     flexDirection: 'row',
