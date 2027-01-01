@@ -314,10 +314,12 @@ function EventForm({ organisation, from }: { organisation: Membership; from: Enq
   }, [chosen, organisation.id]);
 
   useRecoveryFollowed(() => {
-    if (busy || !dirty) return;
+    if (busy) return;
     const file = sending ? onItsWay.current : chosen?.file;
+    const now: NewEventTyped = { draft, endChosen, venue, timeZone, currency, hosts, lead };
+    if (file == null && JSON.stringify(now) === JSON.stringify(untouched)) return;
     keepNewEvent(keptAs, {
-      typed: { draft, endChosen, venue, timeZone, currency, hosts, lead },
+      typed: now,
       photo:
         file == null
           ? null

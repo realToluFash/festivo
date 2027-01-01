@@ -1,4 +1,4 @@
-import type { Membership } from '@soirely/api-client';
+import type { Enquiry, Membership } from '@soirely/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +25,93 @@ const ENDED = membership({
   overdueInvoice: { owed: 249000, currency: 'USD', dueOn: '2026-10-30', lastDay: '2026-11-29' },
   plansSold: true,
 });
+
+const WITH_ENQUIRIES = { ...ENDED, features: ['enquiries'] } satisfies Membership;
+const FROM_ENQUIRY = '/app/events/new?enquiry=e7';
+
+const ADA: Enquiry = {
+  id: 'e7',
+  status: 'open',
+  clientName: 'Ada Okafor',
+  eventType: 'wedding',
+  date: '2027-06-12',
+  month: null,
+  assignedTo: null,
+  changedAt: '2026-12-01T08:15:00+00:00',
+  nextConsultation: null,
+  erasedAt: null,
+  erasesOn: null,
+  phone: null,
+  email: 'ada@example.com',
+  bestWay: 'email',
+  guests: 250,
+  where: 'Lagos',
+  budget: null,
+  foundVia: null,
+  lost: null,
+  createdAt: '2026-12-01T08:15:00+00:00',
+  closedAt: null,
+  notes: [],
+  consultations: [],
+  readsAsLeader: false,
+  event: null,
+  eventDeleted: false,
+  proposedLead: { membershipId: 'm2', name: 'Tunde Afolabi' } as Enquiry['proposedLead'],
+  may: {
+    edit: true,
+    assign: true,
+    delete: true,
+    book: true,
+    chooseLeader: true,
+    createEvent: true,
+  },
+};
+
+const proposed = (field: string, value: string) => ({
+  field,
+  value,
+  noteId: 'n7',
+  writtenAt: '2026-12-01T08:15:00+00:00',
+  quote: 'as they said',
+});
+
+/** The enquiry, and an assistant that proposes a name and a venue for it. */
+const ENQUIRY_ANSWERS: Record<string, unknown> = {
+  'GET /api/orgs/org_1/enquiries/e7': ADA,
+  'GET /api/orgs/org_1/assistant': { on: true, ownerChanges: true, notOfferedIn: null },
+  'GET /api/assistant/organisations/org_1/tools': {
+    data: {
+      tools: [],
+      drafting: {
+        on: true,
+        includedLeft: 12,
+        includedTotal: 100,
+        creditsPerDraft: 13,
+        creditsLeft: 240,
+      },
+    },
+  },
+  'POST /api/assistant/organisations/org_1/chat': {
+    data: {
+      text: '',
+      lookedAt: [],
+      references: {},
+      interactionId: 'turn-1',
+      toolCall: { name: 'propose_event', args: { enquiryId: 'e7' }, callId: 'call-1' },
+    },
+  },
+  'POST /api/assistant/organisations/org_1/tools/call': {
+    data: {
+      callId: 'call-1',
+      name: 'propose_event',
+      result: {
+        parts: [proposed('name', 'Ada and Femi'), proposed('venueName', 'Civic Centre')],
+        leftOut: [],
+        about: { notesRead: 1, notesNotRead: 0, stillToSettle: [] },
+      },
+    },
+  },
+};
 
 const RENEWAL_FAILED = { ...ENDED, overdueInvoice: null };
 
@@ -57,12 +144,13 @@ function json(body: unknown, status = 200): Response {
 }
 
 /** Everything else 503s, which the pages around the form say on their own cards. */
-function answering() {
+function answering(more: Record<string, unknown> = {}) {
   const sent: string[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     sent.push(line);
+    if (more[line] != null) return json(more[line]);
 
     if (line === 'POST /api/orgs/org_1/events')
       return json(
@@ -280,6 +368,43 @@ describe('read-only after an Enterprise contract ends (sc-222725)', () => {
       expect(await screen.findByText('Leave without saving?')).toBeDefined();
     },
   );
+
+  it('gives back a lead removed as the only change', async () => {
+    signedIn(WITH_ENQUIRIES);
+    answering(ENQUIRY_ANSWERS);
+    const router = await opened(FROM_ENQUIRY);
+    await screen.findByRole('group', { name: 'Lead: Tunde Afolabi' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await screen.findByRole('group', { name: 'Lead: No lead' });
+
+    fireEvent.click(within(banner()).getByRole('link', { name: 'Invoices and payments' }));
+    await waitFor(() => expect(where(router)).toBe(LIST));
+    await act(() => router.navigate(-1));
+
+    expect(await screen.findByRole('group', { name: 'Lead: No lead' })).toBeDefined();
+  });
+
+  it('drafts around what was typed before the link, and keeps the lead', async () => {
+    signedIn(WITH_ENQUIRIES);
+    answering(ENQUIRY_ANSWERS);
+    const router = await opened(FROM_ENQUIRY);
+    await waitFor(() => expect(nameField()).not.toBeNull());
+    fireEvent.change(nameField(), { target: { value: 'Ada’s big day' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+
+    fireEvent.click(within(banner()).getByRole('link', { name: 'Invoices and payments' }));
+    await waitFor(() => expect(where(router)).toBe(LIST));
+    await act(() => router.navigate(-1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Draft with the assistant' }));
+
+    await waitFor(() =>
+      expect(document.querySelector<HTMLInputElement>('#event-venue-name')?.value).toBe(
+        'Civic Centre',
+      ),
+    );
+    expect(nameField().value).toBe('Ada’s big day');
+    expect(screen.getByRole('group', { name: 'Lead: No lead' })).toBeDefined();
+  });
 
   it('leaves the form alone when the link opens in another tab', async () => {
     signedIn();
