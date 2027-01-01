@@ -274,6 +274,9 @@ interface Case {
 const SOLO = holding('solo', 'processing');
 const AGENCY = holding('agency', 'processing');
 
+const SOLO_DUE = holding('solo', 'due');
+const AGENCY_DUE = holding('agency', 'due');
+
 const CASES = {
   'solo-due': { seen: holding('solo', 'due') },
   'solo-failed': { seen: holding('solo', 'failed') },
@@ -289,6 +292,11 @@ const CASES = {
   'solo-check-confirmed': { seen: SOLO, server: paymentBecomes(SOLO, 'confirmed') },
   'agency-check-confirmed': { seen: AGENCY, server: paymentBecomes(AGENCY, 'confirmed') },
   'check-ended': { seen: SOLO, server: NONE },
+  'solo-pay-processing': { seen: SOLO_DUE, server: SOLO },
+  'solo-pay-confirmed': { seen: SOLO_DUE, server: paymentBecomes(SOLO_DUE, 'confirmed') },
+  'agency-pay-confirmed': { seen: AGENCY_DUE, server: paymentBecomes(AGENCY_DUE, 'confirmed') },
+  'agency-pay-ended': { seen: AGENCY_DUE, server: NONE },
+  'agency-retry-ended': { seen: AGENCY_DUE, server: NONE, notOpened: true },
   'solo-confirmed': { seen: paymentBecomes(SOLO, 'confirmed') },
   'agency-confirmed': { seen: paymentBecomes(AGENCY, 'confirmed') },
   ended: { seen: NONE },
@@ -353,6 +361,14 @@ const PAYMENTS: readonly [PurchaseCase, string][] = [
   ['agency-not-opened', 'Agency yearly, Pay now did not open'],
 ];
 
+const STALE_PAY: readonly [PurchaseCase, string][] = [
+  ['solo-pay-processing', 'Pay now after the payment started processing: nothing to pay'],
+  ['solo-pay-confirmed', 'Solo monthly, Pay now after the payment was confirmed'],
+  ['agency-pay-confirmed', 'Agency yearly, Pay now after the payment was confirmed'],
+  ['agency-pay-ended', 'Agency yearly, Pay now after the purchase ended'],
+  ['agency-retry-ended', 'Agency yearly, Pay now did not open, then the purchase ended'],
+];
+
 export const PURCHASE_PAGES: readonly { name: string; states: readonly DemoLink[] }[] = [
   {
     name: 'Plan and billing, the Enterprise invoice still Due: read-only',
@@ -376,6 +392,7 @@ export const PURCHASE_PAGES: readonly { name: string; states: readonly DemoLink[
       at('solo-check-confirmed', 'Processing: Check again finds the payment confirmed'),
       at('agency-check-confirmed', 'Agency yearly, Processing: Check again finds it confirmed'),
       at('check-ended', 'Processing: Check again finds the purchase ended'),
+      ...STALE_PAY.map(([state, name]) => at(state, name)),
       at('solo-confirmed', 'Confirmed: on Solo'),
       at('agency-confirmed', 'Confirmed: on Agency, yearly'),
       at('ended', 'The purchase ended or was released: Free, and a fresh checkout'),
@@ -392,6 +409,7 @@ export const PURCHASE_PAGES: readonly { name: string; states: readonly DemoLink[
       at('solo-due', 'Two organisations with like names: London', `&org=london${COMPARE}`),
       at('solo-check-confirmed', 'Check again finds the payment confirmed', COMPARE),
       at('check-ended', 'Check again finds the purchase ended', COMPARE),
+      ...STALE_PAY.map(([state, name]) => at(state, name, COMPARE)),
       at('second-tab', 'Buy in a second tab: nothing new is started', COMPARE),
       at('ended', 'No purchase held: Buy on Solo and Agency', COMPARE),
     ],

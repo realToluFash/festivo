@@ -1,5 +1,5 @@
 import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { BillingCountryConfirmation } from '../components/BillingCountryConfirmation.tsx';
 import { ComparePriceLookup } from '../components/ComparePriceLookup.tsx';
@@ -143,12 +143,19 @@ export function ComparePlans({
   const noticeId = useId();
   const held = outstanding?.seen.held ?? null;
   const body = useRef<HTMLDivElement>(null);
+  const inDialog = useCallback(
+    (node: HTMLDivElement | null) => {
+      body.current = node;
+      node?.closest('.desk-dialog')?.setAttribute('lang', lang);
+    },
+    [lang],
+  );
   const heldTitle = useRef<HTMLParagraphElement>(null);
   const payHeld = useRef<HTMLButtonElement>(null);
   useLanding(outstanding, 'compare', {
     title: heldTitle,
     pay: payHeld,
-    heading: () => dialogTitle(body.current, lang),
+    heading: () => dialogTitle(body.current),
   });
   const onCompare = outstanding?.onCompare;
   useEffect(() => {
@@ -189,7 +196,7 @@ export function ComparePlans({
 
   return (
     <Dialog title={w.title} verb={null} dismiss={w.close} onDismiss={onClose} onConfirm={onClose}>
-      <div ref={body} className="cp" lang={outstanding == null ? undefined : lang}>
+      <div ref={inDialog} className="cp">
         {outstanding != null && <PurchaseOutcome control={outstanding} view="compare" />}
         {outstanding != null && held != null && (
           <OutstandingNotice
@@ -341,11 +348,10 @@ export function ComparePlans({
   );
 }
 
-function dialogTitle(inside: HTMLElement | null, lang: LegalLang): HTMLElement | null {
+function dialogTitle(inside: HTMLElement | null): HTMLElement | null {
   const title = inside?.closest('.desk-dialog')?.querySelector<HTMLElement>('.desk-nav-title');
   if (title == null) return null;
   title.tabIndex = -1;
-  title.lang = lang;
   title.classList.add('op-lands');
 
   return title;

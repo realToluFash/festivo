@@ -319,4 +319,83 @@ describe('an outstanding purchase (sc-223490)', () => {
     );
     expect(compare().querySelector('.op-outcome-line')?.getAttribute('aria-hidden')).toBe('true');
   });
+
+  const AGENCY = 'Agency (billed yearly)';
+  const stale = ['page', 'compare'].flatMap((view) =>
+    (
+      [
+        ['solo-pay-processing', SOLO, `The first payment for ${SOLO} is being confirmed.`, null],
+        [
+          'solo-pay-confirmed',
+          SOLO,
+          'Compare plans',
+          'Payment confirmed. Ìrè Events is now on Solo.',
+        ],
+        [
+          'agency-pay-confirmed',
+          AGENCY,
+          'Compare plans',
+          'Payment confirmed. Ìrè Events is now on Agency.',
+        ],
+        [
+          'agency-pay-ended',
+          AGENCY,
+          'Compare plans',
+          'This purchase has ended. Ìrè Events is still on Free.',
+        ],
+        [
+          'agency-retry-ended',
+          AGENCY,
+          'Compare plans',
+          'This purchase has ended. Ìrè Events is still on Free.',
+        ],
+      ] as const
+    ).map(([state, name, title, line]) => ({ view, state, name, title, line })),
+  );
+
+  it.each(stale)(
+    'offers no payment from a stale Pay now: $view, $state',
+    async ({ view, state, name, title, line }) => {
+      const inDialog = view === 'compare';
+      await opened(inDialog ? `${state}&plans=compare` : state);
+      pressIn(inDialog ? compare() : document.body, `Pay now for ${name}`);
+      await focused(line != null && !inDialog ? 'Your plan' : title);
+
+      expect(screen.queryByText(/The original transaction/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /^Pay( now for|,)/ })).toBeNull();
+      expect(document.querySelector('.op-outcome-line')?.textContent ?? null).toBe(line);
+      expect(screen.queryAllByRole('dialog')).toHaveLength(inDialog ? 1 : 0);
+    },
+  );
+
+  it('opens the original yearly transaction when a stale Pay now finds it failed', async () => {
+    await opened('agency-due&org=lagos');
+    press('It fails');
+    press(`Pay now for ${AGENCY}`);
+    const page = screen.getByText(/The original transaction/).closest('ul')?.textContent;
+
+    expect(page).toContain('txn_sample_first_payment');
+    expect(page).toContain('Celebrations, Lagos');
+    expect(page).toContain('Agency, yearly');
+    expect(page).toContain('Its payment now: Failed');
+  });
+
+  it.each(['es', 'fr', 'pt'])(
+    'puts the whole comparison dialog in its language, before and after Check again: %s',
+    async (lang) => {
+      await opened(`solo-check-confirmed&plans=compare&lang=${lang}`);
+      const dialog = screen.getByRole('dialog');
+      const langs = () =>
+        [dialog, ...dialog.querySelectorAll('.desk-nav-title, .desk-nav-cancel')].map((one) =>
+          one.closest('[lang]')?.getAttribute('lang'),
+        );
+      expect(langs()).toEqual([lang, lang, lang]);
+      fireEvent.click(dialog.querySelector('.op-go')!);
+      await waitFor(() => expect(dialog.querySelector('.op-outcome-line')).not.toBeNull(), {
+        timeout: 3000,
+      });
+
+      expect(langs()).toEqual([lang, lang, lang]);
+    },
+  );
 });

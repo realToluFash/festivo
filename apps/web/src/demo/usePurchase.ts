@@ -10,6 +10,7 @@ import {
   type View,
   isReadOnly,
   outcomeOf,
+  payable,
 } from './outstandingPurchase.ts';
 
 const READ_MS = 900;
@@ -74,6 +75,15 @@ export function usePurchase(start: PurchaseStart | undefined, copy: LegalLang) {
     setReloads((count) => count + 1);
   };
 
+  const show = (read: BillingRead, view: View) => {
+    const found = outcomeOf(read);
+    setSeen(read);
+    setAlready(false);
+    setOutcome(found == null ? null : { view, outcome: found });
+
+    return found == null ? 'title' : 'heading';
+  };
+
   return {
     copy,
     organisation: start.organisation,
@@ -102,20 +112,23 @@ export function usePurchase(start: PurchaseStart | undefined, copy: LegalLang) {
       setChecking(view);
       reading.current = window.setTimeout(() => {
         const read = latest.current ?? server;
-        const found = outcomeOf(read);
         const open = comparing.current ? 'compare' : 'page';
         const inNotice = document.activeElement?.closest('.op') != null;
         setChecking(null);
-        setSeen(read);
-        setAlready(false);
-        setOutcome(found == null ? null : { view: open, outcome: found });
+        const on = show(read, open);
         if (open === 'page' && view === 'compare' && !inNotice) return;
-        land(open, found == null ? 'title' : 'heading');
+        land(open, on);
       }, READ_MS);
     },
+    /** The original transaction is read before its page opens: one that can no longer be paid is answered as Check again answers it. */
     pay: (view: View) => {
       window.clearTimeout(opening.current);
       setNotOpened(null);
+      const on = show(server, view);
+      if (server.held == null || !payable(server.held)) {
+        land(view, on);
+        return;
+      }
       if (opens) {
         setHosted(view);
         return;

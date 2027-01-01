@@ -203,7 +203,7 @@ export function ProviderStandIn({ control }: { control: NonNullable<PurchaseCont
           : server.plan === 'free'
             ? 'not held'
             : `${server.plan}, confirmed`}
-        . The page sees a change on Check again or a reload.
+        . The page sees a change on Pay now, Check again or a reload.
       </p>
       {held != null &&
         PROVIDER.filter(([to]) => to !== held.payment).map(([to, name]) => (
@@ -245,8 +245,8 @@ const TRANSACTION = 'txn_sample_first_payment';
 
 export function OriginalPayment({ control }: { control: NonNullable<PurchaseControl> }) {
   const { hosted, server } = control;
-  const held = server.held ?? control.seen.held;
-  if (hosted == null || held == null) return null;
+  const held = server.held;
+  if (hosted == null || held == null || !payable(held)) return null;
   const back = (to: Payment | 'confirmed') => control.reload(paymentBecomes(server, to));
 
   return (
@@ -267,6 +267,7 @@ export function OriginalPayment({ control }: { control: NonNullable<PurchaseCont
             {held.interval == null ? '' : held.interval === 'month' ? ', monthly' : ', yearly'}, at
             its original terms
           </li>
+          <li>Its payment now: {held.payment === 'due' ? 'Due' : 'Failed'}</li>
         </ul>
         <div className="bl-demo-only">
           <p>Stand-ins for what happens inside the provider’s page, in the demo only.</p>
