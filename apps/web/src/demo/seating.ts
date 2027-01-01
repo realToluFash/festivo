@@ -984,6 +984,8 @@ function preferred([dx, dy]: Point): number {
 const RING_STEP = 10;
 const CLEAR_REACH = Math.ceil((PLACE_CLEAR + SEAT_NAME_ROOM) / RING_STEP);
 const NEAR_CELL = 100;
+/** How far from the pointer, in cm, a new item goes to keep every name clear; past it, the nearest spot that overlaps no item wins. */
+export const NAMES_REACH = 500;
 
 /** The boxes that an own box moved to a point could come within clear of, looked up by the point's cell, so a full room is not searched box by box at every point. */
 function nearOf(
@@ -1062,8 +1064,8 @@ function staysLegible(
   others: readonly Item[],
   room: Room,
   clearance: Clearance | undefined,
-): (x: number, y: number) => boolean {
-  if (clearance == null || clearance.zoomedOut === true) return () => true;
+): ((x: number, y: number) => boolean) | null {
+  if (clearance == null || clearance.zoomedOut === true) return null;
   const { drawnOf, namesKept } = clearance;
   const own = drawnOf({ ...item, x: 0, y: 0 });
   const theirs = others.map(drawnOf).flatMap(({ body, words }) => [body, ...words]);
@@ -1122,9 +1124,10 @@ export function nearestFree(
     Math.ceil(Math.max(room.w, room.l) / RING_STEP),
     Math.ceil((Math.max(reachX, reachY) + RING_STEP) / RING_STEP),
   );
-  let covering: Point | null = null;
 
-  function search(rings: number, allowed?: (x: number, y: number) => boolean): Point | null {
+  type Allowed = (x: number, y: number) => boolean;
+
+  function search(rings: number, allowed?: Allowed): Point | null {
     let free: Point | null = null;
     let freeRing = 0;
 
@@ -1141,7 +1144,7 @@ export function nearestFree(
 
         const roomy = crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR));
 
-        if (roomy && legible(x, y)) return [x, y];
+        if (roomy) return [x, y];
         if (free != null) continue;
         const moved = outlineAt(outline, x, y);
 
@@ -1150,8 +1153,6 @@ export function nearestFree(
             (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
           )
         ) {
-          if (allowed == null) covering ??= [x, y];
-          if (!legible(x, y)) continue;
           free = [x, y];
           freeRing = ring;
         }
@@ -1161,10 +1162,19 @@ export function nearestFree(
     return free;
   }
 
+  function named(rings: number, allowed?: Allowed): Point | null {
+    if (legible == null) return search(rings, allowed);
+    const near = (x: number, y: number) =>
+      Math.hypot(x - from[0], y - from[1]) <= NAMES_REACH &&
+      (allowed == null || allowed(x, y)) &&
+      legible(x, y);
+
+    return search(Math.min(rings, NAMES_REACH / RING_STEP), near) ?? search(rings, allowed);
+  }
+
   return (
-    (seen == null ? null : search(Math.min(last, seen.last), seen.at)) ??
-    search(last) ??
-    covering ??
+    (seen == null ? null : named(Math.min(last, seen.last), seen.at)) ??
+    named(last) ??
     within(item, room, from)
   );
 }

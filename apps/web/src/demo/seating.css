@@ -614,6 +614,13 @@
   stroke-dasharray: 5 3;
 }
 
+.st-row-span {
+  fill: none;
+  stroke: var(--colorInkSecondary);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+
 .st-placing .st-body.is-single {
   stroke-dasharray: 3 2.5;
 }

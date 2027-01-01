@@ -84,15 +84,14 @@ function covers(items: readonly Item[], s: number): Box[] {
   return items.map(drawnAt(s)).flatMap(({ chosen, words }) => [chosen, ...words]);
 }
 
-/** Where each feature's name is drawn, in cm: its centre, or the nearest spot in it that no item or its tint covers. */
+/** Where each feature's name is drawn, in cm: its centre or, from 50% zoom, the nearest spot in it that no item or its tint covers. */
 export function featureNames(
   features: readonly Feature[],
   items: readonly Item[],
   s: number,
   room: Room,
 ): ReadonlyMap<string, Point> {
-  const over = covers(items, s);
-
+  const over = detailOf(s) === 'out' ? [] : covers(items, s);
   const names = features.map((feature) => centredName(feature, s, room));
   const free = (box: Box) => !over.some((one) => meets(one, box));
 

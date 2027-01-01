@@ -893,6 +893,26 @@ function ringStacks(
   return stacks;
 }
 
+const SPAN_PAST_TAB = 5;
+
+/** Below 50%, where a row's seats aren't drawn, the floor they will take, to scale. Its near end shows past the badge, which stays 24 px wide. */
+function RowSpan({ item, s, ox, oy }: { item: Item; s: number; ox: number; oy: number }) {
+  const [ex, ey] = extent(item);
+  const left = Math.min(-ex * s, rowTabAt(item)[0] * s - 12 - SPAN_PAST_TAB);
+
+  return (
+    <rect
+      className="st-row-span"
+      transform={`translate(${f(ox + item.x * s)} ${f(oy + item.y * s)}) rotate(${item.rot})`}
+      x={f(left)}
+      y={f(-ey * s)}
+      width={f(ex * s - left)}
+      height={f(2 * ey * s)}
+      rx="3"
+    />
+  );
+}
+
 /** Where an item's name, and below 50% its fill bar and count, are written on the plan. */
 function nameBox(
   item: Item,
@@ -1403,6 +1423,9 @@ export function RoomDrawing({
       ))}
       {ghostAt != null && (
         <g className="st-placing" aria-hidden="true">
+          {detail === 'out' && ghostAt.kind === 'row' && (
+            <RowSpan item={ghostAt} s={s} ox={ox} oy={oy} />
+          )}
           <ItemDrawing
             plan={plan}
             item={ghostAt}

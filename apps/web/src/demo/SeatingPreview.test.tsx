@@ -8,7 +8,16 @@ import { resetSample } from './events.ts';
 import { clearanceAt, featureNames } from './placingClear.ts';
 import type { Box, Feature } from './roomFeatures.ts';
 import { drawnAt } from './SeatingRoom.tsx';
-import { type Item, type Kind, type Point, landing, samplePlan, snapTo } from './seating.ts';
+import { densePlan } from './printFeatures.ts';
+import {
+  type Item,
+  type Kind,
+  NAMES_REACH,
+  type Point,
+  landing,
+  samplePlan,
+  snapTo,
+} from './seating.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -184,6 +193,32 @@ describe('the placing preview (sc-224200)', () => {
     expect(document.querySelector('.st-item.is-faint')).toBeNull();
   });
 
+  it(
+    'outlines the whole row before the click once its seats are too small to draw',
+    SLOW,
+    async () => {
+      await seating('placing');
+      fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
+      hover([300, 300]);
+      expect(document.querySelector('.st-row-span')).toBeNull();
+      for (let i = 0; i < 12 && document.querySelector('.st-placing .st-chair') != null; i += 1) {
+        fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+        hover([300, 300]);
+      }
+      const span = document.querySelector('.st-placing .st-row-span')!;
+      const tab = document.querySelector('.st-placing .st-row-tab')!;
+      const [, cx] = /translate\((\S+)/u.exec(span.getAttribute('transform')!)!;
+      const left = Number(cx) + Number(span.getAttribute('x'));
+
+      expect(left).toBeLessThan(Number(tab.getAttribute('x')));
+      expect(left + Number(span.getAttribute('width'))).toBeGreaterThan(
+        Number(tab.getAttribute('x')) + Number(tab.getAttribute('width')),
+      );
+      press([300, 300]);
+      expect(document.querySelector('.st-row-span')).toBeNull();
+    },
+  );
+
   it('places on a room feature without choosing or focusing it', SLOW, async () => {
     await seating('rfPlan');
     fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
@@ -221,7 +256,7 @@ describe('landing', () => {
     }
   });
 
-  it.each([0.2, 0.53, 0.75, 1.5])(
+  it.each([0.53, 0.75, 1.5])(
     'covers no name, badge or item, and keeps its own name clear, at %s px a cm',
     (s) => {
       const drawnOf = drawnAt(s);
@@ -257,6 +292,38 @@ describe('landing', () => {
   };
   const overlaps = (a: Box, b: Box) => a.x1 > b.x0 && b.x1 > a.x0 && a.y1 > b.y0 && b.y1 > a.y0;
 
+  it('covers a name just above 50% only where no clear spot is within reach', () => {
+    const drawnOf = drawnAt(0.265);
+    const theirs = plan.items.map(drawnOf).flatMap(({ body, words }) => [body, ...words]);
+    const clear = (item: Item) => {
+      const { body, chosen, words } = drawnOf(item);
+
+      return (
+        [body, ...words].every(
+          (a) => a.x0 >= 0 && a.y0 >= 0 && a.x1 <= floor.room.w && a.y1 <= floor.room.l,
+        ) && [chosen, ...words].every((a) => !theirs.some((b) => overlaps(a, b)))
+      );
+    };
+    const steps = Array.from({ length: 21 }, (_, i) => (i - 10) * 50);
+    let covering = 0;
+
+    for (const kind of kinds)
+      for (const snap of [true, false])
+        for (const { x, y } of plan.items) {
+          const placed = landing(kind, floor, [x, y], 'metric', snap, { drawnOf });
+
+          if (clear(placed)) continue;
+          covering += 1;
+          const settle = (value: number) => (snap ? snapTo(value, 'metric') : value);
+          const spots = steps
+            .flatMap((dx) => steps.map((dy): Point => [settle(x + dx), settle(y + dy)]))
+            .filter(([sx, sy]) => Math.hypot(sx - x, sy - y) <= NAMES_REACH);
+
+          expect(spots.filter(([sx, sy]) => clear({ ...placed, x: sx, y: sy }))).toEqual([]);
+        }
+    expect(covering).toBeGreaterThan(0);
+  });
+
   it.each([true, false])(
     'lands a row on the Stage, whose name moves clear of it, snap %s',
     (snap) => {
@@ -272,6 +339,41 @@ describe('landing', () => {
       expect(Math.abs(y - 250)).toBeLessThan(150);
       for (const box of [chosen, ...words]) expect(overlaps(box, name)).toBe(false);
       expect(featureNames([stage], [], s, empty.room).get('stage')).toEqual([500, 250]);
+    },
+  );
+
+  it.each([0.2, 0.24])('leaves the Stage name at its centre below 50%%, at %s px a cm', (s) => {
+    const seat = landing('single', empty, [500, 250], 'metric', true);
+
+    expect(featureNames([stage], [seat], s, empty.room).get('stage')).toEqual([500, 250]);
+  });
+
+  it.each([true, false])(
+    'stays within reach of the pointer in a full room just above 50%%, snap %s',
+    (snap) => {
+      const full = densePlan();
+      const s = 0.26;
+      const w = 860 / s;
+      const h = 600 / s;
+      const left = Math.max(0, (full.room!.w - w) / 2);
+      const top = Math.max(0, (full.room!.l - h) / 2);
+      const view = { ox: -left * s, oy: -top * s, w: 860, h: 600, tools: [] };
+      const on = { items: full.items, room: full.room! };
+      const clearance = clearanceAt(s, full, on.room, view);
+
+      for (const kind of ['round', 'row', 'single'] as Kind[])
+        for (let i = 0; i < 20; i += 1) {
+          const at: Point = [
+            Math.min(on.room.w - 1, left + ((i * 0.618) % 1) * w),
+            Math.min(on.room.l - 1, top + ((i * 0.381 + 0.1) % 1) * h),
+          ];
+          const { x, y } = landing(kind, on, at, 'metric', snap, clearance);
+          const fit = landing(kind, on, at, 'metric', snap, { ...clearance, zoomedOut: true });
+
+          expect(Math.hypot(x - at[0], y - at[1])).toBeLessThanOrEqual(
+            Math.max(NAMES_REACH, Math.hypot(fit.x - at[0], fit.y - at[1])),
+          );
+        }
     },
   );
 
