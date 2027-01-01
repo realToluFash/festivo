@@ -84,7 +84,7 @@ export function PlanBillingA({
   const ended = isEnded(state);
   const [settled] = useState(() => ended && kept.settled());
   const [sample, setSample] = useState<Sample>(() =>
-    settled ? { ...sampleOf(state), standing: 'active' } : sampleOf(state),
+    ended && kept.active() ? { ...sampleOf(state), standing: 'active' } : sampleOf(state),
   );
   const [page, setPage] = useState(sample.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
@@ -226,8 +226,9 @@ export function PlanBillingA({
                   },
                   called: ORGANISATION,
                   comparing: params.get('plans') === 'compare' ? arrival : null,
-                  onPaid: () => {
-                    kept.paid();
+                  bought: kept.bought(),
+                  onPaid: (plan) => {
+                    kept.paid(plan);
                     setSample((was) => ({ ...was, standing: 'active' }));
                   },
                 })}

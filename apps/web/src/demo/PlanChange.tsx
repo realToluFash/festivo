@@ -37,6 +37,10 @@ function cutoffRead(renews: string, clock: PlanChangeStart['clock']): string {
   return new Date(Date.parse(renewalInstant(renews, clock)) - READ_BEFORE_MS).toISOString();
 }
 
+function firstRenewal(period: Period): string {
+  return period === 'year' ? NEXT_YEAR : NEXT_MONTH;
+}
+
 /** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
 export function PlanChange({
   start: from,
@@ -45,6 +49,7 @@ export function PlanChange({
   manages,
   tell,
   comparing,
+  bought = null,
   onPaid,
   meter,
   called,
@@ -56,7 +61,9 @@ export function PlanChange({
   tell: Tell;
   /** sc-222725: each arrival by `?plans=compare` by its own key, or null on a page opened without it; undefined leaves it to the state. */
   comparing?: string | null;
-  onPaid?: () => void;
+  /** The plan already paid for when the page opens, in place of the state's own. */
+  bought?: Buying | null;
+  onPaid?: (plan: Buying) => void;
   /** What the page under the comparison counts, where the state's own count is another organisation's. */
   meter?: Meter;
   called?: string;
@@ -65,7 +72,11 @@ export function PlanChange({
   const w = A_WORDS[lang];
   const cw = CREDITS_WORDS[lang];
   const pw = COMPARE_WORDS[lang];
-  const [start] = useState(() => startFor(from.state, manages, Date.now(), from.window));
+  const [start] = useState(() => {
+    const opens = startFor(from.state, manages, Date.now(), from.window);
+
+    return bought == null ? opens : { ...opens, ...bought, renews: firstRenewal(bought.period) };
+  });
   const [plan, setPlan] = useState(start.plan);
   const [planPaidAt, setPlanPaidAt] = useState(() =>
     start.paidAgo == null ? null : Date.now() - start.paidAgo,
@@ -246,18 +257,18 @@ export function PlanChange({
   };
 
   const planLands = () => {
-    const bought = buying?.plan ?? 'enterprise';
+    const landed = buying?.plan ?? 'enterprise';
     const on = buying?.period ?? 'month';
-    const until = on === 'year' ? NEXT_YEAR : NEXT_MONTH;
-    setPlan(bought);
-    onPaid?.();
+    const until = firstRenewal(on);
+    setPlan(landed);
+    onPaid?.({ plan: landed, period: on });
     setPeriod(on);
     setRenews(until);
     setBuying(null);
     setPlanPaidAt(null);
     setDowngraded(false);
     setSaid(
-      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[bought].prices[currency][on], currency, locale), renewsOn(until, locale, clock))}.`,
+      `${cw.yourPlan}: ${landed === 'enterprise' ? W.enterprise : pw.names[landed]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[landed].prices[currency][on], currency, locale), renewsOn(until, locale, clock))}.`,
     );
     focusLater(() => changePlan.current);
   };
@@ -524,6 +535,7 @@ export function PlanChange({
           onConfirm={closeHosted}
         >
           <HostedStandIn
+            {...(called != null && { called })}
             hosted={
               hosted === 'plan'
                 ? {

@@ -61,6 +61,7 @@ export function HostedStandIn({
   currency,
   catalogue = CATALOGUE,
   country,
+  called = 'Ire Events',
   locale,
   onPay,
   onFail,
@@ -72,6 +73,8 @@ export function HostedStandIn({
   catalogue?: Catalogue;
   /** The billing account's country, which Paddle's checkout opens with filled in. */
   country?: string;
+  /** The organisation as the page under the checkout names it. */
+  called?: string;
   locale: string;
   onPay: () => void;
   onFail: () => void;
@@ -79,7 +82,7 @@ export function HostedStandIn({
 }) {
   const passed: ReactNode[] =
     hosted.kind === 'update'
-      ? ['The customer: Ire Events’ billing account', 'The subscription']
+      ? [`The customer: ${called}’ billing account`, 'The subscription']
       : hosted.kind === 'plan'
         ? [
             `The catalogue item: ${COMPARE_WORDS.en.names[hosted.plan ?? 'enterprise']}, ${(hosted.period === 'year' ? COMPARE_WORDS.en.perYear : COMPARE_WORDS.en.perMonth)(money(catalogue[hosted.plan ?? 'enterprise'].prices[currency][hosted.period ?? 'month'], currency, locale))}`,
@@ -87,14 +90,14 @@ export function HostedStandIn({
             ...(country == null
               ? []
               : [`The address country: ${countryName(country, 'en')}, filled in`]),
-            'The customer: Ire Events’ billing account',
-            'The organisation: Ire Events',
+            `The customer: ${called}’ billing account`,
+            `The organisation: ${called}`,
           ]
         : [
             `The catalogue item: ${creditsWord(hosted.pack.credits, locale)}, ${money(hosted.pack.price[currency], currency, locale)}`,
             `The currency: ${currency}`,
-            'The customer: Ire Events’ billing account',
-            'The organisation: Ire Events',
+            `The customer: ${called}’ billing account`,
+            `The organisation: ${called}`,
           ];
 
   return (

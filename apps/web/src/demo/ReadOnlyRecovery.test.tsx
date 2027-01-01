@@ -22,6 +22,7 @@ async function opened(path: string) {
 
 const banner = () => document.querySelector<HTMLElement>('.ro-banner')!;
 const refusal = () => screen.getByRole('dialog', { name: TITLE });
+const yourPlan = () => document.querySelector<HTMLElement>('.cp-plan')!;
 const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: /Event name/ });
 
 describe('read-only after Enterprise ends (sc-222725)', () => {
@@ -178,7 +179,8 @@ describe('read-only after Enterprise ends (sc-222725)', () => {
   });
 
   it.each(['paid', 'settle'] as const)('lets the save through after %s', async (way) => {
-    kept[way]();
+    if (way === 'paid') kept.paid({ plan: 'solo', period: 'month' });
+    else kept.settle();
     await opened('read-only?state=endedCreate');
     expect(document.querySelector('.ro-banner')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create event' }));
@@ -208,9 +210,39 @@ describe('read-only after Enterprise ends (sc-222725)', () => {
   });
 
   it('leaves the contract’s invoice Due once a plan is paid', async () => {
-    kept.paid();
+    kept.paid({ plan: 'agency', period: 'year' });
     await opened('settings/plan-and-billing?state=invoices-contract-ended');
 
+    expect(within(screen.getByText('SOI-2026-0152').closest('tr')!).getByText('Due')).toBeDefined();
+    expect(document.querySelector('.ro-banner')).toBeNull();
+    expect(yourPlan().textContent).toMatch(/Agency.*a year/);
+  });
+
+  it('remembers the plan bought when Plan and billing is opened again', async () => {
+    const router = await opened(
+      'settings/plan-and-billing?state=invoices-contract-ended&plans=compare',
+    );
+    const plans = await screen.findByRole('dialog', { name: 'Compare plans' });
+    fireEvent.click(within(plans).getAllByRole('button', { name: /Buy Solo/ })[0]!);
+    const pay = await screen.findByRole('button', { name: 'Pay' });
+    const checkout = pay.closest<HTMLElement>('[role="dialog"]')!;
+    expect(within(checkout).getByText('The organisation: Ìrè Events')).toBeDefined();
+    expect(checkout.textContent).not.toContain('Ire Events');
+    fireEvent.click(pay);
+    expect(banner()).not.toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Webhook: the plan is paid' }));
+    expect(banner()).toBeNull();
+
+    await act(() => router.navigate('/demo/read-only?state=ended'));
+    await screen.findByRole('link', { name: 'New event' }, FIRST_LOAD);
+    expect(banner()).toBeNull();
+    await act(() =>
+      router.navigate('/demo/settings/plan-and-billing?state=invoices-contract-ended'),
+    );
+    await screen.findByText('SOI-2026-0152', {}, FIRST_LOAD);
+
+    expect(banner()).toBeNull();
+    expect(yourPlan().textContent).toMatch(/Solo.*a month/);
     expect(within(screen.getByText('SOI-2026-0152').closest('tr')!).getByText('Due')).toBeDefined();
   });
 

@@ -2,6 +2,7 @@ import i18next from 'i18next';
 
 import type { LegalLang } from './legal.ts';
 import { type NewTyped, FILLED, NO_PHOTO } from './newEvent.ts';
+import type { Buying } from './planChange.ts';
 import type { EventKey } from './today.ts';
 import { SAMPLE_PICTURE } from './hostCard.ts';
 
@@ -72,19 +73,22 @@ export function typedOf(form: Recovery['form']): NewTyped {
 let typed: NewTyped | null = null;
 let active = false;
 let settled = false;
+let bought: Buying | null = null;
 
 export const kept = {
   typed: () => typed,
   active: () => active,
   settled: () => settled,
+  bought: () => bought,
   keep: (form: NewTyped) => {
     typed = form;
   },
   given: () => {
     typed = null;
   },
-  paid: () => {
+  paid: (plan: Buying) => {
     active = true;
+    bought = plan;
   },
   /** The contract's invoice is paid, so its row reads Paid too. A plan paid for leaves it Due. */
   settle: () => {
@@ -95,5 +99,6 @@ export const kept = {
     typed = null;
     active = false;
     settled = false;
+    bought = null;
   },
 };
