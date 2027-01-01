@@ -4,6 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { Pressable as PlainPressable } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WINDOW_OVER } from '../components/viewsOut.ts';
 import { FootScroll, PhoneFoot, TabFade, useTouchesGoOn } from './phoneFoot.tsx';
 import { Pressable, usePressedRow, useWholeRow } from './pressedRow.tsx';
 
@@ -260,7 +261,7 @@ describe('a touch at the foot of a phone’s page (sc-190505)', () => {
     );
     stands('line', FADE_AT + 10, 48);
     expect(tap('line', FADE_AT + 20)).toEqual([]);
-    Object.defineProperty(named('menu'), 'tagName', { value: 'RN:ModalHostView' });
+    Object.defineProperty(named('menu'), 'tagName', { value: WINDOW_OVER });
 
     expect(tap('line', FADE_AT + 20)).toEqual(['line']);
   });

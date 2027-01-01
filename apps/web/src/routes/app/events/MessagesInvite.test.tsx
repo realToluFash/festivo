@@ -468,6 +468,7 @@ describe('The invitation in New message (sc-3971)', () => {
     const cover = page.querySelector('.mg-page-cover');
     expect(cover?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
     expect(cover?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
+    expect(cover?.querySelector('.mg-page-when')?.textContent).toBe('Fri, Nov 15 · 18:00');
     expect(within(page).getByText('Dress code: sunset.')).toBeTruthy();
   });
 

@@ -27,7 +27,7 @@ import { dayWords } from './automaticLines.ts';
 import type { Receipt } from './automaticReceipt.ts';
 import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
-import { longestWordAt } from './longestWord.ts';
+import { longestWordAt } from '../../kit/longestWord.ts';
 
 export const INK2 = tokens.colorInkSecondary;
 export const HEED = tokens.colorAttentionText;

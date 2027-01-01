@@ -1,6 +1,6 @@
 ---
 name: role-comments
-description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [dev] [dev2] [dev3] [dev4] [dev5] [bm] [lead] [ops] [cd] [l10n] [legal] [mkt] [studio], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
+description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [uxr] [dev] [dev2] [dev3] [dev4] [dev5] [bm] [lead] [ops] [cd] [l10n] [legal] [mkt] [studio], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
 user-invocable: false
 ---
 
@@ -14,6 +14,7 @@ anybody reading the story later can see what was asked and what was decided.
 | ---------- | --------------------------- | ----------------------------------------------------------------- |
 | `[pm]`     | `/soirely-product-manager`  | what the product does: scope, AC, an undecided state              |
 | `[ux]`     | `/soirely-designer`         | what a screen looks like, an artboard, a missing one              |
+| `[uxr]`    | `/soirely-design-lead`      | a design review: a round to judge, a finding, a design choice     |
 | `[dev]`    | `/soirely-developer`        | how it was built, a defect, a branch, a pull request              |
 | `[dev2]`   | `/soirely-developer dev2`   | the same, on a story labelled `dev2`                              |
 | `[dev3]`   | `/soirely-developer dev3`   | the same, on a story labelled `dev3`                              |
@@ -119,7 +120,8 @@ replied, and closed for each one that has.
 Two kinds of open comment wake nobody on their own, because the story's move already
 queues the role: the notes sq posts as it moves a story (a review passed or failed, a
 merge handed to QA), and a comment to the testers on a story in `Ready For QA`. The role
-reads them in its run on the story. So a tester is never asked to test a story that is
+reads them in its run on the story. The designer's `[uxr]` comment on a story in
+`Design Review` or `Demo Review` is the same: the move is the ask. So a tester is never asked to test a story that is
 already in `Ready For QA`: the move is the ask.
 
 ## 4. The inbox routine

@@ -350,6 +350,7 @@
 
 .mg-page-when {
   font: 600 13.5px/1.35 var(--fontFamily);
+  overflow-wrap: anywhere;
 }
 
 .mg .mg-page-figure {

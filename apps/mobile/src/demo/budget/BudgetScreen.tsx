@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { pastSides } from '../../components/bodyEdges.ts';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -254,7 +255,13 @@ function BudgetArea({
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const pinned =
     phone && view.page === 'payer' && canSend(m) ? (
-      <View style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceMd }]}>
+      <View
+        style={[
+          styles.pinned,
+          pastSides(tokens.spaceXxl, insets),
+          { bottom: foot + PHONE_TAB_BAR + tokens.spaceMd },
+        ]}
+      >
         <SendAction m={m} keyOf={view.key} onSend={onSend} />
       </View>
     ) : null;
@@ -328,6 +335,6 @@ function BudgetArea({
 }
 
 const styles = StyleSheet.create({
-  pinned: { position: 'absolute', left: tokens.spaceXxl, right: tokens.spaceXxl },
+  pinned: { position: 'absolute' },
   room: { height: 72 },
 });

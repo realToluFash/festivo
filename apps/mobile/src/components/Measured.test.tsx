@@ -15,9 +15,6 @@ vi.mock('react-native', () => ({
     return <div>{children}</div>;
   },
 }));
-vi.mock('./layerHooks.ts', () => ({
-  hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
-}));
 
 it('cuts all it holds as one view for Android’s keyboard focus, and leaves it its own height (WG-11, AD-14)', () => {
   const root = createRoot(document.createElement('div'));

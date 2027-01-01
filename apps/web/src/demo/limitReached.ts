@@ -576,7 +576,7 @@ export const LIMIT_PAGES: readonly {
     name: 'The lowest plan that lifts it, on Solo and Agency, and where paid plans are not sold (sc-181860)',
     states: [
       at('liveManage', 'Free at 2 live events, billing.manage: Solo allows 10, Buy Solo'),
-      at('guestManage', 'Free at 100 people: Solo has no limit, Buy Solo'),
+      at('guestManage', 'Free at 100 people: Solo allows 10,000, Buy Solo'),
       at('inviteManage', 'Free at 3 team seats: Agency allows 10, Buy Agency'),
       at('liveSolo', 'Solo at 10 live events, billing.manage: Agency allows 30, Move to Agency…'),
       at('liveSoloOther', 'Solo at 10 live events, anyone else: Agency named, Ask an owner'),

@@ -13,7 +13,7 @@ interface Jump {
   lands: () => void;
 }
 
-/** Takes the page to a place on it. Until it has come to rest there and focus has moved, `isGoing` says that a press belongs to the one that sent it. */
+/** Takes the page to a place on it. Until it has come to rest there and focus has moved, `isGoing` says that a press belongs to the one that sent it, and `settled` waits. */
 export function useJump({
   at,
   smooth,
@@ -25,13 +25,24 @@ export function useJump({
 }) {
   const going = useRef(false);
   const waits = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const told = useRef<(() => void)[]>([]);
   useEffect(() => () => clearTimeout(waits.current), []);
+  const ends = () => {
+    going.current = false;
+    for (const tell of told.current.splice(0)) tell();
+  };
 
   return {
     isGoing: () => going.current,
+    settled: () =>
+      going.current
+        ? new Promise<void>((tell) => {
+            told.current.push(tell);
+          })
+        : Promise.resolve(),
     stop: () => {
       clearTimeout(waits.current);
-      going.current = false;
+      ends();
     },
     go: ({ to, lands }: Jump) => {
       const first = to();
@@ -49,7 +60,7 @@ export function useJump({
           const stays = last === before || corrections === CORRECTIONS;
           if (stays || Math.abs(place - last) < LEAST) {
             lands();
-            going.current = false;
+            ends();
 
             return;
           }

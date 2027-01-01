@@ -5316,6 +5316,7 @@ describe('Write it once (sc-3960)', () => {
         selector: 'blockquote',
       }),
     ).toBeTruthy();
+    expect(document.querySelector('.mg-page-when')?.textContent).toBe('Fri, Jun 13 · 16:00');
   });
 
   it('previews as the first guest in To, A to Z, then as another, with the lines that say why', async () => {
@@ -5342,6 +5343,7 @@ describe('Write it once (sc-3960)', () => {
     expect(await screen.findByText('In English, the language you set for them.')).toBeTruthy();
     expect(screen.getByText('Bring a {plus one}', { selector: 'blockquote' })).toBeTruthy();
     const cover = (): Element | null => document.querySelector('.mg-page-cover');
+    expect(cover()?.querySelector('.mg-page-when')?.textContent).toBe('Fri, Nov 15 · 18:00');
     expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
     expect(cover()?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
     expect(
@@ -5370,6 +5372,7 @@ describe('Write it once (sc-3960)', () => {
       await screen.findByText('In French, the language they chose on their page.'),
     ).toBeTruthy();
     expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
+    expect(cover()?.querySelector('.mg-page-when')?.textContent).toBe('ven. 15 nov. · 18:00');
     expect(sent.some(({ line }) => line === 'GET /api/events/ev_1/messages/preview/g_kwame')).toBe(
       true,
     );

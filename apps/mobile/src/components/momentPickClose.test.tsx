@@ -41,7 +41,7 @@ vi.mock('react-native', () => {
         ref={ref}
         aria-label={props.accessibilityLabel}
         data-modal={props.accessibilityViewIsModal}
-        data-testid={props.testID ?? (props.onAccessibilityTap == null ? undefined : 'dimmed')}
+        data-testid={props.onAccessibilityTap == null ? props.testID : 'dimmed'}
         onClick={onPress}
       >
         {children}
@@ -56,6 +56,7 @@ vi.mock('react-native', () => {
       },
     },
     Pressable: Drawn,
+    ScrollView: ({ children }: ViewProps) => <div>{children}</div>,
     View: Drawn,
     StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
   };
@@ -90,6 +91,20 @@ vi.mock('../../modules/day-choice/index.ts', () => ({
     };
   },
 }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 20, right: 0, bottom: 0, left: 0 }),
+}));
+vi.mock('../layout/useWindowDimensions.ts', () => ({
+  useWindowDimensions: () => ({ width: 375, height: 667, fontScale: 1 }),
+}));
+vi.mock('./datePicker/CalendarScroll.tsx', () => ({
+  Covers: () => null,
+  Edges: () => null,
+  useScrolled: () => ({ moveTo: () => undefined }),
+}));
+vi.mock('./Measured.tsx', () => ({ Measured: () => null }));
+vi.mock('./ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('./settingsShell.ts', () => ({ useShellLayout: () => 'phone' }));
 vi.mock('./Field.tsx', () => ({ fieldStyles: {} }));
 vi.mock('./Screen.tsx', () => ({
   bothRefs: (held: { current: unknown }) => (view: unknown) => {
@@ -98,14 +113,22 @@ vi.mock('./Screen.tsx', () => ({
 }));
 vi.mock('./screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: (view: unknown) => phone.focus.push(view),
+  useScreenReaderOn: () => false,
 }));
 vi.mock('./SettingsParts.tsx', () => ({
   Pill: ({ onPress, testID }: { onPress: () => void; testID: string }) => (
     <button data-testid={testID} onClick={onPress} />
   ),
 }));
-vi.mock('./TapPressable.tsx', () => ({ TapPressable: () => null }));
-vi.mock('./Text.tsx', () => ({ Text: ({ children }: { children: ReactNode }) => children }));
+vi.mock('./TapPressable.tsx', () => ({
+  TapPressable: ({ onPress, testID }: ViewProps) => (
+    <button data-testid={testID} onClick={onPress} />
+  ),
+}));
+vi.mock('./Text.tsx', async () => ({
+  Text: ({ children }: { children: ReactNode }) => children,
+  TitleCap: (await import('react')).createContext(null),
+}));
 vi.mock('./Title.tsx', () => ({ CappedWholeWords: () => null }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 

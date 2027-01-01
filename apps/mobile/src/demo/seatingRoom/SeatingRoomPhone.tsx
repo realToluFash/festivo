@@ -19,7 +19,7 @@ import { fitting } from '../../kit/seatingActs.ts';
 import { type ListTab, tabRows } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { BandFirst, useKeptAsBandGoes } from '../BandPlace.tsx';
-import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { FootScroll, TabFade } from '../phoneFoot.tsx';
 import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
@@ -467,7 +467,7 @@ function PlanPage({
           testID="demo.seatingRoom.page"
         />
       </ScreenScroll.Provider>
-      {stays ? <View style={styles.edge} pointerEvents="none" /> : <TabFade />}
+      <TabFade />
     </View>
   );
 }
@@ -495,12 +495,4 @@ const styles = StyleSheet.create({
   heading: { gap: 4 },
   tabs: { paddingVertical: TABS_SPACE },
   afterTray: { paddingTop: 12 },
-  edge: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: EDGE_FADE,
-    backgroundImage: LOOK.foot,
-  },
 });

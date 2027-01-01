@@ -1,6 +1,6 @@
 import { type CalendarMonth, firstDayOfWeek, monthGrid } from '@soirely/domain';
 
-import { type Span, isInSight } from '../writeToGuests/wholeRows.ts';
+import { type Span, isInSight } from './inSight.ts';
 
 export const AWAY = 8;
 export const SIDE = 16;

@@ -915,6 +915,7 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
   if (first == null || second == null) throw new Error('no two rows to narrow between');
   const SHORT = 60;
   const TALLER = 160;
+  const ADD = 52;
   const inList = () => host.querySelector('[data-testid="list"] [data-testid="band"]') != null;
   const backOnline = () =>
     act(() => {
@@ -955,9 +956,10 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
   });
 
   it.each([
-    ['moves with it where it leaves no room', BAND_TALL + PINNED_TALL - 1, true],
-    ['stays over it where it does', BAND_TALL + PINNED_TALL, false],
+    ['moves with it where Add guest does not fit under it', BAND_TALL + ADD - 1, true],
+    ['stays over it where Add guest does', BAND_TALL + ADD, false],
   ])('and over a list with nobody on it yet: %s', (_does, room, moves) => {
+    laid.tall['demo.guestList.empty.first'] = ADD;
     laid.frame = room;
     draw('empty', 'phone', 'en', null, () => <p data-testid="notice" />);
     expect(all('band')).toEqual([]);
@@ -970,6 +972,49 @@ describe('the offline band over a list that is narrowed (sc-190518)', () => {
 
     expect([all('band').length, inList()]).toEqual([1, moves]);
     expect(all('notice')).toHaveLength(1);
+  });
+
+  it.each(
+    (
+      [
+        ['offlineNoMatch', 'noMatch.first'],
+        ['offlineEmpty', 'empty.first'],
+        ['offlineEmptyView', 'empty.words'],
+      ] as const
+    ).flatMap(([state, first]) => ([0, 1] as const).map((short) => [state, first, short] as const)),
+  )(
+    'goes by the first action, or the message with none: %s by %s, %d short',
+    (state, first, short) => {
+      laid.tall[`demo.guestList.${first}`] = 130;
+      laid.frame = BAND_TALL + 130 - short;
+      draw(state, 'phone');
+
+      expect(all(`demo.guestList.${first}`)).toHaveLength(1);
+      expect([all('band').length, inList()]).toEqual([1, short > 0]);
+    },
+  );
+
+  it.each([
+    ['is kept where Clear search fits under it', 0, 1],
+    ['gives way where it does not', 1, 0],
+  ])('and with nobody found the event’s line %s', (_does, short, kepts) => {
+    laid.tall['demo.guestList.noMatch.first'] = 130;
+    laid.frame = 2 + 18 + 130 + FADE - short;
+    draw('offlineNoMatch', 'phone');
+    scrolledTo(700);
+
+    expect(all(KEPT)).toHaveLength(kepts);
+  });
+
+  it('goes by the first row again once the search is cleared', () => {
+    laid.tall['demo.guestList.noMatch.first'] = 130;
+    laid.row = 500;
+    laid.frame = BAND_TALL + 130;
+    draw('offlineNoMatch', 'phone');
+    expect(inList()).toBe(false);
+    types('');
+
+    expect([all('band').length, inList()]).toEqual([1, true]);
   });
 
   it.each([

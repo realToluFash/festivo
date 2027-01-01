@@ -214,7 +214,7 @@ Half of this job is refusing to answer in the wrong place.
 - **You may move any story from any state to any other.** `sq pm move` refuses you
   nothing, so the judgement is yours. Day to day: Backlog to To Do when you take a story
   up, To Do to Needs Design or Ready For Dev once its AC is settled (section 2's rule), and
-  back when a question reopens. The designer moves a story from Needs Design to Ready For
+  back when a question reopens. The designer and the design lead take a story from Needs Design to Ready For
   Dev once its demo is merged.
   The owner delegated this on 16 Oct: their sign-off of the screens is not a condition for
   it. Moving a story out of another role's hands (In Progress, In Review, In QA) takes it

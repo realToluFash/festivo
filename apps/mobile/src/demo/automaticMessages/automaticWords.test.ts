@@ -163,19 +163,87 @@ describe('the host’s words', () => {
   });
 
   it('says which paid option did not save, and what it is still set to, in the settled words', () => {
-    expect(inEach(({ t }) => unsavedWords(t, 'beforeTexts', true))).toEqual([
+    expect(inEach(({ t }) => unsavedWords(t, 'beforeTexts', true, 'notSaved'))).toEqual([
       'Not saved. Also by SMS and WhatsApp is still on. Try again in Channels.',
       'No se ha guardado. La opción «Por SMS y WhatsApp» sigue activada. Vuelva a intentarlo en Canales.',
       `Non enregistré. L’option «${NB}Par SMS et WhatsApp${NB}» reste activée. Réessayez dans Canaux.`,
       'Não foi guardado. A opção «Por SMS e WhatsApp» continua ativada. Tente novamente em Canais.',
     ]);
-    expect(inEach(({ t }) => unsavedWords(t, 'remindersWhatsApp', false))).toEqual([
+    expect(inEach(({ t }) => unsavedWords(t, 'remindersWhatsApp', false, 'notSaved'))).toEqual([
       'Not saved. Also by WhatsApp is still off. Try again in Channels.',
       'No se ha guardado. La opción «También por WhatsApp» sigue desactivada. Vuelva a intentarlo en Canales.',
       `Non enregistré. L’option «${NB}Aussi par WhatsApp${NB}» reste désactivée. Réessayez dans Canaux.`,
       'Não foi guardado. A opção «Também por WhatsApp» continua desativada. Tente novamente em Canais.',
     ]);
   });
+
+  it.each([
+    [
+      'remindersSms',
+      false,
+      [
+        'SMS is still off. You need permission to turn it on.',
+        'El envío por SMS sigue desactivado. Necesita permiso para activarlo.',
+        'L’envoi par SMS reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+        'O envio por SMS continua desativado. É necessária permissão para o ativar.',
+      ],
+    ],
+    [
+      'remindersSms',
+      true,
+      [
+        'SMS is still on. You need permission to turn it off.',
+        'El envío por SMS sigue activado. Necesita permiso para desactivarlo.',
+        'L’envoi par SMS reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+        'O envio por SMS continua ativado. É necessária permissão para o desativar.',
+      ],
+    ],
+    [
+      'remindersWhatsApp',
+      false,
+      [
+        'WhatsApp is still off. You need permission to turn it on.',
+        'WhatsApp sigue desactivado. Necesita permiso para activarlo.',
+        'WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+        'O WhatsApp continua desativado. É necessária permissão para o ativar.',
+      ],
+    ],
+    [
+      'remindersWhatsApp',
+      true,
+      [
+        'WhatsApp is still on. You need permission to turn it off.',
+        'WhatsApp sigue activado. Necesita permiso para desactivarlo.',
+        'WhatsApp reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+        'O WhatsApp continua ativado. É necessária permissão para o desativar.',
+      ],
+    ],
+    [
+      'beforeTexts',
+      false,
+      [
+        'SMS and WhatsApp are still off. You need permission to turn them on.',
+        'El envío por SMS y WhatsApp sigue desactivado. Necesita permiso para activarlo.',
+        'L’envoi par SMS et WhatsApp reste désactivé. Vous n’avez pas l’autorisation de l’activer.',
+        'O envio por SMS e WhatsApp continua desativado. É necessária permissão para o ativar.',
+      ],
+    ],
+    [
+      'beforeTexts',
+      true,
+      [
+        'SMS and WhatsApp are still on. You need permission to turn them off.',
+        'El envío por SMS y WhatsApp sigue activado. Necesita permiso para desactivarlo.',
+        'L’envoi par SMS et WhatsApp reste activé. Vous n’avez pas l’autorisation de le désactiver.',
+        'O envio por SMS e WhatsApp continua ativado. É necessária permissão para o desativar.',
+      ],
+    ],
+  ] as const)(
+    'says what a role needs to change %s, on: %s, in the settled words (AM-25)',
+    (paid, on, words) => {
+      expect(inEach(({ t }) => unsavedWords(t, paid, on, 'notAllowed'))).toEqual(words);
+    },
+  );
 
   it('names the message as well where its card is out of sight', () => {
     expect(inEach(({ t }) => noticeWords(t, 'beforeTexts', true))).toEqual([
