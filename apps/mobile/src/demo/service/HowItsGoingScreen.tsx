@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Fragment, type RefObject, useRef, useState } from 'react';
+import { Fragment, type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -20,7 +20,9 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { fresh as freshQueue, goOnline, select } from '../queue/QueueModel.ts';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
+import { QueueTitled, useQueue } from '../queue/QueueScreen.tsx';
 import {
   type Alert,
   EVENT,
@@ -38,6 +40,7 @@ import {
   openGive,
   pause,
   people,
+  queueOf,
   sectionName,
   seed,
   serviceStateOf,
@@ -68,7 +71,9 @@ import {
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
+import { DESSERT_SINCE, countsQueue, countsSummary, hasDue } from './SectionCountsModel.ts';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
+import { COURSES } from './ServiceFireModel.ts';
 import { BACK_SIZE, serviceBackOf, serviceBackSize } from './serviceBack.ts';
 import { GOING_ORDER } from './serviceUprightLayout.ts';
 import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
@@ -182,6 +187,11 @@ function ServiceLead({
   const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [note, setNote] = useState<{ id: string; words: string } | null>(null);
   const [round, setRound] = useState(0);
+  const queue = useQueue(() => queueOf(start) ?? freshQueue());
+  const [queueOpen, setQueueOpen] = useState(false);
+  const queueOpener = useRef<ViewInstance | null>(null);
+  const hasQueue = queueOf(start) != null;
+  const phone = kind === 'phone';
   const opener = useRef<ViewInstance | null>(null);
   const runOpener = useRef<ViewInstance | null>(null);
   const can: Can = { online: s.online, manage: s.manage };
@@ -207,6 +217,18 @@ function ServiceLead({
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
+  const titled = (
+    <QueueTitled s={queue.s} apply={queue.apply} phone={phone} controls={queue.controls} />
+  );
+  const sectionQueue: RowQueue = {
+    selected: phone ? null : queue.s.selected,
+    onSelect: (id, row) => {
+      queueOpener.current = row;
+      queue.apply(select(queue.s, id));
+      setQueueOpen(true);
+    },
+    panel: phone ? null : titled,
+  };
   const strip = <Strip online={s.online} refused={s.give == null ? s.refused : ''} />;
 
   return (
@@ -252,8 +274,13 @@ function ServiceLead({
           {!upright && strip}
           {shown === 'service' && s.started && (
             <FireControls
-              key={`${round}-${s.online}-${s.manage}`}
-              course="Mains"
+              key={`${round}-${s.online}-${s.manage}-${s.summary.course.name}`}
+              course={s.summary.course.name}
+              line={
+                s.summary.course.name === 'Dessert'
+                  ? { of: COURSES.length, since: DESSERT_SINCE }
+                  : undefined
+              }
               number={s.summary.earlier.length + 1}
               manage={s.manage}
               online={s.online}
@@ -287,6 +314,7 @@ function ServiceLead({
               opener={opener}
               wide={wide}
               onChoose={choose}
+              queue={hasQueue ? sectionQueue : null}
             />
           ) : (
             <View style={shared.card}>
@@ -321,6 +349,7 @@ function ServiceLead({
             label="Start again"
             onPress={() => {
               setS(seed(start));
+              queue.setS(queueOf(start) ?? freshQueue());
               setNote(null);
               setRound((n) => n + 1);
             }}
@@ -328,14 +357,15 @@ function ServiceLead({
           />
           <SecondaryButton
             label={s.online ? 'Go offline' : 'Back online'}
-            onPress={() =>
+            onPress={() => {
               setS({
                 ...s,
                 online: !s.online,
                 refused: '',
                 runOut: s.runOut == null ? null : switchOnline(s.runOut, !s.online),
-              })
-            }
+              });
+              queue.setS(goOnline(queue.s, !s.online));
+            }}
             testID="service.demo.online"
           />
           <SecondaryButton
@@ -351,6 +381,16 @@ function ServiceLead({
             }}
             testID="service.demo.manage"
           />
+          {start === 'sectionServed' && s.summary.course.name === 'Mains' && (
+            <SecondaryButton
+              label="Everyone has had Mains, and the room moves to Dessert"
+              onPress={() => {
+                setS({ ...s, summary: countsSummary('Dessert') });
+                queue.setS(countsQueue('Dessert', queue.s));
+              }}
+              testID="service.demo.dessert"
+            />
+          )}
           {s.runOut?.runOut === true && (
             <SecondaryButton
               label="A guest arrives late and starts waiting"
@@ -370,6 +410,17 @@ function ServiceLead({
         scale={scale}
         language={language}
       />
+      {hasQueue && phone && (
+        <Sheet
+          open={queueOpen}
+          onClose={() => setQueueOpen(false)}
+          scrimLabel="Close the section"
+          opener={queueOpener}
+          testID="service.queue.sheet"
+        >
+          {titled}
+        </Sheet>
+      )}
       <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
       <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
     </View>
@@ -377,6 +428,13 @@ function ServiceLead({
 }
 
 type Note = { id: string; words: string } | null;
+
+/** The section Queue shows, as the product has it: beside Sections on a tablet on its side, under it upright, and on a phone a sheet the row opens. */
+interface RowQueue {
+  selected: Section['id'] | null;
+  onSelect: (id: Section['id'], row: ViewInstance | null) => void;
+  panel: ReactNode;
+}
 
 function Blocks({
   s,
@@ -386,6 +444,7 @@ function Blocks({
   opener,
   wide,
   onChoose,
+  queue = null,
 }: {
   s: ServiceState;
   apply: (next: ServiceState) => void;
@@ -394,6 +453,7 @@ function Blocks({
   opener: RefObject<ViewInstance | null>;
   wide: boolean;
   onChoose: (ref: ViewInstance | null) => void;
+  queue?: RowQueue | null;
 }) {
   const sum = shownSummary(s);
   const runAlert = s.runOut == null ? null : alertOf(s.runOut);
@@ -407,7 +467,7 @@ function Blocks({
         Sections with nobody first, then the most left for each person.
       </Text>
       {sum.sections.map((sec, i) => (
-        <SectionRow key={sec.id} s={s} sec={sec} first={i === 0} apply={apply} />
+        <SectionRow key={sec.id} s={s} sec={sec} first={i === 0} apply={apply} queue={queue} />
       ))}
     </View>
   );
@@ -510,7 +570,10 @@ function Blocks({
     return (
       <>
         {GOING_ORDER.map((b) => (
-          <Fragment key={b}>{parts[b]}</Fragment>
+          <Fragment key={b}>
+            {parts[b]}
+            {b === 'sections' && queue?.panel}
+          </Fragment>
         ))}
       </>
     );
@@ -524,6 +587,7 @@ function Blocks({
           {earlier}
         </View>
         <View style={styles.column} collapsable={false}>
+          {queue?.panel}
           {kitchen}
           {alerts}
         </View>
@@ -609,30 +673,63 @@ function SectionRow({
   sec,
   first,
   apply,
+  queue,
 }: {
   s: ServiceState;
   sec: Section;
   first: boolean;
   apply: (next: ServiceState) => void;
+  queue: RowQueue | null;
 }) {
+  const row = useRef<ViewInstance | null>(null);
   const ws = waitersOn(s.summary, sec.id);
+  const selected = queue?.selected === sec.id;
+  const title = (
+    <Text size={16} weight="semibold">
+      {`${sec.name} · ${people(sec.people)}`}
+    </Text>
+  );
   return (
-    <View style={[styles.section, !first && shared.sep]} testID={`service.section.${sec.id}`}>
-      <Text size={16} weight="semibold">
-        {`${sec.name} · ${people(sec.people)}`}
-      </Text>
-      <View style={shared.wrap}>
-        {sec.people === 0 && <Chip word="Nobody on it" paths={PATHS.nobody} />}
-        {sec.behind && <Chip word="Behind" paths={PATHS.behind} />}
-        <Text size={14} weight="medium" style={[shared.secondary, styles.number]}>
-          {`${sec.served} of ${sec.due}`}
-        </Text>
-        {sec.people > 0 && (
-          <Text size={14} weight="semibold" style={styles.number}>
-            {` · ${sec.leftEach} left each`}
-          </Text>
-        )}
-      </View>
+    <View
+      style={[styles.section, !first && shared.sep, selected && styles.sectionOn]}
+      testID={`service.section.${sec.id}`}
+    >
+      {queue == null ? (
+        title
+      ) : (
+        <Pressable
+          ref={row}
+          onPress={() => queue.onSelect(sec.id, row.current)}
+          accessibilityRole="button"
+          accessibilityLabel={`Show ${sec.name} in Queue`}
+          accessibilityState={{ selected }}
+          style={({ pressed }) => [styles.select, pressed && styles.pressed]}
+          testID={`service.select.${sec.id}`}
+        >
+          {title}
+          {selected && (
+            <View style={shared.wrap}>
+              <Chip word="Selected" paths={PATHS.check} />
+            </View>
+          )}
+        </Pressable>
+      )}
+      {(sec.people === 0 || sec.behind || hasDue(sec)) && (
+        <View style={shared.wrap}>
+          {sec.people === 0 && <Chip word="Nobody on it" paths={PATHS.nobody} />}
+          {sec.behind && <Chip word="Behind" paths={PATHS.behind} />}
+          {hasDue(sec) && (
+            <Text size={14} weight="medium" style={[shared.secondary, styles.number]}>
+              {`${sec.served} of ${sec.due}`}
+            </Text>
+          )}
+          {sec.people > 0 && hasDue(sec) && (
+            <Text size={14} weight="semibold" style={styles.number}>
+              {` · ${sec.leftEach} left each`}
+            </Text>
+          )}
+        </View>
+      )}
       {ws.map((w) => {
         const kind = lineKind(w);
         return (
@@ -997,6 +1094,15 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorControlBorder,
   },
   section: { gap: 6, paddingVertical: 10 },
+  sectionOn: {
+    marginHorizontal: -10,
+    paddingHorizontal: 10,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 2,
+    borderColor: tokens.colorAccent,
+    backgroundColor: tokens.colorAccentTint,
+  },
+  select: { gap: 6, minHeight: tokens.sizeHit, justifyContent: 'center' },
   waiter: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 4 },
   waiterText: { gap: 3 },
   kitchenHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
