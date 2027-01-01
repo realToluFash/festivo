@@ -11,10 +11,12 @@ import { freeMoveDate } from '../routes/app/settings/planChange.ts';
 import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
 import { NOW_WORDS } from './cancelNow.ts';
+import { catalogueCompareWords } from './catalogueCompareWords.ts';
 import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
+import type { LegalLang } from './legal.ts';
 import { CEILING } from './eventCeiling.ts';
 import { size } from './planBillingA.ts';
 
@@ -464,11 +466,12 @@ export function answerTalk(lastAt: number | null, at: number): TalkAnswer {
   return lastAt != null && at - lastAt < TALK_WINDOW_MS ? { already: lastAt } : { sent: at };
 }
 
-export function sentWhen(sentAt: number, now: number, locale: string, lang: Lang): string {
+export function sentWhen(sentAt: number, now: number, locale: string, lang: LegalLang): string {
   const day = (at: number) => new Date(at).toDateString();
   const time = writtenTime(new Date(sentAt), locale);
   const today = day(sentAt) === day(now);
   if (lang === 'fr') return `${today ? 'aujourd’hui' : 'hier'} à ${time}`;
+  if (lang !== 'en') return time;
 
   return `${today ? 'today' : 'yesterday'} at ${time}`;
 }
@@ -479,6 +482,17 @@ export function seesPlans(as: string | null, state: string | null): boolean {
 }
 
 type Words = (typeof COMPARE_WORDS)[Lang];
+
+const fromCatalogue = new Map<LegalLang, Words>();
+
+/** English and French as the demo words them; Spanish and Portuguese from the product's catalogue (sc-223490). */
+export function compareWords(lang: LegalLang): Words {
+  if (lang === 'en' || lang === 'fr') return COMPARE_WORDS[lang];
+  const words = fromCatalogue.get(lang) ?? catalogueCompareWords(lang, COMPARE_WORDS.en);
+  fromCatalogue.set(lang, words);
+
+  return words;
+}
 
 function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): string {
   if (amount === 'unlimited') return w.unlimited;
@@ -494,8 +508,8 @@ export function shownAmount(plan: PlanTerms, key: LimitKey): Amount {
   return key === 'peoplePerEvent' && own === 'unlimited' ? CEILING : own;
 }
 
-export function limitCell(plan: PlanTerms, key: LimitKey, locale: string, lang: Lang): string {
-  return amountWords(shownAmount(plan, key), key, locale, COMPARE_WORDS[lang]);
+export function limitCell(plan: PlanTerms, key: LimitKey, locale: string, lang: LegalLang): string {
+  return amountWords(shownAmount(plan, key), key, locale, compareWords(lang));
 }
 
 export function includes(plan: PlanTerms, feature: Feature): boolean {
@@ -528,9 +542,9 @@ export function priceText(
   currency: Currency,
   buyer: Buyer,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
 ): string {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   if (amount === 0) return money(0, currency, locale);
   if (buyer.withTax) return money(taxed(amount, buyer), currency, locale);
 
@@ -538,8 +552,8 @@ export function priceText(
 }
 
 /** The line under Compare plans' table: only where its prices are with tax, since a price before tax already says so. */
-export function taxLine(buyer: Buyer, lang: Lang): string | null {
-  return buyer.withTax ? COMPARE_WORDS[lang].taxIncluded[buyer.tax] : null;
+export function taxLine(buyer: Buyer, lang: LegalLang): string | null {
+  return buyer.withTax ? compareWords(lang).taxIncluded[buyer.tax] : null;
 }
 
 export interface PriceLines {
@@ -551,10 +565,10 @@ export function priceLines(
   plan: PlanTerms,
   currency: Currency,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
   buyer: Buyer = buyerOf(currency, false),
 ): PriceLines {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const month = priceText(plan.prices[currency].month, currency, buyer, locale, lang);
   if (plan.sales === 'contract') {
     return plan.fromLine
@@ -575,14 +589,14 @@ export function periodLines(
   period: Period,
   currency: Currency,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
   buyer: Buyer = buyerOf(currency, false),
 ): PriceLines {
   const price = plan.prices[currency];
   if (plan.sales === 'contract' || price.year === 0) {
     return priceLines(plan, currency, locale, lang, buyer);
   }
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const text = priceText(price[period], currency, buyer, locale, lang);
 
   return { main: period === 'month' ? w.perMonth(text) : w.perYear(text), under: null };
@@ -603,9 +617,9 @@ export function changesFor(
   current: PlanTerms,
   meter: Meter,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
 ): string[] {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   if (target.key === current.key) return [w.nothing];
   const n = (value: number) => count(value, locale);
   const amount = (plan: PlanTerms, key: LimitKey) => amountWords(plan.limits[key], key, locale, w);
@@ -785,7 +799,7 @@ export const COMPARE_WORDS = {
     priceFor: 'The price for your billing address',
     priceForLine: (billing: string, shown: string) =>
       `${billing} is the country of your billing address. The prices you were looking at were for another country: ${shown}.`,
-    youPay: 'You pay',
+    youPay: (plan: string) => `You pay: ${plan}`,
     backToPlans: 'Back to plans',
     buy: (plan: string) => `Buy ${plan}`,
     buyLine: (price: string) =>
@@ -973,7 +987,7 @@ export const COMPARE_WORDS = {
     priceFor: 'Le prix pour votre adresse de facturation',
     priceForLine: (billing: string, shown: string) =>
       `Pays de votre adresse de facturation : ${billing}. Les prix que vous regardiez étaient ceux d’un autre pays : ${shown}.`,
-    youPay: 'Vous payez',
+    youPay: (plan: string) => `Vous payez: ${plan}`,
     backToPlans: 'Retour aux forfaits',
     buy: (plan: string) => `Acheter ${plan}`,
     buyLine: (price: string) =>

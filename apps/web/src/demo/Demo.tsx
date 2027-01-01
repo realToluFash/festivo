@@ -25,6 +25,7 @@ import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
 import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
 import { BA_PAGES } from './billingAccount.ts';
+import { PURCHASE_PAGES } from './outstandingPurchase.ts';
 import { A_PAGES } from './planBillingA.ts';
 import { RATES_PAGES } from './messageRates.ts';
 import { TI_PAGES } from './taxInvoices.ts';
@@ -1072,6 +1073,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={BILLING_PAGES} />
           <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>
           <BoardPages pages={COMPARE_PAGES} />
+          <h3>
+            An outstanding Solo or Agency purchase, before and after the Enterprise invoice is paid
+            (sc-223490) · desktop, and 320 px in the four languages
+          </h3>
+          <BoardPages pages={PURCHASE_PAGES} />
           <h3>
             Enterprise on a contract, paid by Paddle’s invoice: the overdue banner, the staff form
             and the emails (sc-613) · desktop, the emails at 600 px

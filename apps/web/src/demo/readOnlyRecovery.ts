@@ -44,9 +44,11 @@ export function recoveryWords(lang: LegalLang) {
 export function recoveryPaths(
   sold: boolean,
   lang: LegalLang,
+  stays?: string,
 ): { invoices: string; compare: string | null } {
   const state = sold ? 'invoices-contract-ended' : 'invoices-contract-ended-unsold';
-  const page = `/demo/settings/plan-and-billing?state=${state}${lang === 'en' ? '' : `&lang=${lang}`}`;
+  const query = stays ?? `state=${state}${lang === 'en' ? '' : `&lang=${lang}`}`;
+  const page = `/demo/settings/plan-and-billing?${query}`;
 
   return {
     invoices: `${page}#${INVOICES_ID}`,
