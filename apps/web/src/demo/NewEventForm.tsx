@@ -127,6 +127,7 @@ export function NewEventForm({
   const [sending, setSending] = useState(() => state != null && SENDING_STATES.includes(state));
   const [lost, setLost] = useState<string | null>(null);
   const sends = useRef(0);
+  const copied = useRef(pictureOf(null, null));
   const timers = useRef<number[]>([]);
   const slowFirst = useRef(state === 'photoSending' || state === 'photoSendLost');
   const pressed = useRef(state === 'photoSendingCreating');
@@ -255,7 +256,10 @@ export function NewEventForm({
     url: string | null,
   ): void {
     if (whole) return change({ ...CHOSEN, picture: pictureOf(url, size) });
-    if (sentForCopy(file)) return send(state !== 'photoSendLost');
+    if (sentForCopy(file)) {
+      copied.current = pictureOf(url, size);
+      return send(state !== 'photoSendLost');
+    }
     sends.current += 1;
     setSending(false);
     change(size == null ? CHOSEN : { ...CHOSEN, picture: pictureOf(url, size) });
@@ -273,8 +277,11 @@ export function NewEventForm({
   function settle(mine: number, lands: boolean): void {
     if (mine !== sends.current) return;
     setSending(false);
-    if (lands) cover.setRefusal(null);
-    if (lands) return pressed.current ? setTyped((was) => ({ ...was, ...CHOSEN })) : change(CHOSEN);
+    if (lands) {
+      cover.setRefusal(null);
+      const landed = { ...CHOSEN, picture: copied.current };
+      return pressed.current ? setTyped((was) => ({ ...was, ...landed })) : change(landed);
+    }
     if (pressed.current) return setLost(W.uploadFailed);
     cover.setRefusal(W.uploadFailed);
   }
@@ -445,7 +452,7 @@ export function NewEventForm({
               onPosition={(position) => change({ position })}
               description={typed.described}
               onDescription={(described) => change({ described })}
-              guests={typed.guests === true}
+              guests={typed.guests}
               onGuests={(guests) => change({ guests })}
               tooLong={tried && coverRefusalOf(typed) != null}
               describeRef={describeRef}

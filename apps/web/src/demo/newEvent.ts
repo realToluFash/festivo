@@ -100,8 +100,8 @@ export interface NewTyped {
   position: number;
   described: string;
   /** sc-203585: the picture itself, and whether guests can open it whole. */
-  picture?: CoverPicture | null;
-  guests?: boolean;
+  picture: CoverPicture | null;
+  guests: boolean;
   start: Wall;
   end: Wall;
   venueName: string;
@@ -122,9 +122,7 @@ export const BLANK: NewTyped = {
   name: '',
   type: '',
   hosts: [''],
-  photo: false,
-  position: COVER_MIDDLE,
-  described: '',
+  ...NO_PHOTO,
   start: { date: '', time: '' },
   end: { date: '', time: '' },
   venueName: '',
@@ -137,9 +135,7 @@ export const FILLED: NewTyped = {
   name: 'Adaeze & Tunde’s wedding',
   type: 'wedding',
   hosts: ['Adaeze Obi', 'Tunde Bakare'],
-  photo: false,
-  position: COVER_MIDDLE,
-  described: '',
+  ...NO_PHOTO,
   start: { date: '2027-03-13', time: '14:00' },
   end: { date: '2027-03-13', time: '23:00' },
   venueName: 'The Savoy',
@@ -199,13 +195,12 @@ export function typedFor(state: NewEventState | null): NewTyped {
     case 'photoRefused':
       return { ...FILLED, photo: true };
     case 'whole':
-      return { ...FILLED, photo: true, picture: SAMPLE_PICTURE, guests: false };
+      return { ...FILLED, photo: true, picture: SAMPLE_PICTURE };
     case 'wholeSmall':
       return {
         ...FILLED,
         photo: true,
         picture: { ...SAMPLE_PICTURE, small: true },
-        guests: false,
       };
     case 'zoneVenue':
       return { ...FILLED, timeZone: VENUE_SPELLING };
