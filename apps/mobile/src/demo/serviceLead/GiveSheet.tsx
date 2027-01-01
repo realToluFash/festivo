@@ -88,7 +88,7 @@ export function GiveSheet({
                   accessibilityLabel={spoken([name, hand])}
                   testID={`lead.give.${id}`}
                 >
-                  <PersonDisc name={name} size={36} />
+                  <PersonDisc name={name} size={36} words={16} />
                   <View style={styles.words}>
                     <Words size={16} line={1.3} weight="semibold">
                       {name}

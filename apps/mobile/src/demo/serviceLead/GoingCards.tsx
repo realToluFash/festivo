@@ -70,7 +70,7 @@ export function NowCard({ course, counts }: { course: string; counts: GoingCount
     return tiles ? (
       <Heard key={key} said={`${word}, ${count}`} place={styles.grow} style={styles.tile}>
         <View style={styles.tileWord}>
-          <CountDisc of={key} words={14} />
+          <CountDisc of={key} />
           <Words size={14} line={1.3} weight="semibold" style={styles.grow}>
             {word}
           </Words>
@@ -82,8 +82,8 @@ export function NowCard({ course, counts }: { course: string; counts: GoingCount
     ) : (
       <Fragment key={key}>
         {index > 0 && <Hair inset={26} />}
-        <Heard said={`${word}, ${count}`} style={styles.count}>
-          <CountDisc of={key} />
+        <Heard said={`${word}, ${count}`} style={[styles.count, stacked && styles.high]}>
+          <CountDisc of={key} words={15} />
           <Words size={15} line={1.3} weight="semibold" style={styles.grow}>
             {word}
           </Words>
@@ -102,8 +102,11 @@ export function NowCard({ course, counts }: { course: string; counts: GoingCount
       <Meter parts={shown} />
       {tiles ? <View style={styles.tiles}>{rows}</View> : rows}
       {counts.notHere > 0 && (
-        <Heard said={`${notHere}, ${counts.notHere}`} style={styles.notHere}>
-          <StageDisc glyph="userX" colour={null} />
+        <Heard
+          said={`${notHere}, ${counts.notHere}`}
+          style={[styles.notHere, stacked && styles.high]}
+        >
+          <StageDisc glyph="userX" colour={null} words={15} />
           <Words size={15} line={1.3} weight="semibold" ink={INK2} style={styles.grow}>
             {notHere}
           </Words>
@@ -237,7 +240,7 @@ function Waiter({
 }) {
   const { t } = useSpeech();
   const { name, trays } = waiter;
-  const person = <PersonDisc name={name} />;
+  const person = <PersonDisc name={name} words={14.5} inset={4} />;
   if (trays.length === 0)
     return (
       <DiscRow disc={person} style={styles.waiter}>
@@ -436,13 +439,14 @@ function RunOutRow({ item, acts }: { item: GoingItem; acts: LeadActs }) {
 
 export function EarlierCard({ earlier }: { earlier: HowItsGoingRead['earlier'] }) {
   const { t } = useSpeech();
+  const stacked = useStacked();
 
   return (
     <Card testID="lead.earlier">
       <CardHead glyph="tick" colour={GREEN} title={t('service.going.earlier')} />
       {earlier.map(({ course, served, due, minutes }) => (
-        <View key={course.id} style={styles.earlier}>
-          <StageDisc glyph="tick" colour={GREEN} />
+        <View key={course.id} style={[styles.earlier, stacked && styles.high]}>
+          <StageDisc glyph="tick" colour={GREEN} words={15} />
           <Words size={15} line={1.3} weight="medium" figures accessible style={styles.grow}>
             {t('service.going.earlierLine', { course: course.name, served, due, count: minutes })}
           </Words>
@@ -715,6 +719,7 @@ const styles = StyleSheet.create({
   note: { paddingBottom: 2 },
   gap: { height: 10 },
   count: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  high: { minHeight: 0, alignItems: 'flex-start', paddingVertical: 8 },
   tiles: { flexDirection: 'row', gap: 8 },
   tile: {
     flexGrow: 1,

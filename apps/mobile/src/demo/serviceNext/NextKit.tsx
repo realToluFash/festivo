@@ -56,7 +56,13 @@ export function Card({
 }
 
 /** A mark beside words: as its row has it, and at larger text at the middle of the words' first line. */
-export function Beside(props: { words: number; line?: number; mark: number; children: ReactNode }) {
+export function Beside(props: {
+  words: number;
+  line?: number;
+  mark: number;
+  inset?: number;
+  children: ReactNode;
+}) {
   const stacked = useStacked();
 
   return (
