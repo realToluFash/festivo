@@ -11,7 +11,7 @@ import {
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useShell } from '../../components/settingsShell.ts';
+import { useShell, useShellLayout } from '../../components/settingsShell.ts';
 import { Row } from '../../components/Summary.tsx';
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -342,6 +342,7 @@ export function NeedsSection({
   open,
   onToggle,
   lines,
+  marks = { note: W.optional },
   refs,
   testID,
 }: {
@@ -351,10 +352,12 @@ export function NeedsSection({
   open: boolean;
   onToggle: () => void;
   lines: Partial<Record<NeedsField, string>>;
+  /** The word beside a ticked Other's own field, and beside the Private note. */
+  marks?: { other?: string | undefined; note?: string | undefined };
   refs?: NeedsRefs;
   testID: string;
 }) {
-  const wide = useShell().layout === 'landscape';
+  const wide = useShellLayout() === 'landscape';
   const head = needsHeadLine(needs);
   const recorded = needsChips(needs).length > 0;
 
@@ -407,6 +410,7 @@ export function NeedsSection({
               value: needs.otherAllergy,
               onChange: (otherAllergy) => onChange({ ...needs, otherAllergy }),
               error: lines.otherAllergy ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherAllergy}
             wide={wide}
@@ -424,6 +428,7 @@ export function NeedsSection({
               value: needs.otherDiet,
               onChange: (otherDiet) => onChange({ ...needs, otherDiet }),
               error: lines.otherDiet ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherDiet}
             wide={wide}
@@ -441,6 +446,7 @@ export function NeedsSection({
               value: needs.otherAccess,
               onChange: (otherAccess) => onChange({ ...needs, otherAccess }),
               error: lines.otherAccess ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherAccess}
             wide={wide}
@@ -449,7 +455,7 @@ export function NeedsSection({
           <View style={styles.tight}>
             <Field
               label={NW.privateNote}
-              pill={W.optional}
+              pill={marks.note}
               error={lines.note ?? null}
               help={NW.noteHint}
             >
@@ -500,6 +506,7 @@ function NeedsGroup<T extends string>({
     value: string;
     onChange: (value: string) => void;
     error: string | null;
+    pill: string | undefined;
   };
   otherRef: RefObject<TextInputInstance | null> | undefined;
   wide: boolean;
@@ -541,7 +548,7 @@ function NeedsGroup<T extends string>({
         ))}
       </View>
       {otherOn && (
-        <Field label={other.label} error={other.error}>
+        <Field label={other.label} pill={other.pill} error={other.error}>
           <TextField
             ref={field}
             value={other.value}

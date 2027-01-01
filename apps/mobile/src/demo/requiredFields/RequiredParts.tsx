@@ -1,15 +1,29 @@
-import { type ReactNode, type RefObject, useContext, useEffect } from 'react';
-import { Keyboard, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type ReactNode, type RefObject, useContext, useEffect, useRef } from 'react';
+import {
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 
 import { SelectBox } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { EventField } from '../../components/EventField.tsx';
 import { FocusEdge } from '../../components/Field.tsx';
+import {
+  fieldReshaped,
+  focusedField,
+  useFocusedFieldWatch,
+  watchFocusedFieldTyped,
+} from '../../components/focusedField.ts';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { bringIntoView } from '../../components/intoView.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { Text } from '../../components/Text.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type Summary, markOf } from './requiredFieldsRules.ts';
 
@@ -136,6 +150,51 @@ export function Ringed({ on, children }: { on: boolean; children: ReactNode }) {
       )}
     </View>
   );
+}
+
+/** At the accessibility text sizes a field with its label and help is taller than what the keys leave, so its box alone is kept in sight there; the help would come in its place. */
+export function TypedBox({ children }: { children: ReactNode }) {
+  const box = useRef<ViewInstance>(null);
+  const watch = useFocusedFieldWatch(box);
+  const alone = atAccessibilitySizes(useWindowDimensions().fontScale);
+
+  return (
+    <View
+      ref={box}
+      onLayout={watch.onLayout}
+      onFocus={(event) => {
+        if (!alone) return;
+        event.stopPropagation();
+        watch.onFocus();
+      }}
+      onBlur={(event) => {
+        if (!alone) return;
+        event.stopPropagation();
+        watch.onBlur();
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** How long after a character the form may still be changing height for it. */
+const TYPED_MS = 400;
+
+/** For the form's onContentSizeChange: typing that clears an error shortens the notice above the field, which moves it without laying it out again. A pick made elsewhere moves nothing. */
+export function useTypedStaysInSight(): () => void {
+  const typedAt = useRef(-Infinity);
+  useEffect(
+    () =>
+      watchFocusedFieldTyped(() => {
+        typedAt.current = Date.now();
+      }),
+    [],
+  );
+
+  return () => {
+    if (Date.now() - typedAt.current <= TYPED_MS) fieldReshaped(focusedField());
+  };
 }
 
 export interface Refusal {

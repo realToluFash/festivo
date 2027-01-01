@@ -7,6 +7,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,6 +15,7 @@ import { AlertLine } from '../../components/AlertLine.tsx';
 import { EventField } from '../../components/EventField.tsx';
 import { DoneLine, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { focusChecked } from '../../components/Field.tsx';
+import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { BoxField } from '../../components/MomentPick.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import {
@@ -23,6 +25,7 @@ import {
 import { Pill } from '../../components/SettingsParts.tsx';
 import { FocusedBodyScroll, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { saidInFullMs } from '../../kit/readOut.ts';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import {
   CoverPreview,
@@ -67,6 +70,8 @@ import {
   type Refusal,
   Ringed,
   Shown,
+  TypedBox,
+  useTypedStaysInSight,
 } from './RequiredParts.tsx';
 
 type Sheet = 'type' | 'zone' | 'currency';
@@ -129,6 +134,11 @@ export function NewEventRequired({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const staysInSight = useTypedStaysInSight();
+  const large = atAccessibilitySizes(useWindowDimensions().fontScale);
+  const keysUp = useKeysUp();
+  /** Create's whole label and the keys leave no room for the field between them, so it follows the form while they are up. */
+  const footScrolls = large && keysUp;
   const [typed, setTyped] = useState<NewTyped>(() => eventStart(start));
   const refusedStart = start === 'refused' || start === 'oneFixed';
   const [errors, setErrors] = useState<ShownErrors>(() =>
@@ -287,6 +297,24 @@ export function NewEventRequired({
           onClose: closeSheet,
         };
 
+  const createFoot = (
+    <View
+      style={
+        footScrolls
+          ? styles.footInBody
+          : [styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]
+      }
+    >
+      {foot != null && (
+        <ReadOut words={foot} answer={attempt}>
+          <AlertLine text={foot} />
+        </ReadOut>
+      )}
+      {created && <DoneLine text="Created. The demo stays on the form." size={14.5} />}
+      <Pill label={W.create} grows onPress={create} testID="required.newEvent.create" />
+    </View>
+  );
+
   return (
     <FocusedScreen
       open={open}
@@ -304,6 +332,7 @@ export function NewEventRequired({
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        onContentSizeChange={staysInSight}
       >
         <BringRefused refusal={refusal} />
         {summary != null && (
@@ -318,17 +347,19 @@ export function NewEventRequired({
               errorAttempt={attempt}
               help={say.nameCount(eventNameLength(typed.name))}
             >
-              <BoxField
-                ref={input('name')}
-                value={typed.name}
-                wrong={shown.name != null}
-                onChangeText={(name) => change({ name })}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('name')}
-                autoCorrect={false}
-                accessibilityLabel={W.eventName}
-                testID="required.newEvent.name"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('name')}
+                  value={typed.name}
+                  wrong={shown.name != null}
+                  onChangeText={(name) => change({ name })}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('name')}
+                  autoCorrect={false}
+                  accessibilityLabel={W.eventName}
+                  testID="required.newEvent.name"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
           <Shown shown={field('type')}>
@@ -369,24 +400,26 @@ export function NewEventRequired({
                 >
                   <View style={styles.row}>
                     <View style={styles.grow}>
-                      <BoxField
-                        ref={input(key)}
-                        onFocus={() => setRing(null)}
-                        onBlur={() => leave(key)}
-                        value={host.name}
-                        wrong={error != null}
-                        onChangeText={(name) =>
-                          change({
-                            hosts: typed.hosts.map((one) =>
-                              one.key === host.key ? { ...one, name } : one,
-                            ),
-                          })
-                        }
-                        autoCapitalize="words"
-                        autoCorrect={false}
-                        accessibilityLabel={label}
-                        testID={`required.newEvent.host.${at}`}
-                      />
+                      <TypedBox>
+                        <BoxField
+                          ref={input(key)}
+                          onFocus={() => setRing(null)}
+                          onBlur={() => leave(key)}
+                          value={host.name}
+                          wrong={error != null}
+                          onChangeText={(name) =>
+                            change({
+                              hosts: typed.hosts.map((one) =>
+                                one.key === host.key ? { ...one, name } : one,
+                              ),
+                            })
+                          }
+                          autoCapitalize="words"
+                          autoCorrect={false}
+                          accessibilityLabel={label}
+                          testID={`required.newEvent.host.${at}`}
+                        />
+                      </TypedBox>
                     </View>
                     {typed.hosts.length > 1 && (
                       <TextAction
@@ -468,17 +501,19 @@ export function NewEventRequired({
               error={lineOf('venueName')}
               errorAttempt={attempt}
             >
-              <BoxField
-                ref={input('venueName')}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('venueName')}
-                value={typed.venueName}
-                wrong={shown.venueName != null}
-                onChangeText={(venueName) => change({ venueName })}
-                autoCorrect={false}
-                accessibilityLabel={W.venueName}
-                testID="required.newEvent.venueName"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('venueName')}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('venueName')}
+                  value={typed.venueName}
+                  wrong={shown.venueName != null}
+                  onChangeText={(venueName) => change({ venueName })}
+                  autoCorrect={false}
+                  accessibilityLabel={W.venueName}
+                  testID="required.newEvent.venueName"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
           <Shown shown={field('venueAddress')}>
@@ -488,17 +523,19 @@ export function NewEventRequired({
               error={lineOf('venueAddress')}
               errorAttempt={attempt}
             >
-              <BoxField
-                ref={input('venueAddress')}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('venueAddress')}
-                value={typed.venueAddress}
-                wrong={shown.venueAddress != null}
-                onChangeText={(venueAddress) => change({ venueAddress })}
-                autoCorrect={false}
-                accessibilityLabel="Address"
-                testID="required.newEvent.venueAddress"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('venueAddress')}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('venueAddress')}
+                  value={typed.venueAddress}
+                  wrong={shown.venueAddress != null}
+                  onChangeText={(venueAddress) => change({ venueAddress })}
+                  autoCorrect={false}
+                  accessibilityLabel="Address"
+                  testID="required.newEvent.venueAddress"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
           <Shown shown={field('arrivalNote')}>
@@ -509,17 +546,19 @@ export function NewEventRequired({
               errorAttempt={attempt}
               help="Guests read this before they arrive."
             >
-              <BoxField
-                ref={input('arrivalNote')}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('arrivalNote')}
-                value={typed.note}
-                wrong={shown.arrivalNote != null}
-                onChangeText={(note) => change({ note })}
-                multiline
-                accessibilityLabel="Arrival note"
-                testID="required.newEvent.note"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('arrivalNote')}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('arrivalNote')}
+                  value={typed.note}
+                  wrong={shown.arrivalNote != null}
+                  onChangeText={(note) => change({ note })}
+                  multiline
+                  accessibilityLabel="Arrival note"
+                  testID="required.newEvent.note"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
         </Part>
@@ -567,16 +606,9 @@ export function NewEventRequired({
             </EventField>
           </Shown>
         </Part>
+        {footScrolls && createFoot}
       </FocusedBodyScroll>
-      <View style={[styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]}>
-        {foot != null && (
-          <ReadOut words={foot} answer={attempt}>
-            <AlertLine text={foot} />
-          </ReadOut>
-        )}
-        {created && <DoneLine text="Created. The demo stays on the form." size={14.5} />}
-        <Pill label={W.create} onPress={create} testID="required.newEvent.create" />
-      </View>
+      {!footScrolls && createFoot}
     </FocusedScreen>
   );
 }
@@ -597,6 +629,7 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   grow: { flex: 1, minWidth: 0 },
+  footInBody: { gap: 8 },
   foot: {
     gap: 8,
     paddingTop: 12,
