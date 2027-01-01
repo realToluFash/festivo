@@ -17,7 +17,6 @@ import {
   guestReadLine,
   guestStart,
   hostsRequired,
-  refusedOffset,
   SERVER_REFUSED_MOBILE,
   serverRefusesMobile,
   stateOf,
@@ -239,25 +238,5 @@ describe('the server stand-in for Mobile (sc-190501)', () => {
     expect(serverRefusesMobile(SERVER_REFUSED_MOBILE)).toBe(true);
     expect(serverRefusesMobile('+44 1632 960000')).toBe(true);
     expect(serverRefusesMobile('')).toBe(false);
-  });
-});
-
-describe('the scroll of a refused save', () => {
-  const summary = { contentY: 20, height: 80 };
-  const field = { contentY: 120, height: 100, offset: 600, shown: 400, margin: 16 };
-
-  it('shows the summary with the field where both fit', () => {
-    expect(refusedOffset(field, summary)).toBe(4);
-    expect(refusedOffset({ ...field, shown: 200 }, summary)).toBe(20);
-  });
-
-  it('shows the field alone where they do not fit, or nothing is missing', () => {
-    expect(refusedOffset({ ...field, shown: 190 }, summary)).toBe(104);
-    expect(refusedOffset({ ...field, contentY: 900, offset: 1200 }, summary)).toBe(884);
-    expect(refusedOffset(field, null)).toBe(104);
-  });
-
-  it('holds with the field already in sight', () => {
-    expect(refusedOffset({ ...field, offset: 110 }, summary)).toBeNull();
   });
 });

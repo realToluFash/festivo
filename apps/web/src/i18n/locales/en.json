@@ -10621,6 +10621,7 @@
     "banner": "Read-only until the payment is made. Live events are running normally.",
     "contractOverdue_one": "Your invoice for {{amount}} is {{count, number}} day overdue. After {{readOnlyDate}}, {{organisation}} becomes read-only. Live events will keep running.",
     "contractOverdue_other": "Your invoice for {{amount}} is {{count, number}} days overdue. After {{readOnlyDate}}, {{organisation}} becomes read-only. Live events will keep running.",
+    "planGuidance": "Access is restored once payment for the new plan is confirmed. The Enterprise contract invoice is still due.",
     "update": "Update payment method",
     "running": "Running normally"
   },

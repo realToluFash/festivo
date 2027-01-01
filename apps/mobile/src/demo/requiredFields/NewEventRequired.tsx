@@ -202,7 +202,7 @@ export function NewEventRequired({
   function focusFirst(key: string, told: string) {
     if (!PICKERS.has(key)) {
       focusChecked({ current: views.inputs.get(key) ?? null });
-      setRefusal({ shown: shownOf(key), keep: summaryView, settled: () => {} });
+      setRefusal({ shown: shownOf(key), summary: summaryView, settled: () => {} });
       return;
     }
     const closing = Keyboard.isVisible();
@@ -220,7 +220,8 @@ export function NewEventRequired({
     setRing(box);
     setRefusal({
       shown: shownOf(key),
-      keep: summaryView,
+      summary: summaryView,
+      closing,
       settled: () => {
         clearTimeout(toPicker.current);
         toPicker.current = setTimeout(

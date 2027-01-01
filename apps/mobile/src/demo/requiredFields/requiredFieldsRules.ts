@@ -7,7 +7,6 @@ import {
   problemsOf,
 } from '@soirely/domain';
 
-import { type InContent, type InScroll, offsetIntoView } from '../../kit/keyboard.ts';
 import { W } from '../events/EventsWords.ts';
 import { BLANK, FILLED, type NewTyped, draftOf } from '../events/NewEventModel.ts';
 import {
@@ -388,15 +387,4 @@ export function formOf(value: string | undefined): RequiredForm | null {
 
 export function stateOf(value: string | undefined): RequiredState {
   return STATES.find((state) => state === value) ?? 'start';
-}
-
-/** Where a refused save scrolls to: nowhere with the field in sight, to the summary and the field where both fit, else to the field. */
-export function refusedOffset(field: InScroll, summary: InContent | null): number | null {
-  const to = offsetIntoView(field);
-  if (to == null || summary == null) return to;
-  const height = field.contentY + field.height - summary.contentY;
-  if (height > field.shown) return to;
-  const margin = Math.min(field.margin, (field.shown - height) / 2);
-
-  return offsetIntoView({ ...field, contentY: summary.contentY, height, margin }) ?? to;
 }

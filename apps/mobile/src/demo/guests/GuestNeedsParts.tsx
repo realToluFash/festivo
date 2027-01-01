@@ -11,7 +11,7 @@ import {
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useShell, useShellLayout } from '../../components/settingsShell.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { Row } from '../../components/Summary.tsx';
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -118,7 +118,7 @@ export function GroupField({
 
 /** The picker's frame, as sc-3785's overlays: a bottom sheet on phone, a centred dialog on tablet portrait, docked at the right edge in landscape. */
 export function GroupLayer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const layout = useShell().layout;
+  const layout = useShellLayout();
 
   return (
     <View

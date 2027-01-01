@@ -11378,6 +11378,7 @@
     "contractOverdue_one": "Votre facture de {{amount}} a {{count, number}} jour de retard. Après le {{readOnlyDate}}, {{organisation}} passera en lecture seule. Les événements publiés continueront de fonctionner.",
     "contractOverdue_other": "Votre facture de {{amount}} a {{count, number}} jours de retard. Après le {{readOnlyDate}}, {{organisation}} passera en lecture seule. Les événements publiés continueront de fonctionner.",
     "contractOverdue_many": "Votre facture de {{amount}} a {{count, number}} de jours de retard. Après le {{readOnlyDate}}, {{organisation}} passera en lecture seule. Les événements publiés continueront de fonctionner.",
+    "planGuidance": "L’accès sera rétabli dès la confirmation du paiement du nouveau forfait. La facture du contrat Enterprise reste à payer.",
     "update": "Mettre à jour le moyen de paiement",
     "running": "Fonctionne normalement"
   },
