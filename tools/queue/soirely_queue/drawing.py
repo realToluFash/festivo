@@ -6,7 +6,7 @@ Claude account, in ux's checkout, and the manager stops it once the story is off
 import subprocess
 import time
 
-from . import background, machine, permissions, runlog, store
+from . import background, machine, permissions, roles, runlog, store
 from . import sessions as worker_sessions
 
 WORKER = "ux-draw"
@@ -111,7 +111,8 @@ def tick(db, home, config, values, platform, now=None, say=print, run=subprocess
                                 f"{outcome}; it stays on the list for /soirely-designer")
         store.set_meta(db, "drawing", None)
         return say(f"{WORKER}: {outcome}")
-    waiting = [d for d in listed if tries.get(str(d["story_id"]), 0) < MAX_TRIES]
+    waiting = [d for d in listed if tries.get(str(d["story_id"]), 0) < MAX_TRIES
+               and not roles.owner_draws(store.story(db, d["story_id"]))]
     if not waiting:
         return None
     drawing = waiting[0]

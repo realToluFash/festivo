@@ -1,0 +1,280 @@
+/* sc-221904: a guest's own page on a computer after answering, where Soirely Guest is offered */
+
+.gaw {
+  box-sizing: border-box;
+  min-height: 100vh;
+  background: var(--colorInset);
+  color: var(--colorInk);
+  font-family: var(--fontFamily);
+}
+
+.gaw-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+  padding: 0 40px;
+}
+
+.gaw-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.gaw-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--colorInkSecondary);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.gaw-main {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 560px 440px;
+  gap: 64px;
+  align-items: start;
+  justify-content: center;
+  padding: 36px 40px 64px;
+}
+
+.gaw-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.gaw-cover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 380px;
+  overflow: hidden;
+  border-radius: 28px;
+}
+
+.gaw-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gaw-cover-words {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 58px 30px 30px;
+  background: linear-gradient(
+    rgb(11 51 41 / 0%),
+    rgb(11 51 41 / 85%) 22%,
+    rgb(11 51 41 / 97%) 40%,
+    rgb(11 51 41)
+  );
+  color: var(--colorInkOnDark);
+}
+
+.gaw-cover-words h1 {
+  margin: 0 0 5px;
+  font-weight: 700;
+  font-size: 42px;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.gaw-cover-words p {
+  margin: 0;
+  color: rgb(255 255 255 / 88%);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.gaw-cover-words .gaw-event {
+  color: var(--colorInkOnDark);
+  font-weight: 600;
+  font-size: 24px;
+}
+
+.gaw-cover-words .gaw-when {
+  color: var(--colorInkOnDark);
+  font-weight: 600;
+}
+
+.gaw-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--colorCard);
+  box-shadow:
+    0 1px 2px rgb(20 22 28 / 4%),
+    0 8px 24px rgb(20 22 28 / 5%);
+}
+
+.gaw-card.is-offer {
+  gap: 10px;
+  box-shadow: inset 0 0 0 1px var(--colorBorder);
+}
+
+.gaw-card h2 {
+  margin: 0;
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.gaw-card.is-offer h2 {
+  font-size: 17px;
+  letter-spacing: 0;
+}
+
+.gaw-card p {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.gaw-card .gaw-coming {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--colorInk);
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.gaw-coming path {
+  fill: none;
+  stroke: var(--colorCard);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.gaw-card .gaw-place {
+  color: var(--colorInk);
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.gaw-from {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--colorInset);
+}
+
+.gaw-from h3 {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.gaw-card .gaw-from p {
+  color: var(--colorInk);
+}
+
+.gaw-button {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 10px 18px;
+  border: 1px solid var(--colorControlBorder);
+  border-radius: 25px;
+  background: var(--colorCard);
+  color: var(--colorInk);
+  font: 600 16px / 1.25 var(--fontFamily);
+  cursor: pointer;
+}
+
+.gaw-button:hover {
+  background: var(--colorInset);
+}
+
+.gaw-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.gaw-pair .gaw-button {
+  font-size: 15px;
+}
+
+.gaw-offer-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gaw-app {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, var(--colorCard), var(--colorInsetBorder));
+  box-shadow: inset 0 0 0 1px var(--colorControlBorder);
+}
+
+.gaw-text {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--colorAccentText);
+  font: 600 15px / 1.25 var(--fontFamily);
+  cursor: pointer;
+}
+
+.gaw-text:hover {
+  text-decoration: underline;
+}
+
+.gaw-card h2:focus-visible,
+.gaw-button:focus-visible,
+.gaw-text:focus-visible {
+  outline: 2px solid var(--colorAccentText);
+  outline-offset: 2px;
+}
+
+.gaw-note {
+  margin: 0;
+  padding: 14px 18px;
+  border: 1.5px dashed var(--colorFieldBorder);
+  border-radius: 16px;
+  color: var(--colorInkSecondary);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.gaw-note.is-empty {
+  padding: 0;
+  border: 0;
+}
+
+@media (width <= 1140px) {
+  .gaw-main {
+    grid-template-columns: minmax(0, 560px);
+    gap: 20px;
+  }
+}

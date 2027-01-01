@@ -498,7 +498,7 @@ export function EventScreen({
   const body =
     event != null ? (
       area === 'overview' && outside != null && readsOverview(outside.role) ? (
-        <Arrived style={styles.stack}>
+        <Arrived style={styles.bareStack}>
           {kind === 'tabletLandscape' && <AssistantAtPaneTop />}
           <OutsideOverview
             event={event}
@@ -923,7 +923,7 @@ export function EventScreen({
         <UnofferedFocus style={styles.fill} headId={area === 'overview' ? BELL_ROW_END : undefined}>
           <Screen
             edges={bodyEdges(kind)}
-            topUnderBand={phone && bare ? 18 : undefined}
+            topUnderBand={bare && kind !== 'tabletLandscape' ? 18 : undefined}
             contentStyle={{
               ...(phone
                 ? cardNamed
@@ -938,6 +938,7 @@ export function EventScreen({
               ...(underAreaTitle ? AREA_UNDER_TITLE[kind] : null),
               ...(phoneStaffTitle ? styles.phoneStaff : null),
               ...(phone && !top.inEvent ? LIST_EDGES.phone : null),
+              ...(bare && kind === 'tabletPortrait' ? styles.bareUpright : null),
             }}
           >
             {kind === 'tabletLandscape' && cardNamed && refreshing}
@@ -1189,6 +1190,8 @@ const AREA_UNDER_TITLE = StyleSheet.create({
 
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceMd },
+  bareStack: { gap: 18 },
+  bareUpright: { paddingTop: tokens.spaceXl },
   comingStack: { gap: 18 },
   coming: {
     gap: tokens.spaceXxs,

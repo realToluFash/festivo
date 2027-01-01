@@ -90,7 +90,7 @@ const COMPARISON = {
       listPricePublished: true,
       price: { month: 24900, year: 249000 },
       basePrice: { month: 24900, year: 249000 },
-      limits: { liveEvents: null, peoplePerEvent: null, teamSeats: null, ...AMOUNTS },
+      limits: { liveEvents: null, peoplePerEvent: 10_000, teamSeats: null, ...AMOUNTS },
       features: ['audit_log'],
       changes: {
         eventsOver: null,

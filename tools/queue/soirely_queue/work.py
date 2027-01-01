@@ -958,7 +958,7 @@ def waits_on(story, pr):
         named = f"sc-{pr['story_id']} is not in Shortcut" if pr["story_id"] \
             else "no sc-N in its branch or title"
         return None, f"a story ({named})"
-    role = builder(story, pr)
+    role = "owner" if design_pr(pr) and R.owner_draws(story) else builder(story, pr)
     verdict = latest_verdict(pr)
     covered = covers(verdict, pr["head_sha"], pr.get("carried"))
     passed = covered and verdict["verdict"] == "pass"
@@ -1024,11 +1024,19 @@ def finishing_first(items, stories):
     return items
 
 
+def left_to_the_owner(items, stories):
+    """Drops ux's work on the epics the owner's design session draws, its comments and pull
+    requests included. A merge stays: sq makes it, and nobody else would."""
+    owners = {s["id"] for s in stories if R.owner_draws(s)}
+    return [item for item in items if item["pool"] != "ux" or item["kind"] == "merge"
+            or item["story_id"] not in owners]
+
+
 def derive(stories, prs, main_run=None, last_runs=None, busy_roles=(), now=0,
            handled=frozenset(), moves=None, checks=None, epics=None, translated=None,
            raised=(), last_sweeps=None, released=None, unlinked=None, testers=None, here=None,
            last_picks=None):
-    return finishing_first(
+    items = (
         inbox_items(stories, handled, testers) + developer_items(stories, prs)
         + demo_items(stories, prs)
         + loop_items(stories)
@@ -1039,4 +1047,5 @@ def derive(stories, prs, main_run=None, last_runs=None, busy_roles=(), now=0,
         + main_items(main_run)
         + heartbeat_items(stories, last_runs or {}, set(busy_roles), now, epics, last_sweeps,
                           testers, prs, last_picks)
-        + machine_items(checks) + stranded_items(stories, prs, now), stories)
+        + machine_items(checks) + stranded_items(stories, prs, now))
+    return finishing_first(left_to_the_owner(items, stories), stories)
