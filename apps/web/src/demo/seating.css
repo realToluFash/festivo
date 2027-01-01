@@ -206,6 +206,67 @@
   }
 }
 
+/* sc-222875: between the phone's layout and a full desk the trail takes the first line whole, and the chair count, who is on the plan, Assistant and the bell share the line under it, so a colleague joining moves nothing. */
+@media (40rem < width <= 72rem) {
+  .st-top {
+    flex-wrap: wrap;
+    row-gap: var(--spaceXs);
+    height: auto;
+  }
+
+  .st-crumb {
+    flex: 1 0 100%;
+  }
+
+  .st-crumb .st-crumb-event,
+  .st-crumb-event a {
+    min-width: var(--sizeHit);
+  }
+
+  .st-summary {
+    flex: 1 1 10rem;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
+/* The face stays, named to a screen reader, and opens the list of who is here; the line repeating it goes. The list hangs from the header band, as the faces wrap to its left edge when there are many. */
+@media (40rem < width <= 56rem) {
+  .st-faces + .st-presence-line {
+    display: none;
+  }
+
+  .st-top {
+    position: relative;
+  }
+
+  .st-top .st-presence {
+    position: static;
+  }
+
+  .st-presence .st-on-plan {
+    top: 100%;
+    right: var(--spaceLg);
+    left: auto;
+  }
+}
+
+@media (40rem < width <= 45rem) {
+  .st-top .ap-button {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .st-top .ap-button-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .st-crumb-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -444,7 +505,7 @@
 }
 
 .st-placing {
-  opacity: 0.5;
+  opacity: 0.8;
   pointer-events: none;
 }
 
@@ -607,6 +668,42 @@
   fill: var(--colorInkSecondary);
   font: 500 12px var(--fontFamily);
   font-variant-numeric: tabular-nums;
+}
+
+/* sc-224520: below 50% an item's words can cross the room's wall. */
+.st-name.is-haloed,
+.st-of.is-haloed {
+  paint-order: stroke;
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
+.st-placing .st-body {
+  stroke: var(--colorInkSecondary);
+  stroke-dasharray: 5 3;
+}
+
+.st-row-span {
+  fill: none;
+  stroke: var(--colorInkSecondary);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+
+.st-placing .st-body.is-single {
+  stroke-dasharray: 3 2.5;
+}
+
+.st-placing .st-chair.is-empty,
+.st-placing .st-row-tab {
+  stroke: var(--colorInkSecondary);
+}
+
+.st-placing .st-name,
+.st-placing .st-name.is-quiet,
+.st-placing .st-of {
+  fill: var(--colorInk);
 }
 
 /* Three marks, never confused: chosen is Tint, focus the Violet ring, a colleague their colour outside a white gap. */

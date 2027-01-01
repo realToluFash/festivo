@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
-import { OnCard } from '../components/SettingsParts.tsx';
+import { CardStep, OnCard } from '../components/SettingsParts.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { cardFigure, perHeadPairs, wholeMoney } from '../routes/app/events/budgetArea.ts';
 import { CardFigure } from '../routes/app/events/BudgetParts.tsx';
@@ -8,8 +9,17 @@ import { shortDay } from '../routes/app/events/quotesArea.ts';
 import { CURRENCY, QUOTES } from './budget.ts';
 import { BudgetCard, BudgetShell, CardPairs, GlassTags, PageTitle } from './BudgetParts.tsx';
 import { budgetAt } from './budgetSample.ts';
+import { CostsTable } from './CostsTable.tsx';
 import { type SampleEvent } from './events.ts';
-import { LONG_BUDGET, LONG_QUOTE, type LongCost, longBudget, longQuote } from './longAmounts.ts';
+import {
+  LONG_BUDGET,
+  LONG_QUOTE,
+  type LongCost,
+  type TableCost,
+  longBudget,
+  longQuote,
+  longTable,
+} from './longAmounts.ts';
 import './longAmounts.css';
 
 const VENDOR = 'The Landmark';
@@ -21,7 +31,7 @@ function CostCard({
   head = null,
 }: {
   event: SampleEvent;
-  cost: LongCost;
+  cost: TableCost;
   label: string;
   head?: string | null;
 }) {
@@ -59,9 +69,18 @@ function QuoteCard({ event, cost }: { event: SampleEvent; cost: LongCost }) {
   );
 }
 
-/** Reports' What it costs on sc-215667's event: the range card alone, whose amount is its first line. */
-export function LongCosts({ event, cost }: { event: SampleEvent; cost: LongCost }) {
+/** Reports' What it costs on sc-215667's event: the range card, whose amount is its first line, and sc-220651's table where the state asks for it. */
+export function LongCosts({
+  event,
+  cost,
+  table = false,
+}: {
+  event: SampleEvent;
+  cost: TableCost;
+  table?: boolean;
+}) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
 
   return (
     <section className="desk-block wic" aria-labelledby="wic-title">
@@ -71,6 +90,17 @@ export function LongCosts({ event, cost }: { event: SampleEvent; cost: LongCost 
       <div className="wic-range">
         <CostCard event={event} cost={cost} label={t('reportsCosts.title')} />
       </div>
+      {table && (
+        <>
+          <CostsTable table={longTable(t, cost)} name={event.name} />
+          <div className="wic-foot">
+            <CardStep
+              label={t('againstPlan.openBudget')}
+              onClick={() => void navigate(budgetAt())}
+            />
+          </div>
+        </>
+      )}
     </section>
   );
 }

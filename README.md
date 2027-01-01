@@ -13,6 +13,7 @@ attached to a Shortcut epic.
 | path               | what lives there                                                      |
 | ------------------ | --------------------------------------------------------------------- |
 | `apps/mobile`      | React Native (Expo) — the night: service floor, arrivals, run of show |
+| `apps/guest`       | React Native (Expo) — Soirely Guest, the guests’ own app              |
 | `apps/web`         | Vite + React — **the product**, plus marketing and guest pages        |
 | `services/api`     | Symfony — the API, with Mercure for live updates                      |
 | `services/support` | Support and QA agent console                                          |
@@ -171,14 +172,15 @@ Every pull request to `main` is checked, **scoped to what it touched**. A monore
 runs the whole estate on a one-line web change wastes minutes on every review and teaches
 people to stop reading the result.
 
-| Status       | Runs when                            | What it does                                                                                                                                                                   |
-| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Repository   | always                               | `eslint`, `prettier --check`, actionlint over this workflow, and the tests for the change filter below                                                                         |
-| API          | `services/api/**`                    | Creates `.env` from the example, installs vendor onto the host, brings up Postgres and Redis, builds the image, migrates a throwaway database, runs PHPUnit and `php-cs-fixer` |
-| Web          | `apps/web/**`, `packages/**`         | typecheck, tests, production build                                                                                                                                             |
-| Mobile       | `apps/mobile/**`, `packages/**`      | typecheck, tests, web bundle                                                                                                                                                   |
-| Packages     | `packages/**`                        | typecheck and tests for the shared packages                                                                                                                                    |
-| Localisation | any catalogue, or any client surface | The parity guards and the untranslated-literal scan                                                                                                                            |
+| Status       | Runs when                                        | What it does                                                                                                                                                                   |
+| ------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Repository   | always                                           | `eslint`, `prettier --check`, actionlint over this workflow, and the tests for the change filter below                                                                         |
+| API          | `services/api/**`                                | Creates `.env` from the example, installs vendor onto the host, brings up Postgres and Redis, builds the image, migrates a throwaway database, runs PHPUnit and `php-cs-fixer` |
+| Web          | `apps/web/**`, `packages/**`                     | typecheck, tests, production build                                                                                                                                             |
+| Mobile       | `apps/mobile/**`, `packages/**`                  | typecheck, tests, web bundle                                                                                                                                                   |
+| Guest        | `apps/guest/**`, `packages/domain/src/layout.ts` | typecheck, tests, web bundle                                                                                                                                                   |
+| Packages     | `packages/**`                                    | typecheck and tests for the shared packages                                                                                                                                    |
+| Localisation | any catalogue, or any client surface             | The parity guards and the untranslated-literal scan                                                                                                                            |
 
 A change to **shared root configuration** — `package.json`, the lockfile, the eslint or
 prettier config, `compose.yaml`, `locales.json`, `scripts/`, the workflow itself — runs

@@ -332,6 +332,8 @@ export interface Ui {
   spoken: string;
   colleague: { id: string; at: Point } | null;
   joining: Person | null;
+  /** Whoever joins leaves again (sc-222875). */
+  leaves: boolean;
   contest: { id: string; at: Point; by: string } | null;
   paper: Paper | null;
   start: {
@@ -444,6 +446,7 @@ export function freshUi(): Ui {
     spoken: '',
     colleague: null,
     joining: null,
+    leaves: false,
     contest: null,
     paper: null,
     start: { name: 'Main hall', width: '24', length: '', errors: {} },
@@ -664,11 +667,13 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'planWide':
     case 'planTall':
     case 'planNarrow':
+    case 'planSlim':
     case 'planLongRoom': {
       const room = {
         planWide: { ...ROOM, w: 4000 },
         planTall: { ...ROOM, w: 1800, l: 2400 },
         planNarrow: { ...ROOM, w: 1000, l: 3000 },
+        planSlim: { ...ROOM, w: 1200, l: 2000 },
         planLongRoom: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
       }[state];
       const items = plan.items.filter((item) => item.x + 150 <= room.w && item.y + 150 <= room.l);
@@ -681,6 +686,8 @@ export function seedOf(state: SeatingState | null): Ui {
     }
     case 'presenceOne':
       return { ...ui, people: [], joining: PRIYA };
+    case 'presenceComesGoes':
+      return { ...ui, people: [], joining: PRIYA, leaves: true };
     case 'noPlan':
       return { ...ui, plan: { room: null, items: [], sections: [] }, people: [] };
     case 'startBlank':

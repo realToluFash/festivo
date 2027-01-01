@@ -56,7 +56,8 @@ describe('the way from an event to its guests (sc-190518)', () => {
 
     expect(wayTo(to, TOLD.planning)).toBe('/demo/seating-room?event=evt-wed-4');
     expect(wayTo('seating', TOLD.canView)).toBe('/demo/seating-room?event=evt-wed-4');
-    expect(wayTo('seating', longListAt('planning', 'manager').told)).toBe(hrefOf('seating', null));
+    const { told } = longListAt('planning', 'manager');
+    expect(wayTo('seating', told)).toBe(hrefOf('seating', null, told.event.id));
   });
 
   it('opens from the replies of a row on Events, and the rest of the row opens the Overview', () => {
@@ -69,7 +70,7 @@ describe('the way from an event to its guests (sc-190518)', () => {
     const long = longListAt('planning', 'manager');
 
     expect(asked(rowHref(long, 'noReply', true))[1]).toBe(long.told.event.id);
-    expect(rowHref(long, null, false)).toBe(hrefOf('overview', null));
+    expect(rowHref(long, null, false)).toBe(hrefOf('overview', null, long.told.event.id));
   });
 
   it('opens People for the wedding whose team it has, and explains it for any other', () => {
@@ -79,15 +80,19 @@ describe('the way from an event to its guests (sc-190518)', () => {
       peopleStart('people').onEvent.length,
     );
     for (const state of ['dayLarge', 'small', 'canView', 'finished'] as const)
-      expect(wayTo('people', TOLD[state]), state).toBe(hrefOf('people', null));
+      expect(wayTo('people', TOLD[state]), state).toBe(
+        hrefOf('people', null, TOLD[state].event.id),
+      );
   });
 
   it('explains the guests of a finished event, whose list is not drawn', () => {
     const seen = listedIn(begun('finished'))[0];
     if (seen == null) throw new Error('nothing is listed');
 
-    expect(wayTo('coming', seen.told)).toBe(hrefOf('coming', null));
-    expect(rowHref(seen, 'coming', true)).toBe(hrefOf('guests', null));
+    const { id } = seen.told.event;
+
+    expect(wayTo('coming', seen.told)).toBe(hrefOf('coming', null, id));
+    expect(rowHref(seen, 'coming', true)).toBe(hrefOf('guests', null, id));
   });
 });
 

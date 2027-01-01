@@ -304,7 +304,7 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
 
     expect(cssRule(up, AT_320)).toMatch(/--stAddStep: 56px;\s+--stRoomAdd: 122px;/u);
     expect(cssRule(`${up}.is-zoom-up`, AT_320)).toMatch(
-      /--stAddStep: 124px;\s+--stRoomAdd: 190px;/u,
+      /--stAddStep: 140px;\s+--stRoomAdd: 190px;/u,
     );
     expect(cssRule(`${DESK} .is-room-add-up .rf-add`, AT_320)).toContain(
       'bottom: var(--stRoomAdd);',
@@ -319,6 +319,36 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
 
     expect(cssRule('.st-crumb', narrow)).toContain('flex: 1 0 100%;');
     expect(narrow).not.toContain('.st-crumb ol');
+  });
+
+  it('gives the trail a line of its own up to 72rem, the chair count and who is here under it (sc-222875)', () => {
+    const seating = stylesheet(import.meta.dirname, 'seating.css');
+    const middle = mediaBlock('(40rem < width <= 72rem)', seating);
+
+    expect(cssRule('.st-top', middle)).toMatch(/flex-wrap: wrap;[\s\S]+height: auto;/u);
+    expect(cssRule('.st-crumb', middle)).toContain('flex: 1 0 100%;');
+    expect(cssRule('.st-summary', middle)).toContain('white-space: normal;');
+  });
+
+  it('hides the line beside the faces up to 56rem and hangs who is here from the header band’s right edge, inside the card (sc-222875)', () => {
+    const seating = stylesheet(import.meta.dirname, 'seating.css');
+    const middle = mediaBlock('(40rem < width <= 56rem)', seating);
+
+    expect(cssRule('.st-faces + .st-presence-line', middle)).toContain('display: none;');
+    expect(cssRule('.st-top', middle)).toContain('position: relative;');
+    expect(cssRule('.st-top .st-presence', middle)).toContain('position: static;');
+    expect(cssRule('.st-presence .st-on-plan', middle)).toMatch(
+      /top: 100%;\s+right: var\(--spaceLg\);\s+left: auto;/u,
+    );
+  });
+
+  it('drops Assistant to its icon up to 45rem, its word clipped so it still names the button (sc-222875)', () => {
+    const seating = stylesheet(import.meta.dirname, 'seating.css');
+    const slim = mediaBlock('(40rem < width <= 45rem)', seating);
+
+    expect(cssRule('.st-top .ap-button', slim)).toContain('width: var(--sizeHit);');
+    expect(cssRule('.st-top .ap-button-word', slim)).toContain('clip-path: inset(50%);');
+    expect(cssRule('.st-top .ap-button-word', slim)).not.toContain('display: none;');
   });
 
   it('stops the event’s name and its item at 44 px, after the base rules that let them shrink (sc-218861)', () => {

@@ -1,5 +1,6 @@
 import { clustersOf } from './enquiryToEvent.ts';
 import { letterEm } from './letterEm.ts';
+import { FW } from './roomFeatures.ts';
 import { textWidth } from './seatingText.ts';
 
 export const SCREEN_CHIP_FONT = '600 12px "Instrument Sans", sans-serif';
@@ -110,5 +111,18 @@ export function chipLayout(
     h,
     cx: along(x, w, walls.x0, walls.x1),
     cy: along(y, h, walls.y0, walls.y1),
+  };
+}
+
+/** The Exit chip, one line with its picture, kept inside the walls. */
+export function exitChip(x: number, y: number, walls: Walls): Omit<ChipLayout, 'lines'> {
+  const w = FW.exit.length * 7.2 + 40;
+  const h = 22;
+
+  return {
+    w,
+    h,
+    cx: Math.min(Math.max(x, walls.x0 + w / 2 + WALL_GAP), walls.x1 - w / 2 - WALL_GAP),
+    cy: Math.min(Math.max(y, walls.y0 + h / 2 + WALL_GAP), walls.y1 - h / 2 - WALL_GAP),
   };
 }

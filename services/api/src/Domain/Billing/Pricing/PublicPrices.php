@@ -7,7 +7,6 @@ namespace App\Domain\Billing\Pricing;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Catalogue\Model\Price;
-use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\PlanChange\PlanDifferences;
 use App\Domain\Billing\Tax\CountryTable;
 use App\Domain\Billing\Tax\PricesWithTax;
@@ -18,7 +17,6 @@ use App\Http\Access\SignupAvailability;
 use Psl\Dict;
 use Psl\Hash;
 use Psl\Json;
-use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -123,15 +121,12 @@ final readonly class PublicPrices
                     ];
                 }
 
-                $limits = PlanDifferences::limits($plan);
-                $limits['peoplePerEvent'] = Math\minva(HardLimits::EVENT_CAPACITY, $limits['peoplePerEvent'] ?? HardLimits::EVENT_CAPACITY);
-
                 return [
                     'plan' => $plan->plan->value,
                     'sales' => $plan->sales->value,
                     'price' => $price,
                     'foundingPrice' => $founding,
-                    'limits' => $limits,
+                    'limits' => PlanDifferences::limits($plan),
                     'features' => Vec\map($plan->features(), static fn (PlanFeature $feature): string => $feature->value),
                 ];
             }),

@@ -57,21 +57,25 @@
 .wic-table {
   display: flex;
   flex-direction: column;
+  container: wic-table / inline-size;
+  font-size: 15px;
 }
 
-.wic-head,
-.wic-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) 16px;
-  align-items: center;
-  column-gap: var(--spaceMd);
+.wic-table.is-long {
+  font-size: 20px;
 }
 
+/* Stacked until the table holds its widest figure in a column: the heading stands beside each figure, in the row it belongs to. */
 .wic-head {
+  display: none;
   padding: 0 12px 6px;
   border-bottom: 1px solid var(--colorBorder);
   color: var(--colorInkSecondary);
   font: 600 13px/1.4 var(--fontFamily);
+}
+
+.wic-head > span {
+  overflow-wrap: normal;
 }
 
 .wic-head > span:not(:first-child) {
@@ -89,6 +93,11 @@
 }
 
 .wic-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 6px var(--spaceMd);
   box-sizing: border-box;
   min-height: 44px;
   padding: 10px 12px;
@@ -124,6 +133,21 @@ a.wic-row:focus-visible {
 }
 
 .wic-cell {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--spaceMd);
+}
+
+.wic-key {
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+  overflow-wrap: normal;
+}
+
+.wic-value {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -131,13 +155,14 @@ a.wic-row:focus-visible {
   text-align: right;
 }
 
-.wic-cell.is-span {
-  grid-column: span 2;
-}
-
 .wic-figure {
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+}
+
+.wic-group {
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 
 .wic-count,
@@ -146,11 +171,17 @@ a.wic-row:focus-visible {
   font: 500 13px/1.4 var(--fontFamily);
 }
 
-.wic-cell .bud-mark-word {
+.wic-cell.is-span .wic-quiet {
+  grid-column: 1 / -1;
+}
+
+.wic-value .bud-mark-word {
   justify-content: flex-end;
 }
 
 .wic-chev {
+  grid-row: 1;
+  grid-column: -2;
   color: var(--colorInkSecondary);
 }
 
@@ -164,4 +195,39 @@ a.wic-row:focus-visible {
 
 .wic-foot {
   display: flex;
+}
+
+/* 44em of the table's own font size, which nothing in it inherits: 660 px at 15 px, where a column holds 15 characters, 108.449.999 GBP, and 880 px at 20 px, where it holds 21. Past that a figure breaks between groups of digits. */
+@container wic-table (width >= 44em) {
+  .wic-head,
+  .wic-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) 16px;
+    align-items: center;
+    gap: 0 var(--spaceMd);
+  }
+
+  .wic-cell {
+    display: block;
+    grid-column: auto;
+  }
+
+  .wic-cell.is-span {
+    grid-column: span 2;
+    text-align: right;
+  }
+
+  .wic-key {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .wic-chev {
+    grid-row: auto;
+    grid-column: auto;
+  }
 }

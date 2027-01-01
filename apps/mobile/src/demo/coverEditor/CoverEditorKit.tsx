@@ -28,7 +28,13 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { Text, type TextHandle, type TextProps } from '../../components/Text.tsx';
 import { useWholeWords, WholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Mark,
+  Words,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
@@ -81,7 +87,7 @@ const DRAWN = {
   again: ['m15 14 5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'],
 } as const;
 
-export type KitGlyph = GlyphName | keyof typeof DRAWN | 'door';
+export type KitGlyph = GlyphName | keyof typeof DRAWN | 'door' | 'missed';
 
 export function KitMark({
   name,
@@ -95,6 +101,7 @@ export function KitMark({
   weight?: number;
 }) {
   if (name === 'door') return <DoorGlyph side={size} ink={ink} />;
+  if (name === 'missed') return <Mark {...{ name, size, ink, weight }} />;
   if (!(name in DRAWN))
     return <Glyph name={name as GlyphName} size={size} ink={ink} weight={weight} />;
 

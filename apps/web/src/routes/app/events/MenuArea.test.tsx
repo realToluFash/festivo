@@ -197,6 +197,7 @@ const menuOf =
     json({ menu: { courses } });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -1812,6 +1813,8 @@ describe('The event’s Menu (sc-3902)', () => {
     });
 
     it('saves the default and its date with Save changes without submitting from the date picker', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
       const sent = await onMenu({
         'GET /api/events/ev_1/menu': menuOf(ASKING),
         'PUT /api/events/ev_1/menu/courses/c_main': () =>
