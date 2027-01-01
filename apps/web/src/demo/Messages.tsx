@@ -86,6 +86,7 @@ import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, type ToApi, countOf, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
+import { NotLoaded } from './MessagesNotLoaded.tsx';
 import { AssistantAside, AssistantProvider, useAssistantShared } from './AssistantPanel.tsx';
 import { DraftAside } from './DraftMessage.tsx';
 import { panelStateOf, startOf } from './assistantPanel.ts';
@@ -1087,7 +1088,7 @@ function Messages({
         {linkSaid && onePane && <Switched />}
         <div ref={list} className="mg-list-body">
           <AutomaticRow
-            line={entryLine(automatic)}
+            line={automatic.notLoaded === true ? null : entryLine(automatic)}
             href={automaticAt(state)}
             on={autoOpen}
             mesh={mesh}
@@ -1115,17 +1116,7 @@ function Messages({
           {inbox.loading ? (
             <ListBones words={MW.loading} />
           ) : notLoaded ? (
-            <div className="mg-empty" role="alert">
-              <p>{MW.loadFailed}</p>
-              <button
-                type="button"
-                className="desk-text"
-                data-focus="list-again"
-                onClick={() => setNotLoaded(false)}
-              >
-                {MW.tryAgain}
-              </button>
-            </div>
+            <NotLoaded focus="list-again" onAgain={() => setNotLoaded(false)} />
           ) : empty ? (
             <div className="mg-empty">
               <h2>{MW.noneYet}</h2>
@@ -1315,7 +1306,7 @@ function AutomaticRow({
   mesh,
   onOpen,
 }: {
-  line: string;
+  line: string | null;
   href: string;
   on: boolean;
   mesh: SampleEvent['mesh'];
@@ -1327,7 +1318,7 @@ function AutomaticRow({
         <a
           href={href}
           className={['mg-row', on && 'is-on'].filter(Boolean).join(' ')}
-          aria-label={`${AW.heading}, ${line}`}
+          aria-label={line == null ? AW.heading : `${AW.heading}, ${line}`}
           aria-current={on ? 'true' : undefined}
           data-focus="row:automatic"
           data-auto-row=""
@@ -1344,7 +1335,7 @@ function AutomaticRow({
             <span className="desk-row-title">
               <span className="desk-row-name">{AW.heading}</span>
             </span>
-            <span className="desk-row-line">{line}</span>
+            {line != null && <span className="desk-row-line">{line}</span>}
           </span>
         </a>
       </li>
