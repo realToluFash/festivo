@@ -67,36 +67,39 @@ export function emailLine(email: string): string | null {
     : 'That does not look like an email address. Check it has an @ and a domain.';
 }
 
-/** After a refused sign-in, typing clears a line once something is there, and leaves a shape line for leaving the field (sc-190501). */
-export function lineAfterTyping(shown: string | undefined, typed: string): string | undefined {
-  if (shown == null) return undefined;
+/** Why Sign in refuses a field, kept as the reason so its line follows the language chosen in the footer. */
+export type SignInProblem = 'blank' | 'shape';
+export type SignInProblems = {
+  email?: SignInProblem | undefined;
+  password?: 'blank' | undefined;
+};
 
-  return shown === emailLine('') || shown === PASSWORD_BLANK
-    ? typed.trim() === ''
-      ? shown
-      : undefined
-    : shown;
+export function signInProblems(email: string, password: string): SignInProblems {
+  const problem = emailProblem(email);
+
+  return {
+    ...(problem != null && { email: problem }),
+    ...(password === '' && { password: 'blank' as const }),
+  };
 }
 
-/** Leaving Email rechecks its shape: a wrong address says so, a right or empty one clears it, and Enter your email address waits for the next submit. */
-export function emailLineOnLeave(shown: string | undefined, typed: string): string | undefined {
-  if (shown === emailLine('')) return shown;
+/** After a refused sign-in, typing clears a required line once something is there, and leaves a shape line for leaving the field (sc-190501). */
+export function problemAfterTyping<P extends SignInProblem>(
+  shown: P | undefined,
+  typed: string,
+): P | undefined {
+  return shown === 'blank' && typed.trim() !== '' ? undefined : shown;
+}
+
+/** Leaving Email rechecks its shape: a wrong address says so, a right or empty one clears it, and a required line waits for the next submit. */
+export function emailProblemOnLeave(
+  shown: SignInProblem | undefined,
+  typed: string,
+): SignInProblem | undefined {
+  if (shown === 'blank') return shown;
   if (typed.trim() === '') return undefined;
 
-  return emailLine(typed) ?? undefined;
-}
-
-const PASSWORD_BLANK = 'Enter your password.';
-
-export function withLine(
-  lines: FieldLines,
-  field: keyof FieldLines,
-  line: string | undefined,
-): FieldLines {
-  const rest = { ...lines };
-  delete rest[field];
-
-  return line == null ? rest : { ...rest, [field]: line };
+  return emailProblem(typed) ?? undefined;
 }
 
 export function fieldLines(email: string, password: string): FieldLines {
@@ -104,7 +107,7 @@ export function fieldLines(email: string, password: string): FieldLines {
   const line = emailLine(email);
 
   if (line != null) lines.email = line;
-  if (password === '') lines.password = PASSWORD_BLANK;
+  if (password === '') lines.password = 'Enter your password.';
 
   return lines;
 }

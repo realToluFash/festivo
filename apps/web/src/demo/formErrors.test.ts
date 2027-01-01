@@ -11,36 +11,29 @@ import {
   PRIYA,
   samplePeople,
 } from './members.ts';
-import { emailLine, emailLineOnLeave, lineAfterTyping, withLine } from './rules.ts';
-
-const BLANK = emailLine('') ?? '';
-const SHAPE = emailLine('folake@') ?? '';
+import { emailProblemOnLeave, problemAfterTyping, signInProblems } from './rules.ts';
 
 describe('Sign in after a refused submit', () => {
-  it('clears a required line as soon as something is typed', () => {
-    expect(lineAfterTyping(BLANK, 'f')).toBeUndefined();
-    expect(lineAfterTyping('Enter your password.', 'x')).toBeUndefined();
+  it('says why each field is refused', () => {
+    expect(signInProblems('', '')).toEqual({ email: 'blank', password: 'blank' });
+    expect(signInProblems('folake@', 'x')).toEqual({ email: 'shape' });
+    expect(signInProblems('folake@ire.events', 'x')).toEqual({});
   });
 
-  it('keeps a required line while the field is still empty', () => {
-    expect(lineAfterTyping(BLANK, '  ')).toBe(BLANK);
+  it('clears a required line as soon as something is typed', () => {
+    expect(problemAfterTyping('blank', 'f')).toBeUndefined();
+    expect(problemAfterTyping('blank', '  ')).toBe('blank');
   });
 
   it('keeps a shape line while the address is edited', () => {
-    expect(lineAfterTyping(SHAPE, 'folake@ire')).toBe(SHAPE);
+    expect(problemAfterTyping('shape', 'folake@ire')).toBe('shape');
   });
 
   it('rechecks the shape on leaving Email', () => {
-    expect(emailLineOnLeave(SHAPE, 'folake@ire.events')).toBeUndefined();
-    expect(emailLineOnLeave(SHAPE, '')).toBeUndefined();
-    expect(emailLineOnLeave(undefined, 'folake@')).toBe(SHAPE);
-    expect(emailLineOnLeave(BLANK, '')).toBe(BLANK);
-  });
-
-  it('drops a cleared line and keeps the other', () => {
-    expect(withLine({ email: BLANK, password: 'p' }, 'email', undefined)).toEqual({
-      password: 'p',
-    });
+    expect(emailProblemOnLeave('shape', 'folake@ire.events')).toBeUndefined();
+    expect(emailProblemOnLeave('shape', '')).toBeUndefined();
+    expect(emailProblemOnLeave(undefined, 'folake@')).toBe('shape');
+    expect(emailProblemOnLeave('blank', '')).toBe('blank');
   });
 });
 

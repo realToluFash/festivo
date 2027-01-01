@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import {
-  alreadyMember,
   approvalRoles,
   CLAIM_RECORD,
   DEADLINES,
@@ -24,6 +23,7 @@ import {
   RECOVERY_WORDS as RR,
   type RecoveryAnswer,
   type RecoveryPhase,
+  refusalFor,
   roleMeans,
 } from './members.ts';
 import { SEND_MS } from './general.ts';
@@ -102,7 +102,9 @@ export function InviteDialog({
           setSending(true);
           answer.current = window.setTimeout(() => {
             setSending(false);
-            setRefused(alreadyMember(email.trim()));
+            const refusal = refusalFor(email, field.current?.value ?? '');
+            setRefused(refusal);
+            if (refusal == null) return;
             const now = document.activeElement;
             if (now === atSend || now === document.body) field.current?.focus();
           }, CHECK_MS);
