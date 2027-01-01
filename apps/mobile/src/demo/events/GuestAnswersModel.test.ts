@@ -67,7 +67,7 @@ describe('questions and answers', () => {
 
   it('still saves an edit when the event is full', () => {
     const { pairs } = ANSWER_STATES.five;
-    const draft = { ...ANSWER_STATES.edit.draft, id: pairs[1]!.id, question: 'Is there a code?' };
+    const draft = { ...ANSWER_STATES.edit.draft!, id: pairs[1]!.id, question: 'Is there a code?' };
     const now = saved({ ...ANSWER_STATES.five, draft });
 
     expect(now.pairs[1]?.question).toBe('Is there a code?');
