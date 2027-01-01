@@ -74,7 +74,8 @@
   cursor: default;
 }
 
-.mg-title {
+.mg .mg-title {
+  flex: 0 1 auto;
   margin: 0 auto 0 0;
   font: 700 26px/1.12 var(--fontFamily);
   letter-spacing: -0.02em;
@@ -1126,6 +1127,10 @@
 .mg-to-row > .ap-top,
 .mg-to-row .ap-button-row {
   display: contents;
+}
+
+.mg .mg-title ~ .ap-top {
+  margin-left: 0;
 }
 
 /* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
