@@ -1220,8 +1220,8 @@ export function ScrollColumn<Item>({
 )) {
   const holdsBand = holdOfflineScroll && !away;
   const band = useContext(OfflineBandMeasure);
-  const pageInset =
-    holdsBand && rows == null && offlineAnchoredRows === undefined ? band?.inset : undefined;
+  const holdsPage = holdsBand && rows == null && offlineAnchoredRows === undefined;
+  const pageInset = holdsPage ? band?.inset : undefined;
   const {
     screenScroll,
     scrollProps,
@@ -1394,12 +1394,12 @@ export function ScrollColumn<Item>({
           scrollEventThrottle: 16,
         })}
       >
-        {pageInset == null ? (
-          page
-        ) : (
+        {holdsPage ? (
           <OfflineAnchoredPage inset={pageInset} onLayout={pageAnchor.onRowsLayout}>
             {page}
           </OfflineAnchoredPage>
+        ) : (
+          page
         )}
       </ScrollView>
     </ScreenScroll.Provider>

@@ -319,15 +319,18 @@ it.each([
 });
 
 it.each([
-  ['Organisation', Screen, 'Leave', 230],
-  ['scrolled member page', ScrollColumn, 'Remove', 230],
-  ['short member page', ScrollColumn, 'Remove', 0],
+  ['android', 'Organisation', Screen, 'Leave', 230],
+  ['android', 'scrolled member page', ScrollColumn, 'Remove', 230],
+  ['android', 'short member page', ScrollColumn, 'Remove', 0],
+  ['ios', 'Organisation', Screen, 'Leave', 230],
+  ['ios', 'scrolled member page', ScrollColumn, 'Remove', 230],
+  ['ios', 'short member page', ScrollColumn, 'Remove', 0],
 ] as const)(
-  'puts the measured band spacer before the %s content',
-  async (_, Page, label, offset) => {
+  'on %s puts the measured band spacer before the %s content',
+  async (os, _, Page, label, offset) => {
     const previousOS = Platform.OS;
-    Platform.OS = 'android';
-    nativeRecovery.available = true;
+    Platform.OS = os;
+    nativeRecovery.available = os === 'android';
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const host = document.createElement('div');
     const root = createRoot(host);
@@ -413,10 +416,15 @@ it('leaves its own room under the band only while the band is drawn (sc-223427)'
   }
 });
 
-it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', async () => {
+it.each([
+  ['android', 'Screen', Screen],
+  ['android', 'ScrollColumn', ScrollColumn],
+  ['ios', 'Screen', Screen],
+  ['ios', 'ScrollColumn', ScrollColumn],
+] as const)('keeps what a held %s %s holds as a tablet turns (sc-201723)', async (os, _, Page) => {
   const previousOS = Platform.OS;
-  Platform.OS = 'android';
-  nativeRecovery.available = true;
+  Platform.OS = os;
+  nativeRecovery.available = os === 'android';
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div');
   const root = createRoot(host);
@@ -426,7 +434,7 @@ it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', asyn
         createElement(
           OfflineBandMeasure.Provider,
           { value: { expected: false, drawn: false, ...inset } },
-          jsx(Screen, { holdOfflineScroll: true, children: createElement('input') }),
+          jsx(Page, { holdOfflineScroll: true, children: createElement('input') }),
         ),
       ),
     );
@@ -450,50 +458,53 @@ it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', asyn
   }
 });
 
-it('holds an Android Settings pane at the top and leaves room to scroll by the band', async () => {
-  const previousOS = Platform.OS;
-  Platform.OS = 'android';
-  nativeRecovery.available = true;
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  const root = createRoot(document.createElement('div'));
-  const capture = vi.fn<(anchor: ReturnType<typeof useOfflinePageAnchor>) => void>();
+it.each(['ios', 'android'] as const)(
+  'holds a Settings pane at the top on %s and leaves room to scroll by the band',
+  async (os) => {
+    const previousOS = Platform.OS;
+    Platform.OS = os;
+    nativeRecovery.available = os === 'android';
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const root = createRoot(document.createElement('div'));
+    const capture = vi.fn<(anchor: ReturnType<typeof useOfflinePageAnchor>) => void>();
 
-  function Pane({ inset }: { inset: number }) {
-    const scroll = useRef<ScrollViewInstance>(null);
-    const anchor = useOfflinePageAnchor(inset, scroll, true);
-    useEffect(() => capture(anchor), [anchor]);
-    return null;
-  }
+    function Pane({ inset }: { inset: number }) {
+      const scroll = useRef<ScrollViewInstance>(null);
+      const anchor = useOfflinePageAnchor(inset, scroll, true);
+      useEffect(() => capture(anchor), [anchor]);
+      return null;
+    }
 
-  const anchor = () => capture.mock.lastCall![0];
-  const render = (inset: number) => act(() => root.render(createElement(Pane, { inset })));
+    const anchor = () => capture.mock.lastCall![0];
+    const render = (inset: number) => act(() => root.render(createElement(Pane, { inset })));
 
-  try {
-    await render(0);
-    await act(() =>
-      anchor().onViewport({
-        nativeEvent: { layout: { x: 0, y: 0, width: 402, height: 600 } },
-      } as Parameters<ReturnType<typeof anchor>['onViewport']>[0]),
-    );
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-    expect(anchor().minHeight).toBe(600);
+    try {
+      await render(0);
+      await act(() =>
+        anchor().onViewport({
+          nativeEvent: { layout: { x: 0, y: 0, width: 402, height: 600 } },
+        } as Parameters<ReturnType<typeof anchor>['onViewport']>[0]),
+      );
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBe(600);
 
-    await render(83);
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-    expect(anchor().minHeight).toBe(683);
+      await render(83);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBe(683);
 
-    await act(() => anchor().topControls.setControlsEnd(80));
-    expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+      await act(() => anchor().topControls.setControlsEnd(80));
+      expect(anchor().maintainVisibleContentPosition).toBeUndefined();
 
-    await render(0);
-    expect(anchor().minHeight).toBe(600);
-  } finally {
-    await act(() => root.unmount());
-    nativeRecovery.available = false;
-    Platform.OS = previousOS;
-    vi.unstubAllGlobals();
-  }
-});
+      await render(0);
+      expect(anchor().minHeight).toBe(600);
+    } finally {
+      await act(() => root.unmount());
+      nativeRecovery.available = false;
+      Platform.OS = previousOS;
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it.each([
   ['android', undefined],
