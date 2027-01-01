@@ -296,8 +296,10 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   `App\Domain\Billing\Tax\CountryTable`: per country the currency (one the catalogue prices),
   the tax's name (`vat`, `gst`, `iva`, `sales_tax`, worded by each client), whether prices are
   shown with tax, whether a tax ID is offered, and whether plans are sold there. A country with
-  no row takes `default` (USD, with tax, no tax ID, sold). A row is configuration ops review; a
-  malformed table fails the container's boot. A new billing account takes its currency from the
+  no row takes `default` (USD, with tax, no tax ID, sold). A row is configuration ops review. A
+  country sold to with a tax other than `sales_tax`, or shown prices before tax, is also listed in
+  `apps/web/src/routes/public/pricing.ts`, which a loading Pricing page reads and
+  `pricing.test.ts` checks against the table. A malformed table fails the container's boot. A new billing account takes its currency from the
   table, not from the organisation.
 - **The tax ID** is the billing account's one (`tax_id`, `tax_id_country_code`,
   `provider_tax_ref`), saved only once Paddle accepts it as a business of the customer's, which

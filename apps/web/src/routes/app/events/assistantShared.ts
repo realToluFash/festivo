@@ -1,12 +1,23 @@
-import type { EventBudget, Schedule, Seating, SeatingMove, SeatingPlan } from '@soirely/api-client';
+import type {
+  EventBudget,
+  MeasurementSystem,
+  Schedule,
+  Seating,
+  SeatingMove,
+  SeatingPlan,
+} from '@soirely/api-client';
 import { useSyncExternalStore } from 'react';
 import type { BudgetCard } from './budgetAssist.ts';
-import type { SeatCard } from '@soirely/domain';
+import type { FloorCard, SeatCard } from '@soirely/domain';
 
 /** What Seating lends the assistant's card: its plan to take an answer, and sc-4013's message with Undo. */
 export interface SeatingBridge {
   take: (seating: Seating) => void;
   seated: (words: string, moves: SeatingMove[], undone: () => void) => void;
+  /** A floor plan's items added (sc-3996), with Undo for 10 s; `gone` once it can no longer be pressed. */
+  added: (words: string, undo: () => Promise<void>, gone: () => void) => void;
+  undone: () => void;
+  refuse: (words: string) => void;
   clear: () => void;
 }
 
@@ -29,7 +40,10 @@ export interface DraftActs {
 /** What an event's area shares with the assistant's panel beside it. */
 export interface AssistantShared {
   card: SeatCard | null;
+  floor: FloorCard | null;
   plan: SeatingPlan | null;
+  /** What the event measures its room in. */
+  system: MeasurementSystem;
   bridge: SeatingBridge | null;
   schedule: Schedule | null;
   scheduleBridge: ScheduleBridge | null;
@@ -41,7 +55,9 @@ export interface AssistantShared {
 
 const NONE: AssistantShared = {
   card: null,
+  floor: null,
   plan: null,
+  system: 'metric',
   bridge: null,
   schedule: null,
   scheduleBridge: null,
@@ -71,8 +87,16 @@ export function shareCard(eventId: string, card: SeatCard | null): void {
   change(eventId, { card });
 }
 
+export function shareFloor(eventId: string, floor: FloorCard | null): void {
+  change(eventId, { floor });
+}
+
 export function sharePlan(eventId: string, plan: SeatingPlan | null): void {
   change(eventId, { plan });
+}
+
+export function shareSystem(eventId: string, system: MeasurementSystem): void {
+  change(eventId, { system });
 }
 
 export function shareBridge(eventId: string, bridge: SeatingBridge | null): void {

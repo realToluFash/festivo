@@ -29,7 +29,7 @@ final readonly class ProposalAcceptance
 
     public const string PROPOSED_AT = '_assistant_proposed_at';
 
-    /** A route default naming the one tool whose call the route accepts and the route parameter its argument of that name must equal (sc-170796). */
+    /** A route default naming the one tool whose call the route accepts and the route parameter its argument of that name must equal (sc-170796), or null where the event is all it is for. */
     public const string FOR = '_assistant_call_for';
 
     public function __construct(
@@ -77,8 +77,8 @@ final readonly class ProposalAcceptance
             return null;
         }
 
-        [$tool, $argument] = Type\shape([Type\string(), Type\string()])->coerce($for);
-        $id = $request->attributes->get($argument);
+        [$tool, $argument] = Type\shape([Type\string(), Type\nullable(Type\string())])->coerce($for);
+        $id = null === $argument ? null : $request->attributes->get($argument);
 
         return new ProposedFor($tool, $argument, \is_string($id) && Uuid::isValid($id) ? Uuid::fromString($id) : null);
     }

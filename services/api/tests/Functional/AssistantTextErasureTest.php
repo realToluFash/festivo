@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\AI\InteractionEraser;
+use App\AI\Interfaces\FloorPlanFilesInterface;
 use App\Entity\AssistantInteraction;
 use App\Entity\AssistantToolCall;
 use App\Enum\Actor;
@@ -162,7 +163,7 @@ final class AssistantTextErasureTest extends ApiTestCase
         $older = $this->aTurnBy($actor, '2026-11-24 03:51:59');
         $olderCall = $this->aCallBy($actor, '2026-11-24 03:51:59');
 
-        self::assertSame(2, new InteractionEraser($this->em, new MockClock($now))->eraseDue());
+        self::assertSame(2, new InteractionEraser($this->em, new MockClock($now), self::service(FloorPlanFilesInterface::class))->eraseDue());
 
         self::assertSame(['actor_id' => $actor->toRfc4122(), 'actor_label' => 'Ada Obi'], $this->identityOf($boundary));
         self::assertWhole($this->reload($boundary));
