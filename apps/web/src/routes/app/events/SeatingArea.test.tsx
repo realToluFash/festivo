@@ -13291,6 +13291,67 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
     });
   });
 
+  describe("the assistant's floor plan, accepted", () => {
+    const WORDS = 'Table 4 is in the room.';
+    const barUndo = () => document.querySelector<HTMLElement>('.st-bar [data-act="undo"]');
+
+    async function offered() {
+      signedIn();
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
+      });
+      await screen.findByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' });
+      vi.useFakeTimers();
+      const undo = vi.fn(async () => {});
+      const gone = vi.fn();
+
+      act(() => sharedNow('ev_1').bridge!.added(WORDS, undo, gone));
+      expect(barUndo()).not.toBeNull();
+      return { undo, gone };
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('offers Undo for 10 seconds, then says once that it has gone', async () => {
+      const { undo, gone } = await offered();
+
+      act(() => vi.advanceTimersByTime(9_999));
+      expect(barUndo()).not.toBeNull();
+      expect(gone).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(barUndo()).toBeNull();
+      expect(gone).toHaveBeenCalledTimes(1);
+
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(gone).toHaveBeenCalledTimes(1);
+      expect(undo).not.toHaveBeenCalled();
+    });
+
+    it('undoes on Undo, and does not say it has gone', async () => {
+      const { undo, gone } = await offered();
+
+      fireEvent.click(barUndo()!);
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(undo).toHaveBeenCalledTimes(1);
+      expect(gone).not.toHaveBeenCalled();
+    });
+
+    it('says it has gone once another message takes its place', async () => {
+      const { undo, gone } = await offered();
+
+      act(() => sharedNow('ev_1').bridge!.refuse('This change was not saved.'));
+      expect(barUndo()).toBeNull();
+      expect(gone).toHaveBeenCalledTimes(1);
+
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(gone).toHaveBeenCalledTimes(1);
+      expect(undo).not.toHaveBeenCalled();
+    });
+  });
+
   describe('a room feature', () => {
     const STAGE = {
       id: 'f_stage',
