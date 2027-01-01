@@ -1037,6 +1037,26 @@ describe('Five French rows inside the card from 1023 to 1060 px (sc-224581)', ()
   );
 });
 
+describe('The running night’s rows inside the card from 1023 to 1100 px (sc-224983)', () => {
+  const HELD = '.ro-fit:has(.ro-mark) .ro-course';
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SHEET))).toContain(
+      'min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['narrowNight', 1],
+    ['narrow', 0],
+    ['narrowReadOnly', 0],
+  ])('reaches the course in %s: %i', SLOW, async (state, held) => {
+    await open(state, '&locale=fr-FR');
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
 describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
   it.each([
     ['en-GB', 'Events', 'Schedule', 'Run of show'],

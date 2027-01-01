@@ -262,7 +262,7 @@ import {
   NoteBox,
 } from './MessagesInvite.tsx';
 import { TellSheet, UntoldBanner } from './TellGuests.tsx';
-import { stillHeld, useHandOver } from '../../../layers.ts';
+import { focusLost, stillHeld, useHandOver } from '../../../layers.ts';
 import { HANDLED_FOCUS } from '../../../pageArrival.ts';
 import { useAskedTell, useTellTexts } from './useTellWhatsApp.ts';
 import { useUntold } from './useUntold.ts';
@@ -312,6 +312,7 @@ import {
 import { gate } from './messagesGate.ts';
 import { ToRow } from './MessagesToRow.tsx';
 import { MessagesActionFailure } from './MessagesActionFailure.tsx';
+import { NotLoaded } from './MessagesNotLoaded.tsx';
 import { useConversationMark } from './useConversationMark.ts';
 import { ConversationHeader } from './ConversationHeader.tsx';
 import { ConversationPane } from './MessagesConversation.tsx';
@@ -589,6 +590,7 @@ export function MessagesArea({
   const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
   const navigate = useNavigate();
   const [card, setCard] = useState<CardLoad>({ kind: 'loading' });
+  const cardRetried = useRef(false);
   const [asking, setAsking] = useState<Asking | null>(null);
   const switching = useRef(false);
   const [whatsAppWorking, setWhatsAppWorking] = useState(false);
@@ -676,14 +678,24 @@ export function MessagesArea({
       (signal) => api.automaticMessages(event.id, { signal }),
       () => !current,
     ).then(
-      (shown) => current && setCard({ kind: 'loaded', card: shown }),
+      (shown) => {
+        if (!current) return;
+        const named = (key: string) =>
+          root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`) ?? null;
+        const button = named('automatic-again');
+        const retried = cardRetried.current;
+        cardRetried.current = false;
+        if (button != null && (document.activeElement === button || (retried && focusLost())))
+          handOver(() => named('automatic'));
+        setCard({ kind: 'loaded', card: shown });
+      },
       () => current && setCard((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, ask]);
+  }, [event.id, ask, handOver, root]);
 
   useEffect(() => {
     if (!manage) return;
@@ -1753,12 +1765,15 @@ export function MessagesArea({
           {list === 'loading' ? (
             <ListBones words={t('eventMessages.loading')} />
           ) : list === 'failed' ? (
-            <div className="mg-empty" role="alert">
-              <p>{t('eventMessages.loadFailed')}</p>
-              <button type="button" className="desk-text" onClick={reload}>
-                {t('eventMessages.tryAgain')}
-              </button>
-            </div>
+            <NotLoaded
+              focus="list-again"
+              onAgain={() => {
+                handOver(
+                  () => root.current?.querySelector<HTMLElement>('[data-focus="title"]') ?? null,
+                );
+                reload();
+              }}
+            />
           ) : nothing && drafts.length === 0 ? (
             <div className="mg-empty">
               <h2>{t('eventMessages.noneYet')}</h2>
@@ -1827,7 +1842,10 @@ export function MessagesArea({
                 if (asking != null) switchRow(asking, false);
                 setAsking(null);
               }}
-              onAgain={again}
+              onAgain={() => {
+                cardRetried.current = true;
+                again();
+              }}
             />
           ) : pane.kind === 'compose' && pane.invite === true ? (
             <InviteCompose

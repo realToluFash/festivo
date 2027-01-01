@@ -30,7 +30,9 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -56,6 +58,12 @@ final readonly class HardLimits implements HardLimitsInterface
         private UserMailer $userMailer,
         private Security $security,
     ) {
+    }
+
+    /** People per event as a person is told them: a plan with no limit of its own, or one above the ceiling, reads the ceiling (sc-223959). */
+    public static function peopleAllowed(?int $planAllows): int
+    {
+        return Math\minva(self::EVENT_CAPACITY, $planAllows ?? self::EVENT_CAPACITY);
     }
 
     public function requireLiveRoom(Organisation $organisation): void
@@ -275,13 +283,16 @@ final readonly class HardLimits implements HardLimitsInterface
         );
     }
 
-    /** @return array{ceiling: int, higherAllowances: list<array{plan: string, allowed: ?int}>} */
+    /** @return array{ceiling: int, higherAllowances: list<array{plan: string, allowed: int}>} */
     private function peopleCapacity(Organisation $organisation, bool $fixed): array
     {
         $options = [];
         if (!$fixed) {
             $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
-            $options = $this->catalogue->soldTo($subscription)->higherAllowances($subscription->getPlan(), CatalogueLimit::GuestsPerEvent);
+            $options = Vec\map(
+                $this->catalogue->soldTo($subscription)->higherAllowances($subscription->getPlan(), CatalogueLimit::GuestsPerEvent),
+                static fn (array $option): array => ['plan' => $option['plan'], 'allowed' => self::peopleAllowed($option['allowed'])],
+            );
         }
 
         return ['ceiling' => self::EVENT_CAPACITY, 'higherAllowances' => $options];
@@ -296,7 +307,11 @@ final readonly class HardLimits implements HardLimitsInterface
 
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
 
-        return $this->catalogue->soldTo($subscription)->limitLift($subscription->getPlan(), $limit, $needed);
+        $lift = $this->catalogue->soldTo($subscription)->limitLift($subscription->getPlan(), $limit, $needed);
+
+        return null === $lift || CatalogueLimit::GuestsPerEvent !== $limit
+            ? $lift
+            : ['plan' => $lift['plan'], 'allowed' => self::peopleAllowed($lift['allowed'])];
     }
 
     /** @return ?array{planAllowed: int, endsAt: string, until: string} */

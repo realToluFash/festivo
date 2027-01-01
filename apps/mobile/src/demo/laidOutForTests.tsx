@@ -14,7 +14,8 @@ interface Scrolled {
   onScroll?: ((event: object) => void) | undefined;
 }
 interface DrawnProps extends PropsWithChildren {
-  ref?: Ref<unknown>;
+  ref?: Ref<unknown> | undefined;
+  accessible?: boolean;
   style?: unknown;
   testID?: string;
   onLayout?: (event: object) => void;

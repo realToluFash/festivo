@@ -160,3 +160,4 @@ export * from './floorPlan.ts';
 export * from './guestConversations.ts';
 export * from './tellGuests.ts';
 export * from './waitingNewMessages.ts';
+export * from './layout.ts';

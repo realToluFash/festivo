@@ -1,10 +1,12 @@
-import { type ReactNode, type Ref, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useContext, useRef, useState } from 'react';
 import { findNodeHandle, StyleSheet, type ViewInstance } from 'react-native';
 
 import {
   RetryFocusView,
   screenReaderFocusModule,
 } from '../../modules/screen-reader-focus/index.ts';
+import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
+import { useUnderTabs } from './underTabs.ts';
 
 function holdKeys(retry: ViewInstance | null): Promise<void> | null {
   if (RetryFocusView == null || retry == null || !retry.isConnected) return null;
@@ -37,7 +39,7 @@ export function useRetryFocus(onRetry: () => void): {
   };
 }
 
-/** Keeps an Android keyboard's focus here while a pressed Try again loads, then puts it on the Try again that returns, the card's first row that opens something, or the next control after the card (sc-223664). */
+/** Keeps an Android keyboard's focus here while a pressed Try again loads, then puts it on the Try again that returns, the card's first row that opens something, or the next control after the card (sc-223664). Keys moved on meanwhile stay, and the page scrolls no further than shows them clear of the offline band and the tab bar (sc-225158). */
 export function RetryFocus({
   children,
   ...answer
@@ -49,10 +51,17 @@ export function RetryFocus({
   rowPrefix: string;
   children: ReactNode;
 }) {
+  const topInset = useContext(OfflineBandMeasure)?.inset ?? 0;
+  const bottomInset = useUnderTabs();
   if (RetryFocusView == null) return children;
 
   return (
-    <RetryFocusView {...answer} style={answer.asked > 0 && styles.kept}>
+    <RetryFocusView
+      {...answer}
+      topInset={topInset}
+      bottomInset={bottomInset}
+      style={answer.asked > 0 && styles.kept}
+    >
       {children}
     </RetryFocusView>
   );

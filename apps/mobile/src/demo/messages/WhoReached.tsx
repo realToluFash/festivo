@@ -362,6 +362,7 @@ export function WhoReached({
   view,
   head,
   demo = null,
+  below = null,
   headRef,
   refFor,
   actions,
@@ -376,6 +377,8 @@ export function WhoReached({
   view: ReachView;
   head: ReactNode;
   demo?: ReactNode;
+  /** After the last group. */
+  below?: ReactNode;
   headRef: Ref<TextHandle>;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   actions: RowActions;
@@ -499,6 +502,7 @@ export function WhoReached({
             ))}
           </View>
         )}
+        {below}
       </ScrollView>
       {view.resend > 0 && (
         <View style={[styles.foot, { paddingBottom: bottom }]}>

@@ -7,7 +7,13 @@ import {
   useState,
 } from 'react';
 
-import { SCREEN_CHIP_EDGE, SCREEN_CHIP_LINE, type Walls, chipLayout } from './featureChip.ts';
+import {
+  SCREEN_CHIP_EDGE,
+  SCREEN_CHIP_LINE,
+  type Walls,
+  chipLayout,
+  exitChip,
+} from './featureChip.ts';
 import { Icon } from './SeatingGlyph.tsx';
 import {
   FEATURE_KINDS,
@@ -41,7 +47,6 @@ import type { Ui } from './seatingSeed.ts';
 import { Mark } from '../components/SettingsParts.tsx';
 import './roomFeatures.css';
 
-const CHIP_H = 22;
 const HANDLE = 24;
 
 function f(value: number): number {
@@ -172,17 +177,14 @@ export function WheelchairGlyph({ x, y, size }: { x: number; y: number; size: nu
 }
 
 function ExitChip({ x, y, room }: { x: number; y: number; room: Walls }) {
-  const words = FW.exit;
-  const w = words.length * 7.2 + 40;
-  const cx = Math.min(Math.max(x, room.x0 + w / 2 + 4), room.x1 - w / 2 - 4);
-  const cy = Math.min(Math.max(y, room.y0 + CHIP_H / 2 + 4), room.y1 - CHIP_H / 2 - 4);
+  const { cx, cy, w, h } = exitChip(x, y, room);
 
   return (
     <g className="rf-chip" aria-hidden="true">
-      <rect x={f(cx - w / 2)} y={f(cy - CHIP_H / 2)} width={f(w)} height={CHIP_H} rx="6" />
+      <rect x={f(cx - w / 2)} y={f(cy - h / 2)} width={f(w)} height={h} rx="6" />
       <ExitGlyph x={cx - w / 2 + 5} y={cy - 8} size={16} />
       <text x={f(cx + 12)} y={f(cy)} textAnchor="middle" dominantBaseline="central">
-        {words}
+        {FW.exit}
       </text>
     </g>
   );
@@ -219,11 +221,13 @@ export function FeatureLayer({
   ox,
   oy,
   toCm,
+  names,
 }: {
   s: number;
   ox: number;
   oy: number;
   toCm: (clientX: number, clientY: number) => Point;
+  names: ReadonlyMap<string, Point>;
 }) {
   const { ui, set } = useSeating();
   const drag = useRef<Drag | null>(null);
@@ -237,6 +241,7 @@ export function FeatureLayer({
   const units = ui.units;
 
   function down(event: ReactPointerEvent<SVGElement>, feature: Feature, mode: Drag['mode']): void {
+    if (ui.placing != null) return;
     event.stopPropagation();
     if (event.button !== 0) return;
     set((now) => (now.rf.chosen === feature.id ? now : chooseFeature(now, feature.id)));
@@ -322,6 +327,7 @@ export function FeatureLayer({
       {features.map((feature) => {
         const cx = ox + feature.x * s;
         const cy = oy + feature.y * s;
+        const [nx, ny] = names.get(feature.id) ?? [feature.x, feature.y];
         const w = feature.w * s;
         const l = feature.l * s;
         const chosen = ui.rf.chosen === feature.id;
@@ -382,7 +388,7 @@ export function FeatureLayer({
                   />
                 )}
               </g>
-              <Chip feature={feature} x={cx} y={cy} room={walls} />
+              <Chip feature={feature} x={ox + nx * s} y={oy + ny * s} room={walls} />
             </g>
             {chosen && !ui.readOnly && (
               <rect

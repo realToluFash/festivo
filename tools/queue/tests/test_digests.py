@@ -66,6 +66,18 @@ class Designer(unittest.TestCase):
         self.assertIn("sc-1", lines[1])
         self.assertTrue(lines[3].startswith("Needs Design (1)"))
 
+    def test_the_owner_s_epics_are_counted_apart_with_the_comments_waiting(self):
+        owners = dict(ready(5), state="Needs Design", epic="App presentation uplift",
+                      epic_id=digests.R.OWNER_DRAWS[0], comments=[])
+        asked = dict(owners, id=6, state="To Do", comments=[
+            {"id": 1, "parent": None, "at": "2026-10-18T10:00:00Z", "text": "[ux] (from pm)\nx"}])
+        with mock.patch.object(digests.store, "handled", return_value=set()):
+            lines = self.lines([owners, asked, dict(ready(2), state="Needs Design")])
+        self.assertTrue(lines[0].startswith("Needs Design (1)"))
+        self.assertIn("sc-2", lines[1])
+        self.assertIn("draws 2 more, in App presentation uplift", lines[-2])
+        self.assertTrue(lines[-1].endswith("that session: sc-6"))
+
     def test_a_failed_story_a_developer_built_is_not_listed(self):
         failed = dict(ready(1), state="Failed QA", labels=["dev2"])
         self.assertTrue(self.lines([failed])[0].startswith("Needs Design (0)"))
