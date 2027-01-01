@@ -44,11 +44,12 @@ import {
   areasAt,
   askAgain,
   coverOf,
+  heldEvent,
   inOrder,
   levelLine,
   onEventOf,
   openingOf,
-  outsideEvent,
+  outsideOf,
   rowLabel,
   startOutside,
   underWay,
@@ -59,6 +60,7 @@ import {
   whenLine,
 } from './outsideEvents.ts';
 import { EventRowWords, PlaceRowWords } from './OutsideRows.tsx';
+import { isServiceLevel } from './people.ts';
 import { SAMPLE } from './rules.ts';
 import { switchTo, useWhere } from './switcher.ts';
 import './today.css';
@@ -73,6 +75,7 @@ const WORDS: Record<OutsideArea, string> = {
   overview: NO_ORG.overview,
   guests: NO_ORG.guests,
   menu: 'Menu',
+  service: 'Service',
   seating: NO_ORG.seating,
   messages: 'Messages',
   schedule: NO_ORG.schedule,
@@ -81,7 +84,7 @@ const WORDS: Record<OutsideArea, string> = {
   reports: 'Reports',
 };
 
-const GLYPHS: Record<OutsideArea, GlyphName> = SIDE_AREA_GLYPHS;
+const GLYPHS: Record<OutsideArea, GlyphName> = { ...SIDE_AREA_GLYPHS, service: 'flame' };
 
 const PIECES = [1, 2, 3, 4, 5, 6];
 
@@ -137,8 +140,7 @@ export function NoOrgEvent({ state }: { state: NoOrgState }) {
         when={doorWhenLine()}
         venue={NO_ORG_VENUE}
         level={doorLevelLine(start.code)}
-        guests={NO_ORG.guestsLine}
-        onEvent={start.onEvent}
+        rows={{ guests: NO_ORG.guestsLine, onEvent: start.onEvent }}
         tell={tell}
       />
     </Shell>
@@ -168,7 +170,7 @@ export function OutsideEventPage({
     if (page === 'outside-in' || page === 'outside-gone-page') return menu;
 
     startOutside(page);
-    return true;
+    return !isServiceLevel(heldEvent(outsideOf(page), id).role);
   });
   const outside = useOutside();
   const where = useWhere();
@@ -176,7 +178,7 @@ export function OutsideEventPage({
   const [told, tell, clear] = useTell();
   const gone = page === 'outside-gone-page';
   const way = gone ? wayBack(outside, id, from) : null;
-  const event = outsideEvent(gone ? shellOf(outside, way, from) : id);
+  const event = heldEvent(outside, gone ? shellOf(outside, way, from) : id);
   const [name, initials, tone] = JOINED.joao;
   const person: Person = outside.member
     ? { name: SAMPLE.name, initials: 'FA', tone: 1, role: event.role }
@@ -265,8 +267,14 @@ export function OutsideEventPage({
           when={whenLine(event)}
           venue={VENUES[event.id] ?? NO_ORG_VENUE}
           level={levelLine(event)}
-          guests={event.role === 'Can edit' ? null : NO_ORG.guestsLine}
-          onEvent={onEventOf(event.id)}
+          rows={
+            isServiceLevel(event.role)
+              ? null
+              : {
+                  guests: event.role === 'Can edit' ? null : NO_ORG.guestsLine,
+                  onEvent: onEventOf(event.id),
+                }
+          }
           tell={tell}
         />
       )}
@@ -420,8 +428,7 @@ function EventMain({
   when,
   venue,
   level,
-  guests,
-  onEvent,
+  rows,
   tell,
 }: {
   name: string;
@@ -429,8 +436,8 @@ function EventMain({
   when: string;
   venue: string;
   level: string;
-  guests: string | null;
-  onEvent: number;
+  /** None at a service level, which opens neither Guests nor People (sc-4002, sc-225256). */
+  rows: { guests: string | null; onEvent: number } | null;
   tell: Tell;
 }) {
   const assistant = useAssistantShared();
@@ -454,28 +461,30 @@ function EventMain({
           <p className="desk-on-card">{level}</p>
         </div>
       </section>
-      <ul className="desk-rows has-lead">
-        {(
-          [
-            ['guests', guests],
-            ['people', NO_ORG.onEvent(onEvent)],
-          ] as const
-        ).map(([area, line]) => (
-          <li key={area}>
-            <button
-              type="button"
-              className="desk-row"
-              onClick={() => tell(NO_ORG.later(NO_ORG[area]))}
-            >
-              <span className="no-org-lead" aria-hidden="true">
-                <Glyph name={GLYPHS[area]} size={20} />
-              </span>
-              <RowWords title={NO_ORG[area]} lines={line == null ? [] : [line]} />
-              <Chevron />
-            </button>
-          </li>
-        ))}
-      </ul>
+      {rows != null && (
+        <ul className="desk-rows has-lead">
+          {(
+            [
+              ['guests', rows.guests],
+              ['people', NO_ORG.onEvent(rows.onEvent)],
+            ] as const
+          ).map(([area, line]) => (
+            <li key={area}>
+              <button
+                type="button"
+                className="desk-row"
+                onClick={() => tell(NO_ORG.later(NO_ORG[area]))}
+              >
+                <span className="no-org-lead" aria-hidden="true">
+                  <Glyph name={GLYPHS[area]} size={20} />
+                </span>
+                <RowWords title={NO_ORG[area]} lines={line == null ? [] : [line]} />
+                <Chevron />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

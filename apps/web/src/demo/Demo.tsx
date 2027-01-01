@@ -57,7 +57,7 @@ import { CREATE_PAGES } from './createOrg.ts';
 import { TERMS_AT_FOUNDING_PAGES, TERMS_REFUSED_PAGES } from './termsAtFounding.ts';
 import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
-import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
+import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE, OUTSIDE_SERVICE_PAGE } from './outsideEvents.ts';
 import { AREA_LINK_PAGE, LINK_PAGE } from './eventLink.ts';
 import { EVENT_LOAD_PAGE } from './messagesEventLoad.ts';
 import { EventPage } from './EventPage.tsx';
@@ -995,7 +995,15 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <h3>An event’s link from another organisation · desktop (sc-80863)</h3>
           <BoardPages pages={[LINK_PAGE, AREA_LINK_PAGE]} />
           <h3>Working an event without joining in A · The door code · desktop</h3>
-          <BoardPages pages={[...DOOR_PAGES, NO_ORG_PAGE, OUTSIDE_PAGE, OUTSIDE_MEMBER_PAGE]} />
+          <BoardPages
+            pages={[
+              ...DOOR_PAGES,
+              NO_ORG_PAGE,
+              OUTSIDE_PAGE,
+              OUTSIDE_MEMBER_PAGE,
+              OUTSIDE_SERVICE_PAGE,
+            ]}
+          />
           <h3>The door code’s redeem pages, signed out · phone, tablet and desk</h3>
           <BoardPages pages={REDEEM_PAGES} />
           <h3>
