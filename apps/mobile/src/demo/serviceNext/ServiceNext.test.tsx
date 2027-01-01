@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { scrollTo } from '../laidOutForTests.tsx';
+import { device, scrollTo } from '../laidOutForTests.tsx';
 import { LAYOUTS, on, pageForTests } from '../serviceForTests.tsx';
 import { WEDDING } from './nextEvening.ts';
 import { KEPT_GAP } from './NextList.tsx';
@@ -49,6 +49,13 @@ describe.each(LAYOUTS)('the event the work is at, %s', (layout) => {
 
     expect(wordsOf('next.list')).toContain(`${WEDDING}\nNext`);
   });
+
+  it('is not named to somebody who has no access to it', () => {
+    draw(<ServiceNextDemo state="no-access" language="en" />, layout);
+
+    expect(wordsOf('next.list')).toContain('Next');
+    expect(wordsOf('next.list')).not.toContain(WEDDING);
+  });
 });
 
 it.each(['phone', 'landscape'] as const)(
@@ -89,6 +96,37 @@ it.each(LAYOUTS)('lists what a guest can have first, and then what they cannot, 
     ['remi', ['jollof', 'without', 'curry']],
   ] as const)
     expect(inOrder(guest, answers)).toEqual(rising(inOrder(guest, answers)));
+});
+
+describe.each(LAYOUTS)('a late answer where Next was further down, %s', (layout) => {
+  const list = layout === 'landscape' ? 'next.pane' : 'next.list';
+  const answered = (room: number | null) => {
+    draw(<ServiceNextDemo state="last-answer" language="en" />, layout);
+    if (room != null) device.height = topOf(list) + room;
+    rest();
+    scrollTo(there(list), 300);
+    rest();
+    wait(1000);
+    press('next.answer.remi.without');
+  };
+  const atTheTop = () => topOf('next.toldStays') - topOf(list);
+
+  it('goes up once to a notice too tall to stay', () => {
+    answered(60);
+    expect(atTheTop()).toBeCloseTo(KEPT_GAP);
+
+    scrollTo(there(list), 300);
+    device.height += 10;
+    wait(1000);
+    expect(topOf('next.told')).toBeLessThan(0);
+  });
+
+  it('keeps its place under a notice that stays', () => {
+    answered(layout === 'landscape' ? 200 : null);
+
+    expect(atTheTop()).toBeLessThan(0);
+    expect(topOf('next.told') - topOf(list)).toBeCloseTo(KEPT_GAP);
+  });
 });
 
 describe.each(LAYOUTS)('an answer after the floor lead’s choice, %s', (layout) => {
