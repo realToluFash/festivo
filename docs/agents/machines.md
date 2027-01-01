@@ -834,9 +834,10 @@ a thread; the boundary is that granting needs the owner at a keyboard.
 
 1. Check `agents.json` (workspace, roles, models and effort), and refuse what fails.
 2. `git fetch`, then compare the installed `sq` with `tools/queue` on `origin/main`.
-3. Reinstall `sq` if it differs, and only if CI is green on that commit. If it is not, or
-   the fetch fails because the machine is offline, start on the installed version and say
-   why.
+3. Reinstall `sq` if it differs, and only if CI is green on that commit, or on an earlier
+   one of `main`'s last 50 runs with the same `tools/queue`: merges cancel each other's runs,
+   so a busy `main` can go hours without a green tip. If neither is green, or the fetch fails
+   because the machine is offline, start on the installed version and say why.
 4. Rewrite the systemd units, or the launchd agent on a Mac, if their text changed.
 
 While running, `sq run` repeats steps 2–4 every ten minutes, and checks the `claude` CLI
