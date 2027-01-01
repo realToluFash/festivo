@@ -288,6 +288,18 @@ describe('the list, as each drawing has it', () => {
     expect(read('countKeptOvernight').card).toContain('Arrivals as of Thursday 5 Nov at 23:50');
   });
 
+  it.each([
+    ['en', 'Arrivals as of 01:00', 'Arrivals as of Wednesday 30 Sept at 01:00'],
+    ['es', 'Llegadas hasta 01:00', 'Llegadas hasta el miércoles, 30 sept, 01:00'],
+    ['fr', 'Arrivées jusqu’à 01:00', 'Arrivées jusqu’au mercredi 30 sept. à 01:00'],
+    ['pt', 'Chegadas até 01:00', 'Chegadas até quarta-feira, 30/09, 01:00'],
+  ] as const)('says 01:00 on a row, the same day and the day before, in %s', (of, same, before) => {
+    const speech = speechIn(of);
+
+    expect(read('countKeptAtOne', speech).rows[0]?.at(-1)).toBe(same);
+    expect(read('countKeptSinceWednesday', speech).rows[0]?.at(-1)).toBe(before);
+  });
+
   it('has the replies back with nobody down as coming, and no line where the figures were never read', () => {
     expect(read('nobodyComing').rows[0]).toEqual([
       'Now · Drinks reception · until 19:45',

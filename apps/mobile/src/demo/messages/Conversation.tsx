@@ -43,6 +43,7 @@ import {
   ANSWER_SECONDS,
   answeredOf,
   heldAtCheck,
+  sendWaits,
   bubbleHeld,
   channelsWords,
   checkLine,
@@ -1061,6 +1062,7 @@ function ownParts(talk: Talk, followUp: string): Own {
           <Held
             atFoot={
               draft.unsure != null ||
+              sendWaits(draft) ||
               draft.going === 'refused' ||
               (draft.going === 'offline' && draft.chosen != null)
             }

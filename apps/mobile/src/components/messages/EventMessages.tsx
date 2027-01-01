@@ -4594,7 +4594,13 @@ export function EventMessages({
 
     page =
       open.kind === 'reached' ? (
-        <View style={[styles.fill, phone && { marginTop: insets.top }]}>
+        <View
+          style={[
+            styles.fill,
+            phone && { marginTop: insets.top },
+            phone && sideInsets('phone', insets),
+          ]}
+        >
           {shown == null ? (
             <ScrollView
               style={styles.fill}

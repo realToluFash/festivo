@@ -4,6 +4,7 @@ import { ADULT } from './adultStaff.ts';
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
 import { CREW, WAITER_SHIFT } from './crew.ts';
+import { inRosterOrder } from './rosterOrder.ts';
 import { countryName, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
@@ -163,41 +164,8 @@ export function linkOf(entry: Entry, erased: boolean): LinkState {
   return entry.link;
 }
 
-const DAY = 24 * 60;
-const DAY_TURNS = 6 * 60;
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** Minutes from 06:00, so a start after midnight sorts last; a start that names its day ("Fri 6 Nov, 16:00") sorts by it. The product sorts on sc-3908's full start. */
-function startOf(entry: Entry): number | null {
-  const clock = entry.shift?.split(' to ')[0];
-  if (clock == null) return null;
-  const dated = /^\S+ (\d{1,2}) (\S+), (\d{2}):(\d{2})$/.exec(clock);
-  if (dated != null)
-    return (
-      Date.UTC(2026, MONTHS.indexOf(dated[2] as string), Number(dated[1])) / 60_000 +
-      Number(dated[3]) * 60 +
-      Number(dated[4])
-    );
-  const [hours, minutes] = clock.split(':').map(Number);
-
-  return ((hours as number) * 60 + (minutes as number) - DAY_TURNS + DAY) % DAY;
-}
-
-/** By shift start, then name; people with no shift after everyone with one. */
 export function sorted(entries: readonly Entry[]): Entry[] {
-  return [...entries].sort((a, b) => {
-    const left = startOf(a);
-    const right = startOf(b);
-    if (left !== right) {
-      if (left == null) return 1;
-      if (right == null) return -1;
-
-      return left < right ? -1 : 1;
-    }
-
-    return a.name.localeCompare(b.name, 'en');
-  });
+  return inRosterOrder(entries, (one) => one.shift?.split(' to ')[0] ?? null);
 }
 
 export function jobOf(name: string): (typeof JOBS)[number] | undefined {
