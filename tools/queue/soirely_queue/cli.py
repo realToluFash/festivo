@@ -580,8 +580,8 @@ READS = [
     ("solo", cmd_solo, "hand one comment of a batch back, to run by itself next",
      lambda p: p.add_argument("id")),
     ("queue", cmd_queue, "your queue or sweep list, one line per story", None),
-    ("drawings", cmd_drawings, "the stories listed to draw, oldest first, each with its "
-     "prompt", None),
+    ("drawings", cmd_drawings, "the stories listed to draw, those sent back first, then the "
+     "oldest, each with its prompt", None),
     ("story", cmd_story, "a story as you work on it; --section or --headings for a slice",
      lambda p: (p.add_argument("story"), p.add_argument("--section"),
                 p.add_argument("--headings", action="store_true"))),

@@ -438,8 +438,12 @@ def drop_drawing(db, story_id):
 
 
 def drawings(db):
-    return [dict(r) for r in db.execute("select story_id, name, prompt, at from drawings "
-                                        "order by at")]
+    """The stories to draw: those the design lead sent back first, then the oldest."""
+    return [dict(r) for r in db.execute(
+        "select story_id, name, prompt, at from drawings d order by coalesce(("
+        "select state = 'Design Failed' from moves m where m.story_id = d.story_id "
+        "and state in ('Design Failed', 'Design Passed') order by moved_at desc limit 1), 0) "
+        "desc, at")]
 
 
 def notes(db, role, story_id, limit=3):

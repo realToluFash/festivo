@@ -201,6 +201,19 @@ class Tick(unittest.TestCase):
         self.tick(NOW + 91 * 60)
         self.assertIn("ux-draw: sc-7: stopped at its time limit", self.said)
 
+    def test_a_story_the_design_lead_sent_back_is_drawn_before_an_older_one(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW - 60)
+        store.add_drawing(self.db, 9, "Seats", "round 2", NOW)
+        store.add_drawing(self.db, 8, "Pass", "p", NOW + 1)
+        for story, state, at in ((9, "Design Review", "2027-01-01T19:00:00Z"),
+                                 (9, "Design Failed", "2027-01-01T20:00:00Z"),
+                                 (8, "Design Failed", "2027-01-01T18:00:00Z"),
+                                 (8, "Design Passed", "2027-01-01T19:00:00Z")):
+            self.db.execute("insert into moves values (?, ?, ?, 'uxr')", (story, state, at))
+        self.assertEqual([d["story_id"] for d in store.drawings(self.db)], [9, 7, 8])
+        self.tick()
+        self.assertEqual(self.claude.calls[0][0][3], "draw sc-9")
+
     def test_a_blocked_session_tells_the_owner_once(self):
         store.add_drawing(self.db, 7, "Calendar", "p", NOW)
         self.tick()
