@@ -119,10 +119,18 @@ vi.mock('./AddingGuestsPicks.tsx', () => ({
     </>
   ),
   NumberSheet: () => null,
-  PickerStandIn: ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
+  PickerStandIn: ({
+    gives,
+    onCancel,
+    onDone,
+  }: {
+    gives: string;
+    onCancel: () => void;
+    onDone: () => void;
+  }) => (
     <>
       <button data-testid="picker.cancel" onClick={onCancel} />
-      <button data-testid="picker.done" onClick={onDone} />
+      <button data-testid="picker.done" data-gives={gives} onClick={onDone} />
     </>
   ),
 }));
@@ -462,6 +470,25 @@ describe('what Add guest says of contacts before the phone asks for them', () =>
 
     expect(find('choose.review')).toBeNull();
     expect(find('picker.done')).not.toBeNull();
+  });
+});
+
+describe('how many people the phone’s own picker shows and gives (AG-13)', () => {
+  it.each([
+    ['refused', `${FORM}.contacts`, 'one', 1],
+    ['refused-empty', WORDS.fromContacts, 'one', 1],
+    ['form', `${FORM}.contacts`, 'many', SIX.length],
+    ['empty', WORDS.fromContacts, 'many', SIX.length],
+  ] as const)('is the same number, from %s', (state, entry, gives, picked) => {
+    draw(state);
+    press(entry);
+    press('picker.cancel');
+    expect([find('picker.done'), find('review')]).toEqual([null, null]);
+
+    press(entry);
+    expect(get('picker.done').dataset.gives).toBe(gives);
+    press('picker.done');
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(picked);
   });
 });
 
