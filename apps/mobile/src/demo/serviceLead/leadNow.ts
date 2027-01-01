@@ -253,7 +253,6 @@ function found(now: Now, sent: Sent): Result | null {
     : { kind: 'found', step: sent.step, course, tables: [] };
 }
 
-/** Check again only reads. */
 export const checkAgain = (now: Now): Now =>
   isOnline(now) && now.sent?.stage === 'unknown'
     ? { ...now, sent: { ...now.sent, stage: 'checking' } }
@@ -295,7 +294,6 @@ export function passes(now: Now, at: string): Now {
 export const notYet = (now: Now, at: string): Now =>
   canStep(now) ? withServer(now, holdBack(now.server, at)) : now;
 
-/** Not now, on the run of show's prompt: it does not come back. */
 export const notNow = (now: Now): Now =>
   canStep(now) ? withServer(now, { ...now.server, prompt: false }) : now;
 

@@ -35,7 +35,6 @@ const takenBy = (who: NonNullable<GuestRequestRead['takenBy']>) =>
 
 export const requestTaken = takenBy({ name: CHIDI.name, you: false });
 export const requestYours = takenBy({ name: IFEOMA.name, you: true });
-/** Whoever has it has had their name erased since. */
 export const requestNameless = takenBy({ name: '', you: false });
 
 export const requestDone = openOnes((one, now) => ({
