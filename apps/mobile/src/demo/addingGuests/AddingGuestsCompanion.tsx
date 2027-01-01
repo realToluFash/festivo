@@ -12,7 +12,7 @@ import {
   counterWords,
 } from '../addGuest/guestFormRules.ts';
 import { companionNameLabel, formSays } from '../addGuest/guestFormWords.ts';
-import type { GuestForm } from '../addGuest/useGuestForm.ts';
+import type { FormFields } from '../addGuest/useGuestForm.ts';
 import { useShownErrors } from '../addGuest/useShownErrors.ts';
 import { useArrival } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
@@ -33,7 +33,7 @@ export function CompanionSheet({
   edit,
   ask,
 }: {
-  form: GuestForm;
+  form: FormFields;
   edit: CompanionEdit;
   ask: ReactNode;
 }) {

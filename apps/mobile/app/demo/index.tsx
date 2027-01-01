@@ -93,6 +93,7 @@ import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoard
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
 import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
+import { EDIT_GUEST_BOARDS } from '../../src/demo/editGuest/editGuestStates.ts';
 import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
@@ -3810,6 +3811,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · A guest’s page (sc-190519) · phone, tablet portrait and landscape',
     boards: GUEST_PAGE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Edit guest: offline, and changed by someone else (sc-202184) · phone, tablet portrait and landscape',
+    boards: EDIT_GUEST_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

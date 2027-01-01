@@ -1,6 +1,6 @@
 import { NEED_NOTE_MAXIMUM } from '@soirely/api-client';
 import { GREET_AS_MAXIMUM, GUEST_NAME_MAXIMUM, ownLanguageName } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -14,7 +14,8 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { counterWords } from '../addGuest/guestFormRules.ts';
 import { formSays } from '../addGuest/guestFormWords.ts';
-import type { GuestForm } from '../addGuest/useGuestForm.ts';
+import type { FormFields } from '../addGuest/useGuestForm.ts';
+import type { Compared } from '../editGuest/editGuestRules.ts';
 import { Helper, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import {
   Chevron,
@@ -41,19 +42,25 @@ import { NameTip, useFitsHelper, useGuidance } from './AddingGuestsTip.tsx';
 import { story } from './addingGuestsWords.ts';
 
 interface CardProps {
-  form: GuestForm;
+  form: FormFields;
   /** Where the screen reader goes back to once what a press opened has closed. */
   onFrom: (from: ViewInstance | null) => void;
+  /** What stands under a field that two hosts have each changed. */
+  under?: (field: Compared) => ReactNode;
 }
 
 export function WhoCard({
   form,
   onFrom,
-  startsTip,
-  startsGreetTip,
+  under,
+  startsTip = false,
+  startsGreetTip = false,
+  adds = true,
 }: CardProps & {
-  startsTip: boolean;
-  startsGreetTip: boolean;
+  startsTip?: boolean;
+  startsGreetTip?: boolean;
+  /** The guest is new, so the name has its help. */
+  adds?: boolean;
 }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
@@ -71,13 +78,17 @@ export function WhoCard({
         blockRef={marked.blocks.fullName}
         error={marked.lineOf('fullName')}
         typed={draft.fullName}
-        help={fits ? both : null}
+        help={adds && fits ? both : null}
         counter={counterWords(t, draft.fullName, GUEST_NAME_MAXIMUM)}
         under={
-          <>
-            {!fits && <NameTip open={tip} onOpen={setTip} />}
-            {measure}
-          </>
+          adds ? (
+            <>
+              {!fits && <NameTip open={tip} onOpen={setTip} />}
+              {measure}
+            </>
+          ) : (
+            under?.('fullName')
+          )
         }
         raised={tip && !fits}
       >
@@ -107,6 +118,7 @@ export function WhoCard({
           testID: 'demo.addingGuests.form.greetTip',
         }}
         counter={counterWords(t, draft.greetAs, GREET_AS_MAXIMUM)}
+        under={under?.('greetAs')}
       >
         <Box
           label={t('guestList.greetAs')}
@@ -126,6 +138,7 @@ export function WhoCard({
         help={
           draft.group == null || known ? null : t('guestGroups.madeOnSave', { name: draft.group })
         }
+        under={under?.('group')}
       >
         <Choice
           ref={group}
@@ -226,7 +239,12 @@ export function WaysCard({
   );
 }
 
-export function ContactCard({ form, onFrom }: CardProps) {
+export function ContactCard({
+  form,
+  onFrom,
+  under,
+  numberHelp,
+}: CardProps & { numberHelp?: string | undefined }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
   const language = useRef<ViewInstance>(null);
@@ -238,6 +256,7 @@ export function ContactCard({ form, onFrom }: CardProps) {
         blockRef={marked.blocks.email}
         error={marked.lineOf('email')}
         typed={draft.email}
+        under={under?.('email')}
       >
         <Box
           label={t('guestList.emailAddress')}
@@ -256,6 +275,8 @@ export function ContactCard({ form, onFrom }: CardProps) {
         blockRef={marked.blocks.mobile}
         error={marked.lineOf('mobile')}
         typed={draft.number}
+        help={numberHelp}
+        under={under?.('mobile')}
       >
         <NumberFields
           label={t('guestList.mobileNumber')}
@@ -276,6 +297,7 @@ export function ContactCard({ form, onFrom }: CardProps) {
           of: t('language.label'),
           testID: 'demo.addingGuests.form.languageTip',
         }}
+        under={under?.('language')}
       >
         <Choice
           ref={language}
@@ -302,6 +324,7 @@ export function PrivateNote({
   cardRef,
   onNote,
   onLeft,
+  under,
   testID,
 }: {
   note: string;
@@ -311,6 +334,7 @@ export function PrivateNote({
   cardRef: RefObject<ViewInstance | null>;
   onNote: (typed: string) => void;
   onLeft: () => void;
+  under?: ReactNode;
   testID: string;
 }) {
   const { t } = useSpeech();
@@ -346,6 +370,7 @@ export function PrivateNote({
         {guided.help != null && <Helper whole>{guided.help}</Helper>}
         {guided.tip}
         {counter != null && <Counter words={counter} />}
+        {under}
       </View>
     </PlainCard>
   );

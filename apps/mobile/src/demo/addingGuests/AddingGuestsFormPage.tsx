@@ -40,6 +40,7 @@ export function FormPage({
   handle,
   foot,
   docked = false,
+  band,
   children,
   testID,
 }: {
@@ -57,6 +58,8 @@ export function FormPage({
   foot: number;
   /** In a sheet that stands lower than the form it covers. */
   docked?: boolean;
+  /** Under the bar, over all that scrolls. */
+  band?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
@@ -95,6 +98,7 @@ export function FormPage({
         end={!column && verb && <BarVerb {...verb} />}
         testID={testID}
       />
+      {band}
       {marked && <RefusedNotice marked={marked} pinned testID={testID} />}
       <LayerBody handle={body} foot={foot} fades={column && !docked} testID={`${testID}.body`}>
         <View style={styles.cards}>

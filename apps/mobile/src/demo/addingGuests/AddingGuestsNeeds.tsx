@@ -42,6 +42,7 @@ interface NeedsProps {
   onPressed: (next: NeedsTyped) => void;
   onTyped: (next: NeedsTyped) => void;
   onLeft: (field: FormField) => void;
+  under?: (list: NeedsList) => ReactNode;
   testID: string;
 }
 
@@ -123,6 +124,7 @@ function Section({
   onPressed,
   onTyped,
   onLeft,
+  under,
   testID,
 }: SectionProps & NeedsProps & { children?: ReactNode }) {
   const { t } = useSpeech();
@@ -180,6 +182,7 @@ function Section({
           </Labelled>
         </View>
       )}
+      {under?.(list)}
     </View>
   );
 }
