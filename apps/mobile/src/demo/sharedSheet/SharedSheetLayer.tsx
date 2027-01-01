@@ -1,5 +1,7 @@
 import {
+  memo,
   type ReactNode,
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -7,7 +9,6 @@ import {
   useState,
 } from 'react';
 import {
-  type LayoutChangeEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -159,11 +160,15 @@ export function SharedSheet({
     return () => clearTimeout(later);
   }, [takesCaret, cover, tall]);
 
-  const rowLaid = (at: number) => (event: LayoutChangeEvent) => {
-    const { y, height } = event.nativeEvent.layout;
-    tops.current[at] = { top: y, height };
-    if (at === chosen) place();
-  };
+  const now = useRef({ rows, chosen, place });
+  useLayoutEffect(() => {
+    now.current = { rows, chosen, place };
+  });
+  const rowPressed = useCallback((at: number) => now.current.rows[at]?.onPress(), []);
+  const rowLaid = useCallback((at: number, top: number, height: number) => {
+    tops.current[at] = { top, height };
+    if (at === now.current.chosen) now.current.place();
+  }, []);
   const foot = layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom });
 
   return (
@@ -260,10 +265,15 @@ export function SharedSheet({
               }}
             >
               {rows.map((row, at) => (
-                <View key={row.key} onLayout={rowLaid(at)}>
-                  {at > 0 && !row.on && rows[at - 1]?.on !== true && <View style={styles.rule} />}
-                  <ChoiceRow row={row} large={large} />
-                </View>
+                <SheetLine
+                  key={row.key}
+                  at={at}
+                  row={row}
+                  ruled={at > 0 && !row.on && rows[at - 1]?.on !== true}
+                  large={large}
+                  onPress={rowPressed}
+                  onLaid={rowLaid}
+                />
               ))}
             </View>
           )}
@@ -272,6 +282,37 @@ export function SharedSheet({
     </View>
   );
 }
+
+interface SheetLineProps {
+  at: number;
+  row: SheetRow;
+  ruled: boolean;
+  large: boolean;
+  onPress: (at: number) => void;
+  onLaid: (at: number, top: number, height: number) => void;
+}
+
+/** Drawn again only when its words or its mark change: Currency has 155, and the sheet changes as the keys move. */
+const SheetLine = memo(
+  function SheetLine({ at, row, ruled, large, onPress, onLaid }: SheetLineProps) {
+    return (
+      <View onLayout={({ nativeEvent: { layout } }) => onLaid(at, layout.y, layout.height)}>
+        {ruled && <View style={styles.rule} />}
+        <ChoiceRow row={{ ...row, onPress: () => onPress(at) }} large={large} />
+      </View>
+    );
+  },
+  (was, is) =>
+    was.at === is.at &&
+    was.ruled === is.ruled &&
+    was.large === is.large &&
+    was.row.title === is.row.title &&
+    was.row.line === is.row.line &&
+    was.row.count === is.row.count &&
+    was.row.on === is.row.on &&
+    was.row.mark === is.row.mark &&
+    was.row.testID === is.row.testID,
+);
 
 function ChoiceRow({ row, large }: { row: SheetRow; large: boolean }) {
   if (row.mark === 'radio') {
