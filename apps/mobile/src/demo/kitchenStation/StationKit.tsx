@@ -207,6 +207,9 @@ export function TintPress({
   );
 }
 
+/** A word longer than this, in letters, takes more than its share of a switch. */
+const LONG = 8;
+
 interface Option<Key extends string> {
   key: Key;
   word: string;
@@ -232,7 +235,8 @@ export function Switch<Key extends string>({
 }) {
   const press = usePress();
   const stacked = useStacked();
-  const mark = useMarkSize(16);
+  const many = !stacked && options.length > 2;
+  const mark = useMarkSize(many ? 12 : 16);
 
   return (
     <View
@@ -251,6 +255,8 @@ export function Switch<Key extends string>({
             style={({ pressed }) => [
               styles.choice,
               stacked ? styles.choiceStacked : styles.choiceShares,
+              many && styles.choiceOfMany,
+              many && word.length > LONG && styles.choiceWider,
               on && styles.choiceOn,
               pressed && styles.pressed,
             ]}
@@ -478,6 +484,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   choiceShares: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  choiceOfMany: { gap: 3, paddingHorizontal: 2 },
+  choiceWider: { flexGrow: 1.25 },
   choiceStacked: { paddingHorizontal: 12 },
   choiceOn: { backgroundColor: tokens.colorCard, boxShadow: '0 1px 3px rgba(13,13,18,0.14)' },
   empty: {

@@ -472,7 +472,7 @@ export function PrintingSheet({ now, acts, refusal }: Props & { refusal: PrintRe
                 <Mark name="printer" size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
               </View>
               <View
-                style={[styles.grow, styles.answerWords]}
+                style={[styles.printerName, styles.answerWords]}
                 accessible
                 accessibilityLabel={spoken([t('station.print.printer'), printer.name])}
               >
@@ -558,6 +558,7 @@ const styles = StyleSheet.create({
   ringOff: { borderStyle: 'dashed', borderColor: BOARD.colorLine },
   rolls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   onOff: { width: 200, maxWidth: '100%' },
+  printerName: { flexGrow: 1, flexShrink: 1, flexBasis: 104, minWidth: 0 },
   printer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
