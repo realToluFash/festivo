@@ -34,7 +34,7 @@ import {
   TopLine,
 } from './NextHead.tsx';
 import { INK2, useLanding } from './NextKit.tsx';
-import { type ListHandle, NextList } from './NextList.tsx';
+import { type ListHandle, NextList, StaysAtTop } from './NextList.tsx';
 import type { NextActs } from './nextActs.ts';
 import { type Now, askKey, floorNow, stillWaiting, viewNow } from './nextNow.ts';
 import type { Reading } from './nextStates.ts';
@@ -121,6 +121,7 @@ function partsOf(
 }
 
 export interface PageProps {
+  event: string;
   now: Now;
   reading: Reading;
   /** Somebody else has the tray: said until the next step. */
@@ -141,7 +142,7 @@ const ABOVE_LINE = 8;
 const LIST_END = 16;
 
 /** Next: the tray in hand first, and everything else of the waiter's under it, or beside it on an iPad on its side. */
-export function NextPage({ now, reading, lost, moved, acts, control, list }: PageProps) {
+export function NextPage({ event, now, reading, lost, moved, acts, control, list }: PageProps) {
   const speech = useSpeech();
   const { t } = speech;
   const layout = useShellLayout();
@@ -186,6 +187,7 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
   });
   const head = (
     <PageHead
+      event={event}
       title={t('service.next.title')}
       line={!read ? null : floor.yours.length > 0 ? who : (floor.yourName ?? '')}
       now={now}
@@ -194,7 +196,11 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
       titleRef={title}
     />
   );
-  const told = read && <ToldNotice {...{ now, floor }} />;
+  const told = read && now.told != null && (
+    <StaysAtTop testID="next.toldStays">
+      <ToldNotice {...{ now, floor }} />
+    </StaysAtTop>
+  );
   const notices = read && <HeadNotices {...{ now, view, floor, lost, acts }} moved={moved} />;
   const instead =
     reading === 'opening' ? (
@@ -372,7 +378,12 @@ export function NextPage({ now, reading, lost, moved, acts, control, list }: Pag
           isNew
           style={[styles.over, styles.askPage, { paddingTop: insets.top }]}
         >
-          <TopLine back={t('service.next.title')} onBack={acts.closeAsk} control={control} />
+          <TopLine
+            back={t('service.next.title')}
+            onBack={acts.closeAsk}
+            control={control}
+            testID="next.ask.close"
+          />
           <NextList
             key={ask.key}
             foot={foot}

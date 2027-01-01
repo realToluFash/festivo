@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { scrollTo } from '../laidOutForTests.tsx';
+import { LAYOUTS, on, pageForTests } from '../serviceForTests.tsx';
+import { WEDDING } from './nextEvening.ts';
+import { KEPT_GAP } from './NextList.tsx';
+import type { StateKey } from './nextStates.ts';
+import { ServiceNextDemo } from './ServiceNextDemo.tsx';
+
+const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
+vi.mock('react-native', () => import('../laidOutForTests.tsx'));
+vi.mock('react-native-svg', async () => (await parts()).svg);
+vi.mock('react-native-safe-area-context', async () => (await parts()).safeArea);
+vi.mock('../../components/settingsShell.ts', async () => (await parts()).settingsShell);
+vi.mock('../../components/TodayCover.tsx', async () => (await parts()).todayCover);
+vi.mock('../../components/UndoBand.tsx', async () => (await parts()).undoBand);
+vi.mock('../../components/Initials.tsx', async () => (await parts()).initials);
+vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
+vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
+vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
+vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
+vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../DrawnField.tsx', () => ({ DrawnField: () => null }));
+vi.mock('../underKeys.ts', () => ({ useStepsAsideForKeys: () => false }));
+vi.mock('../Welcome.tsx', async () => (await parts()).welcome);
+vi.mock('../pressedRow.tsx', async () => (await parts()).pressedRow);
+vi.mock('../WholeLine.tsx', async () => (await parts()).wholeLine);
+vi.mock('../overviewStages/StageMarks.tsx', async () => (await parts()).stageMarks);
+vi.mock('../overviewStages/StageToast.tsx', async () => (await parts()).stageToast);
+vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await parts()).coverEditorKit);
+vi.mock('../guestList/GuestListParts.tsx', async () => (await parts()).guestListParts);
+vi.mock('../guestPage/GuestPageParts.tsx', async () => (await parts()).guestPageParts);
+vi.mock('../writeToGuests/WriteLayer.tsx', async () => (await parts()).writeLayer);
+vi.mock('../writeToGuests/WriteParts.tsx', async () => (await parts()).writeParts);
+vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await parts()).automaticParts);
+
+const { begin, draw, end, find, press, rest, there, topOf, wait, wordsOf } = pageForTests();
+const READINGS: readonly StateKey[] = ['start', 'paused', 'offline', 'opening', 'did-not-load'];
+
+beforeEach(begin);
+afterEach(end);
+
+describe.each(LAYOUTS)('the event the work is at, %s', (layout) => {
+  it.each(READINGS)('is named over the title, %s', (state) => {
+    draw(<ServiceNextDemo state={state} language="en" />, layout);
+
+    expect(wordsOf('next.list')).toContain(`${WEDDING}\nNext`);
+  });
+});
+
+it.each(['phone', 'landscape'] as const)(
+  'leaves out of a question opened again who the floor lead chose for, %s',
+  (layout) => {
+    draw(<ServiceNextDemo state="lead-chose" language="en" />, layout);
+    there('next.late.kunle');
+    wait(1000);
+    press('next.ask.close');
+    wait(1000);
+    press('next.ask');
+
+    there('next.asked.remi');
+    expect(find('next.asked.kunle')).toBeNull();
+  },
+);
+
+it.each(['phone', 'portrait'] as const)(
+  'keeps a late answer in sight however far down Next is, %s',
+  (layout) => {
+    draw(<ServiceNextDemo state="last-answer-late" language="en" />, layout);
+    scrollTo(there('next.list'), 300);
+    rest();
+
+    expect(topOf('next.toldStays')).toBeLessThan(0);
+    expect(topOf('next.told') - topOf('next.list')).toBeCloseTo(KEPT_GAP);
+  },
+);
+
+describe.each(LAYOUTS)('an answer after the floor lead’s choice, %s', (layout) => {
+  const late = (state: StateKey, answer: string) => {
+    draw(<ServiceNextDemo state={state} language="en" />, layout);
+    if (state === 'ask-alone') press('next.demo.turn');
+    wait(1000);
+    Object.assign(on, { said: [], focus: [] });
+    press(answer);
+  };
+
+  it('is heard once, at the refusal, and moves no other guest', () => {
+    draw(<ServiceNextDemo state="ask-alone" language="en" />, layout);
+    const before = topOf('next.asked.remi');
+    end();
+    begin();
+    late('ask-alone', 'next.answer.kunle.curry');
+
+    expect(on).toMatchObject({ said: [], focus: ['Kunle Balogun: now Jollof rice.'] });
+    expect(topOf('next.asked.remi')).toBe(before);
+  });
+
+  it('is told once over Next for the last guest, and opens no other question by itself', () => {
+    late('last-answer-another', 'next.answer.remi.without');
+
+    expect(on.said).toEqual([]);
+    expect(on.focus).toEqual(['Table 11, seat 5. Remi Balogun: now Jollof rice.']);
+    there('next.told');
+    expect(find('next.asked.femi')).toBeNull();
+    wait(1000);
+    press('next.ask');
+    there('next.asked.femi');
+    expect(find('next.told')).toBeNull();
+  });
+});
