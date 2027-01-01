@@ -381,6 +381,14 @@ export function inService(event: { startsAt: string; endsAt: string }, clock: Da
   return clock >= new Date(event.startsAt) && clock < new Date(event.endsAt);
 }
 
+/** A station lists its people as the roster does: by shift start, then name, its lead among them (sc-3906). */
+function inRosterOrder(ids: readonly string[]): string[] {
+  return ids
+    .map(personById)
+    .sort((a, b) => a.from.localeCompare(b.from, 'en') || a.name.localeCompare(b.name, 'en'))
+    .map((one) => one.id);
+}
+
 /** Puts someone on a station, or takes them off it; a lead who leaves stops being its lead. */
 export function toggle(state: Stations, personId: string, stationId: string): Changed {
   const person = personById(personId);
@@ -395,7 +403,8 @@ export function toggle(state: Stations, personId: string, stationId: string): Ch
         people: one.people.filter((id) => id !== personId),
         lead: wasLead ? null : one.lead,
       };
-    if (!off && one.id === stationId) return { ...one, people: [...one.people, personId] };
+    if (!off && one.id === stationId)
+      return { ...one, people: inRosterOrder([...one.people, personId]) };
 
     return one;
   });
@@ -507,14 +516,21 @@ export const DATED_ROSTER: readonly Person[] = ROSTER.map((one) => ({
 }));
 
 const place = (id: string, name: string, people: string[] = [], lead: string | null = null) =>
-  ({ id, name, kind: 'place', tables: 0, people, lead }) satisfies Station;
+  ({
+    id,
+    name,
+    kind: 'place',
+    tables: 0,
+    people: inRosterOrder(people),
+    lead,
+  }) satisfies Station;
 const section = (
   id: string,
   name: string,
   tables: number,
   people: string[] = [],
   lead: string | null = null,
-) => ({ id, name, kind: 'section', tables, people, lead }) satisfies Station;
+) => ({ id, name, kind: 'section', tables, people: inRosterOrder(people), lead }) satisfies Station;
 
 function rowsOf(courses: readonly Course[]): CourseRow[] {
   return courses.map((one) => ({ id: one.id, name: one.name, items: courseItems(one) }));

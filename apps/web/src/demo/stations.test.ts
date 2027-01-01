@@ -168,8 +168,8 @@ describe('stations (sc-3910)', () => {
     expect(door?.people).toEqual(['tolu']);
     expect(onNow(door!, 21 * 60 + 30)).toEqual([]);
     expect(onNow(stationById(state, 'bar')!, 21 * 60 + 30).map((one) => one.id)).toEqual([
-      'sade',
       'bola',
+      'sade',
     ]);
   });
 
