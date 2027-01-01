@@ -1364,8 +1364,13 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
   const channel = (name: string) =>
     within(screen.getByRole('alertdialog')).getByRole('checkbox', { name });
 
+  const checkFocused = () =>
+    waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('check'));
+
   async function checkOverHeldPreview() {
     const held = new Map<string, () => void>();
+    let counting: Promise<void> | null = null;
+    let counted!: () => void;
     const answers = Object.fromEntries(
       PEOPLE.map(({ id, name }) => [
         `GET /api/events/ev_1/messages/preview/${id}`,
@@ -1386,12 +1391,23 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
 
         return json({ count: guests.length, conditions, guests });
       },
+      'POST /api/events/ev_1/messages/check': () =>
+        counting?.then(() => json(CHECK)) ?? json(CHECK),
     });
 
     await waitFor(() => expect(held.has('g_ada')).toBe(true));
     fireEvent.change(note(), { target: { value: 'Parking is behind the hall.' } });
+    counting = new Promise((resolve) => {
+      counted = resolve;
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    // The check takes the focus as it counts and again once counted: the second must land here, not in the test.
+    await checkFocused();
+    note().focus();
+    counting = null;
+    counted();
     await screen.findByRole('button', { name: 'Send to 2 people' });
+    await checkFocused();
 
     return { sent, letThrough: (id: string) => act(async () => held.get(id)!()), held };
   }
@@ -1405,12 +1421,12 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
       ['g_chidi', /^Coming/u],
     ] as const) {
       if (to != null) {
-        const before = checks(sent).length;
+        const before = sendChecks(sent).length;
         if (screen.queryByRole('radio', { name: to }) == null)
           fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
         fireEvent.click(await screen.findByRole('radio', { name: to }));
         await waitFor(() => expect(held.has(id)).toBe(true));
-        await waitFor(() => expect(checks(sent).length).toBeGreaterThan(before));
+        await waitFor(() => expect(sendChecks(sent).length).toBeGreaterThan(before));
         await waitFor(() =>
           expect(
             screen.getByRole('button', { name: 'Send to 2 people' }).getAttribute('aria-disabled'),
@@ -1448,7 +1464,6 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
 
   it('leaves the page where it is when nothing in the check has the focus', async () => {
     const { letThrough } = await checkOverHeldPreview();
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('check'));
     note().focus();
     scrolled.mockClear();
     await letThrough('g_ada');
