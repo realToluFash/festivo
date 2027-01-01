@@ -19,6 +19,8 @@ import { useStepFocus } from '../stepFocus.ts';
 import { type CodeCase, NO_TEXT } from './numberNoText.ts';
 import './numberNoText.css';
 import { PasteCode } from './PasteCode.tsx';
+import { STATUS_WORDS } from './phoneStatus.ts';
+import { useOpeningStatus } from './useOpeningStatus.ts';
 import { usePasteCode } from './usePasteCode.ts';
 import { useWhatsAppFails } from './useWhatsAppFails.ts';
 
@@ -49,10 +51,11 @@ export function VerifyPasteDialog({
   const resendButton = useRef<HTMLButtonElement>(null);
   const [textedLine, arriveAtTexted] = useStepFocus<HTMLParagraphElement>({ onlyIfLost: true });
   const email = kind === 'email';
-  const [held] = useState(source);
-  const check = useCodeCheck(kind, held);
+  const opened = useOpeningStatus(source);
+  const check = useCodeCheck(kind, opened.source);
+  const loaded = email ? 'ready' : opened.loaded;
   const { status, resending, wording } = check;
-  const cooldown = resending.cooldown;
+  const waits = loaded !== 'ready' || resending.cooldown > 0;
   const [typed, setTyped] = useState(start?.typed ?? '');
   const [error, setError] = useState<CodeError | null>(null);
   const { failed, sentAgain } = useWhatsAppFails(code?.fails ?? 'never');
@@ -62,7 +65,20 @@ export function VerifyPasteDialog({
     setError(null);
   });
   const [resendFailed, setResendFailed] = useState(false);
-  const words: VerifyWords = verifyWords(email ? 'email' : wording.line, row.shown, t);
+  const routed: VerifyWords = verifyWords(email ? 'email' : wording.line, row.shown, t);
+  const words: VerifyWords =
+    email || (loaded === 'ready' && check.routeKnown)
+      ? routed
+      : {
+          ...routed,
+          lead:
+            loaded === 'pending'
+              ? STATUS_WORDS.pending(row.shown)
+              : STATUS_WORDS.unknown(row.shown),
+          codeLabel: STATUS_WORDS.codeLabel,
+          blank: STATUS_WORDS.blank,
+          wrong: STATUS_WORDS.wrong,
+        };
   const shownError = error === 'failed' ? t('verifyEmail.failedBody') : error && words[error];
   const spent =
     status.kind === 'expired'
@@ -100,7 +116,7 @@ export function VerifyPasteDialog({
   useTriedOnArrival(start?.tried, () => void verify());
 
   async function resend(): Promise<void> {
-    if (cooldown > 0) return;
+    if (waits) return;
     const resent = await check.resend();
     if (resent == null) return;
     if (resent === 'refused') return input.current?.focus();
@@ -129,6 +145,7 @@ export function VerifyPasteDialog({
 
   const offersText =
     !email &&
+    loaded === 'ready' &&
     wording.offerText &&
     spent == null &&
     !failed &&
@@ -154,12 +171,19 @@ export function VerifyPasteDialog({
               message={NO_TEXT.failed(row.shown)}
             />
           )}
+          {loaded === 'failed' && (
+            <FieldError
+              id={`verify-${row.id}-status`}
+              quiet
+              message={STATUS_WORDS.failed(row.shown)}
+            />
+          )}
+          {!failed && loaded !== 'failed' && (
+            <Note ref={textedLine} tabIndex={check.texted ? -1 : undefined}>
+              {words.lead}
+            </Note>
+          )}
         </div>
-        {!failed && (
-          <Note ref={textedLine} tabIndex={check.texted ? -1 : undefined}>
-            {words.lead}
-          </Note>
-        )}
       </div>
       {spent != null ? (
         <ExpiredCode title={spent.title} line={spent.line} />
@@ -186,13 +210,20 @@ export function VerifyPasteDialog({
           <button
             ref={resendButton}
             type="button"
-            className={cooldown > 0 ? 'desk-text account-wait' : 'desk-text'}
-            {...offButton(cooldown > 0, { dim: false })}
+            className={waits ? 'desk-text account-wait' : 'desk-text'}
+            aria-describedby={`verify-${row.id}-resend-note`}
+            {...offButton(waits, { dim: false })}
             onClick={() => void resend()}
           >
             {resending.label}
           </button>
-          <p className="desk-note">{t('verifyEmail.resendNote')}</p>
+          <p className="desk-note" id={`verify-${row.id}-resend-note`}>
+            {loaded === 'pending'
+              ? STATUS_WORDS.pendingNote
+              : loaded === 'failed'
+                ? STATUS_WORDS.failedNote
+                : t('verifyEmail.resendNote')}
+          </p>
           <span className="visually-hidden" role="status">
             {resending.status}
           </span>

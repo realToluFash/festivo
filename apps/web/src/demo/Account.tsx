@@ -46,6 +46,7 @@ import {
 } from '../components/AccountDialogs.tsx';
 import { NO_TEXT, closedCountry, codeCase } from './numberNoText.ts';
 import { VerifyPasteDialog } from './AccountVerifyPaste.tsx';
+import { STATUS_SAMPLES, type StatusSource, statusCase, statusSource } from './phoneStatus.ts';
 import { SAMPLE } from './rules.ts';
 import type { Viewer } from './settings.ts';
 import { saveName, savedNameOf } from './savedName.ts';
@@ -82,6 +83,7 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
   const [open, setOpen] = useState(start.open);
   const [ask, setAsk] = useState(start.ask);
   const [dialog, setDialog] = useState<DialogStart | null>(start.dialog);
+  const [statuses] = useState(() => phoneStatuses(state, start.phones));
   const all = [...emails, ...phones];
   const opened = all.find((row) => row.id === open) ?? null;
   const card = cardLine(emails, phones, said);
@@ -362,12 +364,15 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
       {dialog?.kind === 'verify' && target != null && (
         <VerifyPasteDialog
           kind={target.kind}
-          source={sampleCodeSource(dialog)}
+          source={statuses[target.id] ?? sampleCodeSource(dialog)}
           start={dialog}
           row={target}
           code={dialog.code}
           onEdit={() => setDialog(editing(target))}
-          onClose={() => setDialog(null)}
+          onClose={() => {
+            statuses[target.id]?.closed();
+            setDialog(null);
+          }}
           onVerified={async () => {
             setRows(target.kind)((rows) =>
               rows.map((row) => (row.id === target.id ? { ...row, verified: true } : row)),
@@ -378,6 +383,21 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
         />
       )}
     </div>
+  );
+}
+
+/** On a status state, each unverified number's own source, kept while its dialog closes and opens. */
+function phoneStatuses(state: string, phones: readonly Contact[]): Record<string, StatusSource> {
+  const name = statusCase(state);
+  if (name == null) return {};
+  const unverified = phones.filter((row) => !row.verified);
+
+  return Object.fromEntries(
+    STATUS_SAMPLES[name].flatMap((sample, at) => {
+      const row = unverified[at];
+
+      return row == null ? [] : [[row.id, statusSource(sample)]];
+    }),
   );
 }
 

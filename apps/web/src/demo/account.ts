@@ -22,6 +22,7 @@ import {
   US_PHONE,
   codeCase,
 } from './numberNoText.ts';
+import { STATUS_CASES, STATUS_CASE_NAMES } from './phoneStatus.ts';
 import { SAMPLE, sampleFields } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer, settingsPath } from './settings.ts';
 
@@ -474,6 +475,7 @@ export const ACCOUNT_STATES = [
   'editFailedPhone',
   'codeSpentRefused',
   ...CODE_CASES,
+  ...STATUS_CASES,
 ] as const;
 
 export const WEB_MOMENTS = [
@@ -674,6 +676,20 @@ export function accountStart(state: string, viewer: Viewer = VIEWERS.folake): Ac
         phones: [PHONE_1, { ...PHONE_2, shown: US_PHONE }],
         dialog: verify('whatsApp', { expired: true, code: codeCase(name, US_PHONE) }),
       };
+    case 'statusPending':
+    case 'statusText':
+    case 'statusWhatsApp':
+    case 'statusNoChannel':
+    case 'statusWaitEnds':
+    case 'statusExpired':
+    case 'statusFailed':
+      return { ...secondPhone, dialog: verify('text') };
+    case 'statusTwoNumbers':
+      return {
+        ...REST,
+        phones: [{ ...PHONE_1, verified: false, primary: false }, PHONE_2],
+        open: PHONE_1.id,
+      };
     case 'verifyPhoneDone':
       return {
         ...proved,
@@ -767,6 +783,10 @@ export const ACCOUNT_PAGES: readonly { name: string; states: readonly DemoLink[]
       account('codeSpentRefused', 'The code expired: press Send a new code to be refused'),
       account('editFailedPhone', 'Use a different number, both places taken'),
     ],
+  },
+  {
+    name: 'Verifying a number, as its status loads (sc-220984)',
+    states: STATUS_CASES.map((state) => account(state, STATUS_CASE_NAMES[state])),
   },
   {
     name: 'Email we could not deliver (sc-44949)',
