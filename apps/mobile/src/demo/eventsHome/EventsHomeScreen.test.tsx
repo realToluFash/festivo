@@ -574,6 +574,22 @@ describe('Events with no connection (sc-204075)', () => {
     expect(page.focused).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['countKept', '41 of 52 arrived'],
+    ['countNotRead', '38 of 52 arrived'],
+  ] as const)(
+    'has the newer count an event read on its own page, where the list is not old (%s, EL-05)',
+    (state, count) => {
+      draw(state);
+      expect(box.textContent).not.toContain(count);
+      page.read = ['evt-halden-dinner-1'];
+      draw(state);
+
+      expect(box.textContent).toContain(count);
+      expect(drawn('cue.evt-halden-dinner-1.old')).toBeNull();
+    },
+  );
+
   it('is read again by a pull too, which leaves the focus alone', () => {
     draw('offlineTwo');
     act(() => page.pull?.());
