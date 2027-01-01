@@ -12,6 +12,7 @@ import {
   WALL_UNDER,
   detailOf,
   fitTop,
+  percentOf,
   planFitOf,
   sampleItems,
 } from './seating.ts';
@@ -128,6 +129,15 @@ describe("The opening view keeps the room's caption clear of the select bar (sc-
 
       expect(oy - 22).toBeGreaterThan(bottom + 10 - 1e-9);
     }
+  });
+
+  it('keeps a 12 m × 20 m room’s caption clear in the 560 px canvas at 641 px, at 25% (sc-222875)', () => {
+    // The bar takes two rows there and ends at 230 in the canvas, 379 px wide.
+    const fit = planFitOf(379, 560, { name: 'Main hall', w: 1200, l: 2000 }, fitTop(230));
+
+    expect(percentOf(fit.s)).toBe(25);
+    expect(fit.oy - 22).toBeGreaterThanOrEqual(230 + 10);
+    expect(fit.oy + 2000 * fit.s).toBeLessThanOrEqual(560);
   });
 
   it('leaves the opening view as it was with no select bar', () => {

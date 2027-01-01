@@ -206,6 +206,67 @@
   }
 }
 
+/* sc-222875: between the phone's layout and a full desk the trail takes the first line whole, and the chair count, who is on the plan, Assistant and the bell share the line under it, so a colleague joining moves nothing. */
+@media (40rem < width <= 72rem) {
+  .st-top {
+    flex-wrap: wrap;
+    row-gap: var(--spaceXs);
+    height: auto;
+  }
+
+  .st-crumb {
+    flex: 1 0 100%;
+  }
+
+  .st-crumb .st-crumb-event,
+  .st-crumb-event a {
+    min-width: var(--sizeHit);
+  }
+
+  .st-summary {
+    flex: 1 1 10rem;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
+/* The face stays, named to a screen reader, and opens the list of who is here; the line repeating it goes. The list hangs from the header band, as the faces wrap to its left edge when there are many. */
+@media (40rem < width <= 56rem) {
+  .st-faces + .st-presence-line {
+    display: none;
+  }
+
+  .st-top {
+    position: relative;
+  }
+
+  .st-top .st-presence {
+    position: static;
+  }
+
+  .st-presence .st-on-plan {
+    top: 100%;
+    right: var(--spaceLg);
+    left: auto;
+  }
+}
+
+@media (40rem < width <= 45rem) {
+  .st-top .ap-button {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .st-top .ap-button-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .st-crumb-name {
   overflow: hidden;
   text-overflow: ellipsis;

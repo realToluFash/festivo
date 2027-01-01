@@ -307,16 +307,19 @@ const FIX_SIDE = 16;
 
 export function NoticeCard({
   look,
+  glyph = NOTICE[look].glyph,
   title,
   aloud = title,
   line,
   alike = false,
   fix = null,
   beside = false,
+  place,
   children,
   testID,
 }: {
   look: NoticeLook;
+  glyph?: StageGlyph;
   title: string;
   /** The title as it is said, where a mark in it is for the eye alone. */
   aloud?: string | undefined;
@@ -326,10 +329,12 @@ export function NoticeCard({
   fix?: { label: string; onPress: Press; off?: boolean; testID: string } | null;
   /** The button beside the words, or under them where a language leaves them too little room. */
   beside?: boolean;
+  /** Its words, for a screen reader to be sent to. */
+  place?: Ref<ViewInstance>;
   children?: ReactNode;
   testID: string;
 }) {
-  const { glyph, ink, ...fill } = NOTICE[look];
+  const { glyph: _usual, ink, ...fill } = NOTICE[look];
   const own = useRef<ViewInstance>(null);
   const tile = useMarkSize(36);
   const mark = useMarkSize(20);
@@ -381,6 +386,7 @@ export function NoticeCard({
         onLayout={({ nativeEvent }) => setWide(nativeEvent.layout.width)}
       >
         <View
+          ref={place}
           accessible
           accessibilityLabel={said([aloud, line])}
           style={[

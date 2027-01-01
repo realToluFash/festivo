@@ -18,19 +18,13 @@ import { heldRunOutLine } from '../../kit/runOutWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DrawnField } from '../DrawnField.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
-import {
-  AtFirstLine,
-  Chevron,
-  Mark,
-  Words,
-  useMarkSize,
-  useStacked,
-} from '../overviewStages/StageMarks.tsx';
+import { Chevron, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import { KeptCard, useShowsOverKeys } from './NextList.tsx';
 import {
+  Beside,
   Card,
   CardHead,
   Choice,
@@ -79,7 +73,9 @@ function ToFollow() {
 
   return (
     <View style={styles.mark}>
-      <Mark name="undo" size={mark} ink={tokens.colorInk} weight={2.4} />
+      <Beside words={14} mark={mark}>
+        <Mark name="undo" size={mark} ink={tokens.colorInk} weight={2.4} />
+      </Beside>
       <Words size={14} weight="semibold">
         {t('service.owed.toFollow')}
       </Words>
@@ -451,7 +447,9 @@ export function OfferCard({
                   <Flags guest={plate.guest} />
                   {first != null && (
                     <View style={styles.mark}>
-                      <Mark name="undo" size={14} ink={tokens.colorInk} weight={2.4} />
+                      <Beside words={14} mark={14}>
+                        <Mark name="undo" size={14} ink={tokens.colorInk} weight={2.4} />
+                      </Beside>
                       <Words size={14} weight="semibold" style={styles.shrink}>
                         {first}
                       </Words>
@@ -632,10 +630,10 @@ export function RequestCard({
             request.words,
           ])}
         >
-          <View style={[styles.mark, stacked && styles.markHigh]}>
-            <AtFirstLine on={stacked} words={13} mark={mark}>
+          <View style={styles.mark}>
+            <Beside words={13} mark={mark}>
               <Mark name="request" size={mark} ink={INK2} weight={2.4} />
-            </AtFirstLine>
+            </Beside>
             <Words size={13} weight="semibold" ink={INK2} figures style={styles.shrink}>
               {t('service.next.request', { where })}
             </Words>
@@ -803,7 +801,6 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1, minWidth: 0 },
   lines: { gap: 4 },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
-  markHigh: { alignItems: 'flex-start' },
   waiting: { paddingVertical: 12 },
   choices: {
     flexDirection: 'row',

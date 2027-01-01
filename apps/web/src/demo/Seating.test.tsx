@@ -1720,6 +1720,22 @@ describe('who else is here (sc-4719)', () => {
     expect(await screen.findByText('Priya Shah left the plan.')).toBeDefined();
   });
 
+  it(
+    'shows a colleague who joins, then clears them when they leave (sc-222875)',
+    SLOW,
+    async () => {
+      await seating('presenceComesGoes');
+      expect(
+        await screen.findByText('Priya Shah is on this plan', undefined, { timeout: 4000 }),
+      ).toBeDefined();
+      expect(
+        await screen.findByText('Priya Shah left the plan.', undefined, { timeout: 9000 }),
+      ).toBeDefined();
+      expect(screen.queryByText('Priya Shah is on this plan')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Priya Shah' })).toBeNull();
+    },
+  );
+
   it('refuses the later change when both chose the same table (412)', SLOW, async () => {
     await seating('presenceBoth');
     expect(within(panel()).getByText(/^Priya Shah has chosen this too\./u)).toBeDefined();
