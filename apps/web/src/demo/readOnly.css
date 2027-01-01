@@ -186,6 +186,11 @@
   width: 100%;
 }
 
+.is-refusal > .ro-recover-plan > .button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .ro-recover-plan > .desk-line {
   flex: 1 1 0;
   min-width: 0;
