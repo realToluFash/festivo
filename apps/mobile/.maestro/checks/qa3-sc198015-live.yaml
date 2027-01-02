@@ -1,0 +1,48 @@
+# sc-198015 (qa3): the tablet roster of EVENT (23 h 59 by its unassigned shift SHIFT ending END) left open in ORIENT while
+# the shift, then the event's end, cross to 24 h and back in another session; each change must show within 10 s, no reload.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'staff\.roster' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { text: '.*Floor.{1,5}15:00 to 18:00 \+1 more.*' },
+      direction: DOWN,
+      timeout: 60000,
+      centerElement: true,
+    }
+- extendedWaitUntil: { visible: { text: '.*Floor.{1,5}15:00 to 18:00 \+1 more.*' }, timeout: 10000 }
+- takeScreenshot: s198015-live-${ORIENT}-0-undated
+- runScript:
+    file: qa3-sc198015-api.js
+    env:
+      {
+        METHOD: PUT,
+        PATH: '/api/events/${EVENT}/staff/shifts/${SHIFT}',
+        BODY: '{"startsAt":"2027-10-17T08:00","endsAt":"2027-10-17T14:00","needed":1}',
+      }
+- extendedWaitUntil:
+    { visible: { text: '.*Floor.{1,5}Sat 16 Oct, 15:00 to 18:00 \+1 more.*' }, timeout: 10000 }
+- takeScreenshot: s198015-live-${ORIENT}-1-shift-24h
+- runScript:
+    file: qa3-sc198015-api.js
+    env:
+      {
+        METHOD: PUT,
+        PATH: '/api/events/${EVENT}/staff/shifts/${SHIFT}',
+        BODY: '{"startsAt":"2027-10-17T08:00","endsAt":"2027-10-17T13:59","needed":1}',
+      }
+- extendedWaitUntil: { visible: { text: '.*Floor.{1,5}15:00 to 18:00 \+1 more.*' }, timeout: 10000 }
+- takeScreenshot: s198015-live-${ORIENT}-2-shift-back
+- runScript:
+    file: qa3-sc198015-api.js
+    env: { METHOD: PATCH, PATH: '/api/events/${EVENT}', BODY: '{"endsAt":"2027-10-17T14:00"}' }
+- extendedWaitUntil:
+    { visible: { text: '.*Floor.{1,5}Sat 16 Oct, 15:00 to 18:00 \+1 more.*' }, timeout: 10000 }
+- takeScreenshot: s198015-live-${ORIENT}-3-hours-24h
+- runScript:
+    file: qa3-sc198015-api.js
+    env: { METHOD: PATCH, PATH: '/api/events/${EVENT}', BODY: '{"endsAt":"2027-10-17T12:00"}' }
+- extendedWaitUntil: { visible: { text: '.*Floor.{1,5}15:00 to 18:00 \+1 more.*' }, timeout: 10000 }
+- takeScreenshot: s198015-live-${ORIENT}-4-hours-back

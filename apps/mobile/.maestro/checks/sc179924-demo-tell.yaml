@@ -1,0 +1,18 @@
+# sc-179924: the app demo's Tell guests sheet in ${STATE} (tell or tellHeld), at its head and scrolled to its credit lines. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell'
+    timeout: 20000
+- takeScreenshot: demo-top
+- scrollUntilVisible:
+    element:
+      id: 'messages\.tell\.send'
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.tell\.send'
+- takeScreenshot: demo-foot
