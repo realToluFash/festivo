@@ -102,6 +102,7 @@ export const CLOCKS = {
   rest: new Date('2026-11-03T09:41:00Z'),
   now: new Date('2026-11-06T16:10:00Z'),
   finished: new Date('2026-11-11T09:41:00Z'),
+  longFinished: new Date('2026-12-09T09:41:00Z'),
 } as const;
 
 export const ORGANISATION = 'Ire Events';
