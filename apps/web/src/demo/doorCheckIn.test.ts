@@ -50,6 +50,13 @@ describe('check-in in the browser (sc-28230)', () => {
     expect(shownName(second!, erased)).toBe('Guest of Chief Mrs Adaeze Okonkwo-Williams');
   });
 
+  it('lists guests by full name A to Z, companions under their host (sc-1454)', () => {
+    const hosts = PEOPLE.filter((one) => one.host == null).map((one) => one.name ?? '');
+
+    expect(hosts).toEqual([...hosts].sort(new Intl.Collator('en').compare));
+    expect(PEOPLE.slice(0, 5).map((one) => one.id)).toEqual(['bisi', 'kemi', 'adaeze', 'a1', 'a2']);
+  });
+
   it('checks a walk-in’s name before anything is sent', () => {
     expect(nameProblem('   ')).toBe(CW.blank);
     expect(nameProblem(LONG_NAME)).toBe('Shorten the name to 200 characters or fewer.');
