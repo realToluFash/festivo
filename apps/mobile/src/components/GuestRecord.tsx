@@ -91,6 +91,13 @@ export function GuestRecord({
     readOut(t('guestList.householdTickWho'), { interrupts: true });
   }
 
+  function refuseOffline() {
+    setRefusal('offline');
+    readOut(`${t('guestList.offlineRefused')} ${t('guestList.offlineRefusedLine')}`, {
+      interrupts: true,
+    });
+  }
+
   async function send(chosen: GuestAnswer, told: GuestReplyHow, confirmed: boolean) {
     setRefusal(null);
     setSending(true);
@@ -108,7 +115,7 @@ export function GuestRecord({
         }),
       );
     } catch (error) {
-      if (error instanceof ApiUnreachableError) setRefusal('offline');
+      if (error instanceof ApiUnreachableError) refuseOffline();
       else if (error instanceof ApiError && error.status === 404) onGone();
       else if (
         error instanceof ApiError &&

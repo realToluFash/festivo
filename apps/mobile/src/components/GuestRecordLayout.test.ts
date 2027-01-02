@@ -35,4 +35,12 @@ describe('Record a reply, offline (sc-203100)', () => {
     expect(product).toMatch(offline(String.raw`t\('guestList\.offlineRefusedLine'\)`));
     expect(demo).toMatch(offline(String.raw`W\.offlineLine`));
   });
+
+  it('reads both lines out as the demo does', () => {
+    expect(product).toContain('if (error instanceof ApiUnreachableError) refuseOffline();');
+    expect(product).toMatch(
+      /setRefusal\('offline'\);\s*readOut\(`\$\{t\('guestList\.offlineRefused'\)\} \$\{t\('guestList\.offlineRefusedLine'\)\}`, \{\s*interrupts: true,?\s*\}\);/u,
+    );
+    expect(demo).toContain('readOut(`${W.offline} ${W.offlineLine}`, { interrupts: true });');
+  });
 });
