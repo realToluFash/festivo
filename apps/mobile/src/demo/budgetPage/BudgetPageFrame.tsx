@@ -130,52 +130,54 @@ function Framed({
   const page = (
     <PhoneFoot tall={phone && !alone ? FOOT_FADE : null}>
       <View style={styles.page}>
-        <View
-          style={[
-            {
-              paddingTop: phone ? insets.top : landscape ? tokens.spaceSm : 0,
-              paddingHorizontal: sideOf(layout),
-            },
-            styles.top,
-            edge && styles.topEdge,
-          ]}
-        >
-          <PageBar
-            back={landscape ? null : out}
-            plain={alone}
-            onElse={onElse}
-            bellRef={onBell == null ? bell.bellRef : bellRef}
-            onBell={onBell ?? bell.onBell}
-          />
-        </View>
-        {layout === 'portrait' && (
-          <AreaStrip
-            chosen={area}
-            without={without}
-            word={word}
-            onArea={onArea}
-            testID="demo.budget.area"
-          />
-        )}
-        <View style={styles.grow}>{children}</View>
-        {phone && !alone && (
-          <>
-            <TabFade />
-            <EventBar
-              bottom={tabFoot(insets.bottom)}
-              at={area === 'budget' ? W.more : AREA_WORDS.overview}
-              badge={null}
-              onTab={(next) => (next == null ? setMore(true) : onArea(next))}
+        <View style={styles.grow} collapsable={false}>
+          <View
+            style={[
+              {
+                paddingTop: phone ? insets.top : landscape ? tokens.spaceSm : 0,
+                paddingHorizontal: sideOf(layout),
+              },
+              styles.top,
+              edge && styles.topEdge,
+            ]}
+          >
+            <PageBar
+              back={landscape ? null : out}
+              plain={alone}
+              onElse={onElse}
+              bellRef={onBell == null ? bell.bellRef : bellRef}
+              onBell={onBell ?? bell.onBell}
             />
-            <MoreSheet
-              open={more}
-              onClose={() => setMore(false)}
-              area={area}
-              onArea={onArea}
+          </View>
+          {layout === 'portrait' && (
+            <AreaStrip
+              chosen={area}
               without={without}
+              word={word}
+              onArea={onArea}
+              testID="demo.budget.area"
             />
-          </>
-        )}
+          )}
+          <View style={styles.grow}>{children}</View>
+          {phone && !alone && (
+            <>
+              <TabFade />
+              <EventBar
+                bottom={tabFoot(insets.bottom)}
+                at={area === 'budget' ? W.more : AREA_WORDS.overview}
+                badge={null}
+                onTab={(next) => (next == null ? setMore(true) : onArea(next))}
+              />
+              <MoreSheet
+                open={more}
+                onClose={() => setMore(false)}
+                area={area}
+                onArea={onArea}
+                without={without}
+              />
+            </>
+          )}
+        </View>
         {bell.place}
         {over}
       </View>
