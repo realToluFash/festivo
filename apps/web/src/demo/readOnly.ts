@@ -1,3 +1,5 @@
+import type { Recovery } from './readOnlyRecovery.ts';
+
 /** sc-3937: a failed payment makes new work wait, never a live event, as PaymentFailed.dc.html, ReadOnly.dc.html and BillingEmails.dc.html draw it. */
 
 export const STATUSES = ['active', 'pastDue', 'pastDueNoRetry', 'readOnly', 'paid'] as const;
@@ -187,6 +189,8 @@ export interface ReadOnlyState {
   email: Email | null;
   /** Whether the provider's hosted page opens when Update payment method is pressed (sc-3934's Update). */
   opens: boolean;
+  /** sc-222725: the ended Enterprise contract's invoice is what holds the organisation, not a failed renewal. */
+  recovery: Recovery | null;
 }
 
 const on = (status: Status, role: Role, page: Page, opens = true): ReadOnlyState => ({
@@ -195,6 +199,12 @@ const on = (status: Status, role: Role, page: Page, opens = true): ReadOnlyState
   page,
   email: null,
   opens,
+  recovery: null,
+});
+
+const ended = (role: Role, page: Page, recovery: Partial<Recovery> = {}): ReadOnlyState => ({
+  ...on('readOnly', role, page),
+  recovery: { sold: true, form: 'filled', ...recovery },
 });
 
 const mail = (email: Email, role: Role): ReadOnlyState => ({
@@ -203,6 +213,7 @@ const mail = (email: Email, role: Role): ReadOnlyState => ({
   page: 'events',
   email,
   opens: true,
+  recovery: null,
 });
 
 const STATES = {
@@ -233,6 +244,16 @@ const STATES = {
   emailPastDueNoRetry: mail('pastDueNoRetry', 'manage'),
   emailReadOnly: mail('readOnly', 'manage'),
   emailPaid: mail('paid', 'manage'),
+  ended: ended('manage', 'events'),
+  endedNotSold: ended('manage', 'events', { sold: false }),
+  endedRead: ended('read', 'events'),
+  endedNone: ended('none', 'events'),
+  endedCreate: ended('manage', 'createEvent'),
+  endedCreateNotSold: ended('manage', 'createEvent', { sold: false }),
+  endedCreateRead: ended('read', 'createEvent'),
+  endedCreateNone: ended('none', 'createEvent'),
+  endedRestored: ended('manage', 'createEvent', { form: 'restored' }),
+  endedReloaded: ended('manage', 'createEvent', { form: 'reloaded' }),
 } as const satisfies Record<string, ReadOnlyState>;
 
 export type ReadOnlyStateName = keyof typeof STATES;
@@ -245,8 +266,8 @@ export function readOnlyState(name: ReadOnlyStateName): ReadOnlyState {
   return STATES[name];
 }
 
-const at = (state: ReadOnlyStateName, name: string) => ({
-  to: `read-only?state=${state}`,
+const at = (state: ReadOnlyStateName, name: string, more = '') => ({
+  to: `read-only?state=${state}${more}`,
   name,
 });
 
@@ -289,6 +310,25 @@ export const READ_ONLY_PAGES: readonly {
       at('invite', 'Send invitation'),
       at('message', 'Send a new message, no billing permission'),
       at('makeLiveNotOpened', 'Make live: the payment page did not open'),
+    ],
+  },
+  {
+    name: 'Read-only after Enterprise ends (sc-222725)',
+    states: [
+      at('ended', 'The banner, billing.manage: Invoices and payments, Compare plans'),
+      at('endedNotSold', 'The banner where plans are not sold: the invoice alone'),
+      at('endedRead', 'The banner, billing.read only: no links'),
+      at('endedNone', 'No billing permission: no banner'),
+      at('endedCreate', 'New event refused, billing.manage'),
+      at('endedCreateNotSold', 'New event refused where plans are not sold'),
+      at('endedCreateRead', 'New event refused, billing.read only: who to ask'),
+      at('endedCreateNone', 'New event refused, no billing permission: who to ask'),
+      at('endedRestored', 'New event opened again: every value and the photo are back'),
+      at('endedReloaded', 'New event after a reload: the values are back, the photo is not'),
+      ...(['es', 'fr', 'pt'] as const).flatMap((lang) => [
+        at('ended', `The banner (${lang})`, `&lang=${lang}`),
+        at('endedCreate', `New event refused (${lang})`, `&lang=${lang}`),
+      ]),
     ],
   },
   {

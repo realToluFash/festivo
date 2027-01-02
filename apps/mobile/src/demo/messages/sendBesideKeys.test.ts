@@ -25,7 +25,7 @@ const conversation = read('Conversation.tsx');
 
 describe('a phone on its side with the keys up keeps the focused field and a whole Send (sc-199878, dev2 #200590)', () => {
   it('scrolls the bar away with the page, so all the room above the keys is the composer’s', () => {
-    expect(phone).toContain('const barScrolls = whole || sideways;');
+    expect(phone).toContain('const barScrolls = whole || sideways || checkAtLargeText;');
     expect(phone).toContain('{!barScrolls && bar}');
     expect(phone).toContain('{barScrolls && bar}');
   });
@@ -73,8 +73,8 @@ describe('a phone on its side with the keys up keeps the focused field and a who
     expect(phone).toMatch(
       /const onSubjectFocus = useCallback\(\(\) => \{\s+pageView\.current\.atTo = false;\s+pageView\.current\.kept = false;\s+pageView\.current\.refusedAt = null;\s+settlePage\(\);/u,
     );
-    expect(phone).toContain(
-      'sendBeside || sendOnPage ? { beside: sendBeside, onUnder, onSubjectFocus } : null',
+    expect(phone).toMatch(
+      /sendBeside \|\| sendOnPage \|\| stopOnPage\s+\? \{ beside: sendBeside, onUnder, onSubjectFocus \}\s+: null/u,
     );
   });
 
@@ -118,8 +118,10 @@ describe('a phone on its side with the keys down keeps Send in reach (sc-199878,
     expect(phone).toMatch(
       /const sendOnPage =\s+!keysUp && parts\.send != null && phoneOnItsSide\(\{ phone: true, width, height \}\);/u,
     );
-    expect(phone).toContain('composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;');
-    expect(phone).toMatch(/const headFixed =\s+!sendOnPage &&\s+headFixedOf\(/u);
+    expect(phone).toContain(
+      'composerOnPage || whole || checkOnPage || sendOnPage || stopOnPage || miniOnPage;',
+    );
+    expect(phone).toMatch(/const headFixed =\s+!sendOnPage &&\s+!stopOnPage &&\s+headFixedOf\(/u);
   });
 
   it('opens at the composer’s last row, where Send is, unless the Subject was refused', () => {
@@ -164,7 +166,8 @@ describe('a sent message on a phone on its side keeps Write a follow-up in reach
     expect(phone).toMatch(
       /const miniOnPage =\s+!keysUp && parts\.mini === true && phoneOnItsSide\(\{ phone: true, width, height \}\);/u,
     );
-    expect(phone).toMatch(/const barScrolls = whole \|\| sideways;/u);
+    expect(phone).toMatch(/const barScrolls = whole \|\| sideways \|\| checkAtLargeText;/u);
+    expect(phone).toContain('const checkAtLargeText = checking && fontScale >= HEAD_SCROLLS_FROM;');
   });
 
   it('settles again as Write a follow-up opens the composer, wherever the page was dragged', () => {

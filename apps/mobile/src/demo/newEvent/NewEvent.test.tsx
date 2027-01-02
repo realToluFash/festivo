@@ -13,6 +13,7 @@ import {
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ScreenScrollView } from '../../components/Screen.tsx';
 import type { Shell } from '../../components/settingsShell.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { PartActions } from '../coverEditor/CoverPart.tsx';
@@ -21,6 +22,7 @@ import { openedFrom } from '../openedFrom.ts';
 import { startVisit, visitNow } from '../overviewStages/overviewStagesVisit.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import type { Language } from '../replyBy/replyByWords.ts';
+import type { Refusal } from '../requiredFields/wholeField.tsx';
 import { NewEvent } from './NewEvent.tsx';
 import { NEW_ID } from './newEventSample.ts';
 import { type Opener, type StateKey, startOf } from './newEventStates.ts';
@@ -34,6 +36,11 @@ const seen = vi.hoisted(() => ({
   focus: [] as string[],
   keys: [] as string[],
   keysDown: 0,
+  /** How much of the page the keys cover. */
+  keysHigh: 0,
+  typedHigh: new Set<(high: number) => void>(),
+  /** Each field a refusal brought into sight, and the summary with it. */
+  brought: [] as string[],
   prevents: false,
   page: { getParent: () => undefined, setOptions: () => undefined },
   onPrevented: (_: { repeat: () => void }) => undefined as void,
@@ -155,6 +162,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => {
   return {
     moveScreenReaderFocus: (view: HTMLElement | null) => seen.focus.push(at(view)),
     moveTabletKeys: (view: HTMLElement | null) => seen.keys.push(at(view)),
+    useScreenReaderOn: () => false,
   };
 });
 vi.mock('../../components/settingsShell.ts', () => {
@@ -218,6 +226,27 @@ vi.mock('../coverEditor/CropEditor.tsx', () => ({
     </div>
   ),
 }));
+vi.mock('../requiredFields/wholeField.tsx', async () => {
+  const { useEffect } = await import('react');
+  const { View } = (await drawn()).REACT_NATIVE;
+  const wordsIn = (view: { current: unknown }) =>
+    (view.current as HTMLElement | null)?.textContent ?? '';
+
+  return {
+    Shown: ({ shown, ...rest }: { shown?: Ref<HTMLDivElement>; children: ReactNode }) => (
+      <View {...rest} {...(shown != null && { ref: shown })} />
+    ),
+    TypedBox: View,
+    BringRefused: ({ refusal }: { refusal: Refusal | null }) => {
+      useEffect(() => {
+        if (refusal != null)
+          seen.brought.push(`${wordsIn(refusal.summary)} | ${wordsIn(refusal.shown)}`);
+      }, [refusal]);
+
+      return null;
+    },
+  };
+});
 vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../layerHooks.ts', () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
@@ -246,21 +275,39 @@ vi.mock('../settings/Route.tsx', () => ({
   settingsHref: (_viewer: string, section: string | null) => `settings ${section ?? ''}`.trim(),
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
-vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
-  LayerBody: ({ handle, children }: { handle?: Ref<unknown>; children: ReactNode }) => {
-    useImperativeHandle(handle, () => ({ show: () => undefined }));
+vi.mock('../writeToGuests/WriteLayer.tsx', async () => {
+  const { ScreenScroll } = await import('../../components/Screen.tsx');
 
-    return <main>{children}</main>;
-  },
-  Over: ({ head, children, testID }: { head: ReactNode; children: ReactNode; testID: string }) => (
-    <section data-testid={testID}>
-      {head}
-      {children}
-    </section>
-  ),
-  useKeysAtFoot: () => 0,
-  useWholeWindow: () => ({ width: 393, height: 852 }),
-}));
+  return {
+    LayerBody: ({ handle, children }: { handle?: Ref<unknown>; children: ReactNode }) => {
+      useImperativeHandle(handle, () => ({ show: () => undefined }));
+
+      return (
+        <ScreenScroll.Provider
+          value={{ focusedGroup: seen.typedHigh } as unknown as ScreenScrollView}
+        >
+          <main>{children}</main>
+        </ScreenScroll.Provider>
+      );
+    },
+    Over: ({
+      head,
+      children,
+      testID,
+    }: {
+      head: ReactNode;
+      children: ReactNode;
+      testID: string;
+    }) => (
+      <section data-testid={testID}>
+        {head}
+        {children}
+      </section>
+    ),
+    useKeysAtFoot: () => seen.keysHigh,
+    useWholeWindow: () => ({ width: 393, height: 852 }),
+  };
+});
 
 const NAME = 'Adaeze & Tunde’s wedding';
 const LEFT_BY = 'demo.newEvent.leaving';
@@ -326,8 +373,16 @@ const chosen = (id: string) => part(id)?.getAttribute('aria-label');
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  Object.assign(seen, { opensOn: [], said: [], focus: [], keys: [], keysDown: 0 });
-  Object.assign(shell, { layout: 'phone', textScale: 1, stacked: false });
+  Object.assign(seen, {
+    opensOn: [],
+    said: [],
+    focus: [],
+    keys: [],
+    keysDown: 0,
+    keysHigh: 0,
+    brought: [],
+  });
+  Object.assign(shell, { layout: 'phone', textScale: 1, stacked: false, tall: {} });
   vi.clearAllMocks();
   host = document.createElement('div');
   document.body.append(host);
@@ -473,6 +528,27 @@ describe('a refused press', () => {
     expect([seen.keysDown, seen.keys]).toEqual([1, keys]);
   });
 
+  it('brings all of the first refused field into sight, and the summary with it', () => {
+    draw('ends-missing');
+    create();
+    type('name.field', `${NAME}!`);
+
+    expect(seen.brought).toHaveLength(1);
+    expect(seen.brought[0]).toMatch(
+      /^1 required field is missingEnds\. \| EndsRequired.*Date.*Time/,
+    );
+  });
+
+  it.each([
+    ['refused-four', 'Event name'],
+    ['zone-none', 'Starts'],
+  ] as const)('brings the field itself, label first: %s', (state, label) => {
+    draw(state);
+    create();
+
+    expect(seen.brought.at(-1)).toContain(` | ${label}`);
+  });
+
   it('is put right, and then the event is created', () => {
     draw('refused-end-host');
     expect(at('summary')?.textContent).toContain('Ends, Host 2.');
@@ -567,7 +643,7 @@ describe('the title over a calendar and over a clock', () => {
   ])('is short over the date, and as it was over the time: %s', (language, date, time) => {
     draw('filled', { language });
     openPicker('starts.date');
-    expect(at('demo.datePicker.title')?.textContent).toBe(date);
+    expect(host.querySelector('[data-testid="datePicker.title"]')?.textContent).toBe(date);
     click(scrim());
     openPicker('ends.time');
     expect(host.querySelector('[data-modal="true"]')?.textContent).toContain(time);
@@ -738,6 +814,114 @@ describe('a venue in another time zone', () => {
   });
 });
 
+describe('the time zone and currency it names (sc-190508)', () => {
+  const box = (id: string) => at(`zone.${id}`)?.getAttribute('aria-label');
+
+  it('opens the zones on the whole list, with nothing to search it by (DR-190508-02)', () => {
+    draw('new-york-zone');
+
+    expect(at('demo.editPart.zone.search')).toBeNull();
+    expect(at('demo.editPart.zone.of.America/New_York')?.textContent).toContain(
+      'New York (UTC-04:00)',
+    );
+    expect(at('demo.editPart.zone.of.Africa/Lagos')?.textContent).toContain('Lagos (UTC+01:00)');
+  });
+
+  it('follows the start as it changes, before anything is saved', () => {
+    draw('new-york');
+    expect(box('zone')).toBe('Time zone, Required, New York (UTC-04:00)');
+    pick('starts.date', { date: '2027-01-20' });
+
+    expect(box('zone')).toBe('Time zone, Required, New York (UTC-05:00)');
+  });
+
+  it('asks for each where there is none, and names no city', () => {
+    draw('zone-none');
+
+    expect(box('zone')).toBe('Time zone, Required, Not chosen');
+    expect(box('currency')).toBe('Currency, Required, Not chosen');
+    expect(says()).toContain('Choose a currency');
+    expect(says()).not.toContain('Times in');
+  });
+
+  it('counts a blank time zone alone, and keeps its mark once one is chosen (sc-190500)', () => {
+    draw('zone-missing');
+    create();
+
+    expect(at('summary')?.textContent).toBe('1 required field is missingTime zone.');
+    expect(at('zone.zone.error')?.textContent).toBe('Choose a time zone from the list.');
+
+    press('zone.zone');
+    click(at('demo.editPart.zone.of.Africa/Lagos'));
+
+    expect(at('summary')).toBeNull();
+    expect(at('zone.zone.error')).toBeNull();
+    expect(box('zone')).toMatch(/^Time zone, Required, Lagos/);
+  });
+
+  it('is not created with no time zone, all else filled in, until one is chosen', () => {
+    draw('zone-none');
+    pick('starts.date', { date: '2026-11-05' });
+    pick('starts.time', { time: '18:00' });
+    pick('ends.date', { date: '2026-11-05' });
+    pick('ends.time', { time: '23:00' });
+    press('zone.currency');
+    press('currencies.of.EUR');
+    create();
+    goesThrough();
+
+    expect(made()).toBeUndefined();
+    expect(at('summary')?.textContent).toContain('Time zone.');
+    expect(at('zone.zone.error')?.textContent).toBe('Choose a time zone from the list.');
+
+    press('zone.zone');
+    click(host.querySelector<HTMLElement>('[data-testid="demo.editPart.zone.of.Africa/Lagos"]'));
+    expect(at('zone.zone.error')).toBeNull();
+    create();
+    goesThrough();
+
+    expect(made()?.event).toMatchObject({
+      timeZone: 'Africa/Lagos',
+      currency: 'EUR',
+      startsAt: '2026-11-05T17:00:00.000Z',
+    });
+  });
+
+  it.each<[Language, string]>([
+    ['en', 'Times in Aden'],
+    ['es', 'Horas en Adén'],
+    ['fr', 'Heures dans le fuseau Aden'],
+    ['pt', 'Horas no fuso horário Adem'],
+  ])('opens the start’s clock from its link, titled by the city: %s', (language, title) => {
+    draw('aden-start', { language });
+
+    expect(seen.opensOn).toEqual(['time 2026-11-05T18:00']);
+    expect(host.querySelector('[data-modal="true"]')?.textContent).toContain(title);
+  });
+
+  it('shows a zone and a code with no name once each', () => {
+    draw('zone-unlisted');
+
+    expect(box('zone')).toBe('Time zone, Required, Rio Gallegos');
+    expect(box('currency')).toBe('Currency, Required, ZWL (no longer in use)');
+    expect(says()).toContain('When Times in Rio Gallegos');
+  });
+
+  it('goes with the event it creates (DR-190508-04)', () => {
+    draw('lagos');
+    create();
+    goesThrough();
+
+    expect(made()?.event).toMatchObject({
+      name: 'Adaeze & Tunde’s wedding',
+      timeZone: 'Africa/Lagos',
+      currency: 'NGN',
+      startsAt: '2026-11-05T17:00:00.000Z',
+    });
+    expect(visitNow().justMade).toBe(true);
+  });
+});
+
 describe('from an enquiry', () => {
   it('says whose, and has a lead to change or do without', () => {
     draw('enquiry', { opener: 'enquiry' });
@@ -805,12 +989,44 @@ describe('in every layout', () => {
     },
   );
 
-  it('has Create event after the cards, and once, where the text leaves it no room at the foot', () => {
-    shell.stacked = true;
+  /** An iPhone SE with its keys up, and the largest text. */
+  const typingIn = (high: number) => {
+    Object.assign(shell, {
+      stacked: true,
+      tall: { 'demo.newEvent': 647, 'demo.newEvent.top': 70, 'demo.newEvent.ends': 81 },
+    });
+    seen.keysHigh = 260;
     draw('filled');
-    const buttons = host.querySelectorAll('[data-testid="demo.newEvent.create"]');
+    act(() => seen.typedHigh.forEach((tell) => tell(high)));
+  };
+  beforeEach(() => {
+    Object.assign(HTMLElement.prototype, { measureInWindow: () => undefined });
+  });
+  const inForm = (id: string) => {
+    const views = host.querySelectorAll(`[data-testid="demo.newEvent.${id}"]`);
+    expect(views).toHaveLength(1);
 
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]?.closest('main')).not.toBeNull();
+    return views[0]?.closest('main') != null;
+  };
+
+  it.each([
+    [207, { create: false, back: false }],
+    [208, { create: true, back: false }],
+    [318, { create: true, back: true }],
+  ])('keeps out of the way of a field %i tall, with the keys up', (high, into) => {
+    typingIn(high);
+
+    expect({ create: inForm('create'), back: inForm('back') }).toEqual(into);
+  });
+
+  it('has Create event at the foot again once the keys go, and the reader on it if it was pressed', () => {
+    typingIn(318);
+    create();
+    expect(seen.focus).toEqual([]);
+    seen.keysHigh = 0;
+    draw('filled');
+
+    expect([inForm('create'), inForm('back')]).toEqual([false, false]);
+    expect(seen.focus).toEqual(['demo.newEvent.create']);
   });
 });

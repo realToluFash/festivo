@@ -1169,12 +1169,36 @@ class Drawing(Base):
         self.assertEqual([d["prompt"] for d in store.drawings(self.db)],
                          ["/soirely-designer second"])
 
+    def test_a_story_the_owner_s_session_draws_is_refused(self):
+        self.fake.add(1, "Needs Design")
+        self.fake.raw[1]["epic_id"] = actions.R.OWNER_DRAWS[0]
+        with self.assertRaisesRegex(actions.Refused, "the owner's design session draws"):
+            actions.to_draw(self.as_("ux"), args(story="sc-1", text="x"))
+        self.assertEqual(store.drawings(self.db), [])
+
     def test_drawn_takes_it_off_the_list(self):
         self.fake.add(1, "Needs Design")
         actions.to_draw(self.as_("ux"), args(story="sc-1", text="x"))
         self.assertIn("off the list", actions.drawn(self.as_("ux"), args(story="sc-1")))
         self.assertEqual(store.drawings(self.db), [])
         self.assertIn("was not on", actions.drawn(self.as_("ux"), args(story="sc-1")))
+
+    def test_not_drawn_keeps_it_on_the_list_with_why_for_the_next_run(self):
+        self.fake.add(1, "Needs Design")
+        ux = self.as_("ux")
+        self.assertIn("was not on", actions.not_drawn(ux, args(story="sc-1", text="full")))
+        actions.to_draw(ux, args(story="sc-1", text="x"))
+        with self.assertRaisesRegex(actions.Refused, "say what stopped it"):
+            actions.not_drawn(ux, args(story="sc-1", text=" \n"))
+        self.assertIn("stays on the list",
+                      actions.not_drawn(ux, args(story="sc-1", text="The canvas\nis full.")))
+        self.assertEqual(store.notes(self.db, "ux", 1)[0]["note"],
+                         "Not drawn: The canvas is full.")
+        with mock.patch("builtins.print") as said:
+            cli.cmd_drawings(mock.Mock(db=self.db), args())
+        self.assertIn("The canvas is full.", said.call_args_list[1].args[0])
+        with self.assertRaises(actions.Refused):
+            actions.not_drawn(self.as_("pm"), args(story="sc-1", text="x"))
 
     def test_the_list_prints_oldest_first_with_each_prompt(self):
         store.add_drawing(self.db, 2, "Later", "/soirely-designer two", 20)
@@ -2806,8 +2830,8 @@ class DesignReview(Base):
         self.fake.add(1, "Needs Design")
         self.walk(("ux", "In Design"), ("ux", "Design Review"), ("uxr", "Design Failed"),
                   ("ux", "In Design"), ("ux", "Design Review"), ("uxr", "Design Passed"),
-                  ("ux", "In Demo"), ("ux", "Demo Review"), ("uxr", "Demo Failed"),
-                  ("ux", "In Demo"), ("ux", "Demo Review"), ("uxr", "Demo Passed"))
+                  ("ux", "In Demo"), ("ux", "Demo Review"), ("demo", "Demo Failed"),
+                  ("ux", "In Demo"), ("ux", "Demo Review"), ("demo", "Demo Passed"))
 
     def test_the_designer_never_passes_its_own_work(self):
         self.fake.add(1, "Design Review")
@@ -2816,11 +2840,12 @@ class DesignReview(Base):
             with self.assertRaisesRegex(actions.Refused, "ux never moves a story to"):
                 actions.move(self.as_("ux"), args(story=story, state=state))
 
-    def test_the_design_lead_only_comments_and_gives_verdicts(self):
-        self.assertEqual({command for command, allowed in roles.MAY.items() if "uxr" in allowed},
-                         {"comment", "note", "permission-ask", "move"})
-        self.assertEqual(set(roles.MOVES["uxr"]),
-                         {"Design Passed", "Design Failed", "Demo Passed", "Demo Failed"})
+    def test_each_reviewer_only_comments_and_gives_its_own_verdict(self):
+        for role, stage in (("uxr", "Design"), ("demo", "Demo")):
+            self.assertEqual({command for command, allowed in roles.MAY.items()
+                              if role in allowed}, {"comment", "note", "permission-ask", "move"})
+            self.assertEqual(roles.MOVES[role], {f"{stage} Passed": (f"{stage} Review",),
+                                                 f"{stage} Failed": (f"{stage} Review",)})
 
     def test_an_undrawn_story_does_not_skip_its_design_review(self):
         self.fake.add(1, "Needs Design")
@@ -2829,21 +2854,25 @@ class DesignReview(Base):
         store.put_prs(self.db, [dict(design(), story_id=1)])
         self.walk(("ux", "In Demo"))
 
-    def test_a_round_wakes_the_design_lead_once_and_its_verdict_the_designer_once(self):
-        self.fake.add(1, "In Design")
-        asked = actions.comment(self.as_("ux"), args(
-            story="sc-1", to="uxr", reply_to=None, untagged=False, files=None,
-            text="Review R1 for demo: /reviews/sc-1/R1 on here"))
-        self.assertIn("posted", asked)
-        self.walk(("ux", "Design Review"))
-        cli.refresh_work(self.db, 10_000_000)
-        self.assertEqual(self.woken("uxr"), ["story"])
-        actions.comment(self.as_("uxr"), args(
-            story="sc-1", to=None, reply_to=self.fake.raw[1]["comments"][0]["id"], untagged=True,
-            files=None, text="**Hold · Design lead** — R1."))
-        self.walk(("uxr", "Design Failed"))
-        cli.refresh_work(self.db, 10_000_060)
-        self.assertEqual(self.woken("ux"), ["story"])
+    def test_a_round_wakes_its_reviewer_once_and_the_verdict_wakes_the_designer_once(self):
+        for n, (role, drawn, stage) in enumerate((("uxr", "In Design", "Design"),
+                                                  ("demo", "In Demo", "Demo")), 1):
+            with self.subTest(role):
+                self.fake.add(n, drawn)
+                asked = actions.comment(self.as_("ux"), args(
+                    story=f"sc-{n}", to=role, reply_to=None, untagged=False, files=None,
+                    text="Review R1"))
+                self.assertIn("posted", asked)
+                actions.move(self.as_("ux"), args(story=f"sc-{n}", state=f"{stage} Review"))
+                cli.refresh_work(self.db, 10_000_000)
+                self.assertEqual(self.woken(role), ["story"])
+                actions.comment(self.as_(role), args(
+                    story=f"sc-{n}", to=None, untagged=True, files=None, text="**Hold** R1.",
+                    reply_to=self.fake.raw[n]["comments"][0]["id"]))
+                actions.move(self.as_(role), args(story=f"sc-{n}", state=f"{stage} Failed"))
+                cli.refresh_work(self.db, 10_000_060)
+                self.assertEqual(self.woken(role), [])
+                self.assertEqual(self.woken("ux"), ["story"] * n)
 
     def passed(self, state="Demo Passed", demo="merged"):
         self.fake.add(1, state)

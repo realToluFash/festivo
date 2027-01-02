@@ -377,6 +377,11 @@ function onMessages(
   return sent;
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -11942,6 +11947,31 @@ describe('Who it reached, per person (sc-3966)', () => {
       lift(card.send());
       await heldBack(card);
     });
+
+    it.each([
+      ['a right-click', (button: HTMLElement) => fireEvent.pointerDown(button, { button: 2 })],
+      [
+        'a cancelled touch',
+        (button: HTMLElement) => {
+          fireEvent.pointerDown(button, { pointerId: 7, pointerType: 'touch' });
+          fireEvent.pointerCancel(button, { pointerId: 7, pointerType: 'touch' });
+        },
+      ],
+    ])(
+      'sends once on the first screen reader click after %s and a count that reads the same (sc-225715)',
+      async (_how, abandon) => {
+        const card = await recounting();
+        abandon(card.send());
+        card.tickSms();
+        await card.answer({ toldByTexts: 2 });
+        expect(card.send().textContent).toBe('Send to 2 people');
+        await heldBack(card);
+
+        fireEvent.click(card.send());
+        await waitFor(() => expect(card.resent()).toHaveLength(1));
+        expect(card.resent()[0]?.body).toMatchObject({ channels: ['email', 'sms'] });
+      },
+    );
   });
 
   it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {

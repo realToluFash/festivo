@@ -1,9 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { languageOf } from '../../src/demo/addingGuests/addingGuestsWords.ts';
 import { useFromList } from '../../src/demo/eventsHome/useFromList.ts';
 import { GuestListRoute } from '../../src/demo/guestList/Route.tsx';
 import { choiceOf, stateKeyOf } from '../../src/demo/guestList/guestListRules.ts';
+import { useLanguageUnder } from '../../src/demo/overviewStages/useBehind.ts';
 
 export default function DemoGuestList() {
   const { state, event, filter, words, n, list } = useLocalSearchParams<{
@@ -19,7 +19,7 @@ export default function DemoGuestList() {
   useFromList(id, list, n);
 
   const choice = choiceOf(typeof filter === 'string' ? filter : undefined);
-  const language = languageOf(typeof words === 'string' ? words : undefined);
+  const language = useLanguageUnder(typeof words === 'string' ? words : undefined);
 
   return (
     <GuestListRoute

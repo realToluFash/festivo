@@ -21,6 +21,8 @@ interface Verb {
   busyLabel?: string | undefined;
   /** Nothing to press until the save that is out has its answer. */
   off?: boolean;
+  /** Where the form is still up to be finished, its end keeps the verb in sight while it is off. */
+  staysWhenOff?: boolean;
   onPress: () => void;
   testID: string;
 }
@@ -40,6 +42,7 @@ export function FormPage({
   handle,
   foot,
   docked = false,
+  band,
   children,
   testID,
 }: {
@@ -57,6 +60,8 @@ export function FormPage({
   foot: number;
   /** In a sheet that stands lower than the form it covers. */
   docked?: boolean;
+  /** Under the bar, over all that scrolls. */
+  band?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
@@ -95,6 +100,7 @@ export function FormPage({
         end={!column && verb && <BarVerb {...verb} />}
         testID={testID}
       />
+      {band}
       {marked && <RefusedNotice marked={marked} pinned testID={testID} />}
       <LayerBody handle={body} foot={foot} fades={column && !docked} testID={`${testID}.body`}>
         <View style={styles.cards}>
@@ -107,20 +113,20 @@ export function FormPage({
           )}
           {marked && <RefusedNotice marked={marked} testID={testID} />}
           {children}
-          {column && verb && !verb.off && <EndVerb {...verb} />}
+          {column && verb && (!verb.off || verb.staysWhenOff) && <EndVerb {...verb} />}
         </View>
       </LayerBody>
     </>
   );
 }
 
-function EndVerb({ label, busyLabel, onPress, testID }: Verb) {
+function EndVerb({ label, busyLabel, off = false, onPress, testID }: Verb) {
   useSendingWords(busyLabel);
 
   return (
     <WideButton
       label={busyLabel ?? label}
-      kind="main"
+      kind={off ? 'off' : 'main'}
       sending={busyLabel != null}
       onPress={onPress}
       testID={testID}

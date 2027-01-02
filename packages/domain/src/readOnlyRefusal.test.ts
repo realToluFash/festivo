@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type Translate } from './eventWords.ts';
 import {
   billingBannerOf,
+  readOnlyRecoveryOf,
   readOnlyRefusalOf,
   readOnlyWayPastOf,
   runsNormally,
@@ -130,6 +131,36 @@ describe('billingBannerOf (sc-3937)', () => {
     expect(runsNormally('read_only', 'finished')).toBe(false);
     expect(runsNormally('read_only', 'paused')).toBe(false);
     expect(runsNormally('past_due', 'live')).toBe(false);
+  });
+});
+
+describe('readOnlyRecoveryOf (sc-222725)', () => {
+  const ended = {
+    subscription: {
+      status: 'read_only',
+      invoiced: false,
+      periodEnd: null,
+      retryAt: null,
+      readOnlyAt: null,
+    },
+    overdueInvoice: { owed: 249000, currency: 'USD', dueOn: '2026-10-30', lastDay: '2026-11-29' },
+    plansSold: true,
+  } as const;
+
+  it('leads to the plans only where they are sold', () => {
+    expect(readOnlyRecoveryOf(ended)).toEqual({ plans: true });
+    expect(readOnlyRecoveryOf({ ...ended, plansSold: false })).toEqual({ plans: false });
+    expect(readOnlyRecoveryOf({ ...ended, plansSold: null })).toEqual({ plans: false });
+  });
+
+  it('is nothing for a failed renewal, a contract still running, or an organisation not read-only', () => {
+    expect(readOnlyRecoveryOf({ ...ended, overdueInvoice: null })).toBeNull();
+    expect(
+      readOnlyRecoveryOf({ ...ended, subscription: { ...ended.subscription, invoiced: true } }),
+    ).toBeNull();
+    expect(
+      readOnlyRecoveryOf({ ...ended, subscription: { ...ended.subscription, status: 'active' } }),
+    ).toBeNull();
   });
 });
 

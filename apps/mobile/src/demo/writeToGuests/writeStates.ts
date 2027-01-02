@@ -1,9 +1,12 @@
+import type { Attempt, Finds } from './scheduleAttempt.ts';
 import {
+  type Act,
   type Draft,
   type Flow,
   type Message,
   type Written,
   FRESH,
+  reduce,
   sent,
   startFlow,
 } from './writeFlow.ts';
@@ -110,6 +113,25 @@ export const BOARD_OF = {
   'unsent-link': null,
   'unsent-address': null,
   'unsent-long-word': null,
+  'schedule-lost': null,
+  'schedule-waiting': null,
+  'schedule-waiting-check': null,
+  'schedule-unsure': null,
+  'schedule-unsure-paid': null,
+  'schedule-unsure-sent': null,
+  'schedule-unsure-cancelled': null,
+  'schedule-unsure-nobody': null,
+  'schedule-unsure-too-late': null,
+  'schedule-unsure-finished': null,
+  'schedule-unsure-refused': null,
+  'schedule-unsure-refused-past': null,
+  'schedule-offline': null,
+  'schedule-no-access': null,
+  'schedule-reopened': null,
+  'schedule-reopened-waiting': null,
+  'schedule-reopened-still': null,
+  'schedule-reopened-two': null,
+  'schedule-reopened-no-access': null,
 } as const;
 /** Drawn with a guest’s page, by its numbers (sc-190519). */
 export const DRAWN_THERE = {
@@ -169,6 +191,8 @@ export interface Start {
   atEnd?: boolean;
   /** When its guests were last counted: it opens with no connection. */
   offlineAsOf?: string;
+  /** The reply to Schedule never comes, nor does the wait for it end. */
+  replyHeld?: boolean;
   /** How many times Try again finds none before it does. */
   fails?: number;
 }
@@ -286,6 +310,33 @@ const keysUp = (part: Partial<Written>, more: Partial<Flow> = {}): Start => ({
   ...BASE,
   flow: composing({ ...FRESH, wire: ASKS_MORE, ...part }, more),
   typing: 'anywhere',
+});
+
+/** A schedule whose reply was lost, in its check (sc-219202). */
+const unsure = (
+  finds: Finds,
+  attempt: Partial<Attempt> = {},
+  channels: Written['channels'] = ['email'],
+): Start => ({
+  ...BASE,
+  flow: checking(
+    { channels },
+    { attempt: { state: 'unsure', goesAt: GOES_AT, tries: 0, finds, ...attempt } },
+  ),
+});
+/** The same, after the app was closed and opened again: Messages, with its row. */
+const reopened = (finds: Finds, attempt: Partial<Attempt> = {}): Start => ({
+  ...BASE,
+  flow: reduce(unsure(finds, attempt).flow, { do: 'list' }),
+});
+/** Saturday 24 October, 9:00 in London. */
+const DUE_TODAY = '2026-10-24T08:00:00Z';
+const DUE_BEFORE = '2026-10-21T08:00:00Z';
+/** Four minutes from now, and Later needs longer. */
+const TOO_SOON = '2026-10-24T08:45:00Z';
+const SCHEDULING = (answers: Flow['answers']): Start => ({
+  ...BASE,
+  flow: checking({}, { sheet: 'when', answers }),
 });
 
 const LONGEST: Start = {
@@ -486,4 +537,36 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'unsent-link': () => begun(BEGUN.link),
   'unsent-address': () => begun(BEGUN.address),
   'unsent-long-word': () => begun(BEGUN.longWord),
+  'schedule-lost': () => SCHEDULING('scheduled'),
+  'schedule-waiting': () => ({
+    ...BASE,
+    flow: reduce(SCHEDULING('scheduled').flow, { do: 'schedule', goesAt: GOES_AT }),
+    replyHeld: true,
+  }),
+  'schedule-waiting-check': () => ({
+    ...unsure('scheduled', { state: 'waiting' }),
+    replyHeld: true,
+  }),
+  'schedule-unsure': () => unsure('nothing'),
+  'schedule-unsure-paid': () => unsure('nothing', {}, ['email', 'sms', 'whatsapp']),
+  'schedule-unsure-sent': () => unsure('sent', { goesAt: DUE_TODAY }),
+  'schedule-unsure-cancelled': () => unsure('cancelled'),
+  'schedule-unsure-nobody': () => unsure('nobody', { goesAt: DUE_TODAY }),
+  'schedule-unsure-too-late': () => unsure('tooLate', { goesAt: DUE_BEFORE }),
+  'schedule-unsure-finished': () => unsure('finished'),
+  'schedule-unsure-refused': () => unsure('refused'),
+  'schedule-unsure-refused-past': () => unsure('refused', { goesAt: TOO_SOON }),
+  'schedule-offline': () => SCHEDULING('offline'),
+  'schedule-no-access': () => unsure('noAccess'),
+  'schedule-reopened': () => reopened('nothing'),
+  'schedule-reopened-waiting': () => reopened('scheduled'),
+  'schedule-reopened-still': () => reopened('scheduled', { tries: 1 }),
+  'schedule-reopened-two': () => {
+    const { flow, ...start } = reopened('scheduled');
+    const wire = 'Parking opens at 16:00, beside the south gate.';
+    const second: Act[] = [{ do: 'new' }, { do: 'write', part: { wire } }, { do: 'list' }];
+
+    return { ...start, flow: second.reduce(reduce, flow) };
+  },
+  'schedule-reopened-no-access': () => ({ ...BASE, flow: { ...EMPTY, denied: true } }),
 };

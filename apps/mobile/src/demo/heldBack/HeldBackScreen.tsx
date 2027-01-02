@@ -1,4 +1,4 @@
-import { type Href, router, Stack, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 
@@ -8,6 +8,8 @@ import { goBack } from '../DemoScreen.tsx';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { DraftProvider } from '../assistant/DraftState.tsx';
 import { InsideEvent } from '../doorCode/Inside.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
+import { useSwipeOff } from '../overviewStages/RootBack.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { HELD_EVENT, heldAreas, heldDatesOf, heldStarts } from './heldAssistant.ts';
 import {
@@ -76,10 +78,15 @@ function Asks({ board }: { board: HeldBoard }) {
   );
 }
 
+/** The account landed on this event, so there is nothing to go back to. */
+const stay = () => undefined;
+
 function HeldBack({ board }: { board: HeldBoard }) {
   const { t } = useTranslation();
   const [at, setAt] = useState<'overview' | 'people'>('overview');
   const behind = heldBehind(board);
+  useSwipeOff(behind == null);
+  useSystemBack(behind == null, stay);
   const leave = (href: string) => {
     if (router.canGoBack()) router.back();
     else router.replace(href as Href);
@@ -87,7 +94,6 @@ function HeldBack({ board }: { board: HeldBoard }) {
 
   return (
     <>
-      <Stack.Screen options={{ gestureEnabled: behind != null }} />
       <InsideEvent
         at={at}
         role={LEVEL_OF[board.level]}

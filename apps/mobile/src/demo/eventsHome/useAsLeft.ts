@@ -14,6 +14,9 @@ import {
 } from '../overviewStages/overviewStagesVisit.ts';
 import { type ListEvent, VIOLET, dueOn } from './eventsHomeSample.ts';
 
+/** The list Events opens on, where an event made from a link of its own is still to be found. */
+const FIRST = 'upcomingTab';
+
 const madeNow = (): Seen | undefined => visitNow().events[NEW_ID];
 
 /** What the list says of an event, as the event's own pages have it now. */
@@ -65,7 +68,7 @@ function asLeft(event: ListEvent, seen: Seen | undefined): ListEvent {
 export interface AsLeft {
   events: readonly ListEvent[];
   list: FromList;
-  /** The events opened from the list offline and read again since, on their own pages. */
+  /** The events whose own pages have read them since the list last did. */
   read: readonly string[];
 }
 
@@ -82,8 +85,10 @@ export function useAsLeft(events: readonly ListEvent[], state: string): AsLeft {
       const was = left.current;
       const made = madeNow();
       const ours = visit.list === list;
-      if (ours || (made != null && made !== before)) {
-        left.current = ours ? visit : { ...(was == null ? visit : joined(was, visit)), list };
+      const makes = made !== before || (visit.justMade === true && state === FIRST);
+      if (ours || (made != null && makes)) {
+        const { justMade: _, ...now } = visit;
+        left.current = ours ? visit : { ...(was == null ? now : joined(was, now)), list };
         setSeen(left.current.events);
       }
       if (left.current != null) keepVisit(left.current);
@@ -94,7 +99,7 @@ export function useAsLeft(events: readonly ListEvent[], state: string): AsLeft {
         left.current = now;
         setSeen(now.events);
       });
-    }, [before, list]),
+    }, [before, list, state]),
   );
 
   return useMemo(() => {

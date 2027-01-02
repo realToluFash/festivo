@@ -394,6 +394,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
               <EmptyCard
                 wide
                 adds={caps.adds}
+                contactsNote={props.contactsNote}
                 onWay={(way) =>
                   props.onElse(
                     way === 'add'

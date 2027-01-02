@@ -4,13 +4,11 @@ import {
   type RefObject,
   createContext,
   useContext,
-  useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
 } from 'react';
 import {
-  type FocusEvent,
   type GestureResponderEvent,
   ScrollView,
   type ScrollViewInstance,
@@ -22,16 +20,15 @@ import {
 
 import { useWindowOrigin } from '../components/Screen.tsx';
 import { useScreenReaderOn } from '../components/screenReaderFocus.ts';
+import { inWindowOver, outFrom } from '../components/viewsOut.ts';
+import { useFocusSettled } from './focusSettled.ts';
 import { BOARD } from './overviewStages/overviewStagesTokens.ts';
 import { isPressedRow, isWholeRow } from './pressedRow.tsx';
 
 const LEAST = 44;
 const LAYOUT_HAIR = 0.01;
 const CLEAR = 8;
-const SETTLES_MS = 160;
 const TAP_MS = 1000;
-const WINDOW_OVER = 'RN:ModalHostView';
-const FIELD = /TextInput/u;
 
 interface Foot {
   fade: RefObject<ViewInstance | null>;
@@ -105,17 +102,6 @@ export function bandOf(view: ViewInstance | null): Band | null {
   return band;
 }
 
-export function* outFrom(
-  target: number | ViewInstance | undefined,
-  page?: number | ViewInstance,
-): Generator<ViewInstance> {
-  let view = typeof target === 'object' ? target : null;
-  while (view != null && view !== page) {
-    yield view;
-    view = view.parentElement as ViewInstance | null;
-  }
-}
-
 const never = () => false;
 const none = () => 0;
 
@@ -134,16 +120,14 @@ export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = nev
   const reader = useScreenReaderOn();
   const origin = useWindowOrigin();
   const took = useRef(-Infinity);
-  const waits = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(waits.current), []);
   const edgeNow = () => bandOf(foot?.fade.current ?? null)?.top ?? null;
 
   const takes: TakesPress = ({ nativeEvent, target, currentTarget }) => {
     const edge = reader ? null : edgeNow();
     if (edge == null) return false;
-    const out = [...outFrom(target, currentTarget)];
-    if (out.some(({ tagName }) => tagName === WINDOW_OVER)) return false;
+    if (inWindowOver(target, currentTarget)) return false;
     if (nativeEvent.pageY + origin >= edge) return true;
+    const out = [...outFrom(target, currentTarget)];
     const row = bandOf(out.find((view) => isPressedRow(view)) ?? null);
 
     return row != null && row.bottom > edge + LAYOUT_HAIR && edge - row.top < LEAST - LAYOUT_HAIR;
@@ -159,6 +143,12 @@ export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = nev
     const by = Math.min(seen.bottom - until, seen.top - from);
     if (by > 0) scrollsBy(by);
   };
+  const onFocus = useFocusSettled({
+    settled: bring,
+    field: (view) => {
+      if (foot != null && Date.now() - took.current < TAP_MS) view.blur();
+    },
+  });
 
   return {
     endsOver: useEndsOver(),
@@ -170,13 +160,7 @@ export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = nev
       return taken;
     },
     /** Goes on or around the page. A field takes a tap from iOS itself, whoever has taken the press. */
-    onFocus: ({ target }: FocusEvent) => {
-      clearTimeout(waits.current);
-      const [view] = outFrom(target);
-      if (foot == null || view == null) return;
-      if (!FIELD.test(view.tagName)) waits.current = setTimeout(() => bring(view), SETTLES_MS);
-      else if (Date.now() - took.current < TAP_MS) view.blur();
-    },
+    onFocus,
   };
 }
 
@@ -215,6 +199,7 @@ export function FootScroll({
         style={style}
         contentContainerStyle={[contentContainerStyle, { paddingBottom: foot }]}
         onScroll={onScroll}
+        onFocus={onFocus}
       >
         {children}
       </ScrollView>

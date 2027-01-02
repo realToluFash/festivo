@@ -8,6 +8,7 @@ import {
   type RoomAlertRead,
   alertButton,
   alertTeamPlace,
+  countsSection,
   giveCandidates,
   goingSectionOf,
 } from '@soirely/domain';
@@ -496,15 +497,16 @@ function SectionRow({
 }) {
   const { t } = useTranslation();
   const nobody = section.people === 0;
+  const counted = countsSection(section);
   const row = useRef<ViewInstance | null>(null);
   const title = (
     <Text size={16} weight="semibold">
-      {t('service.room.sectionLine', {
-        section: section.name,
-        people: nobody
-          ? t('service.going.nobodyOnIt')
-          : t('service.going.people', { count: section.people }),
-      })}
+      {nobody
+        ? section.name
+        : t('service.room.sectionLine', {
+            section: section.name,
+            people: t('service.going.people', { count: section.people }),
+          })}
     </Text>
   );
 
@@ -536,29 +538,33 @@ function SectionRow({
           )}
         </Pressable>
       )}
-      <View style={styles.wrap}>
-        {nobody && <Chip word={t('service.going.nobodyOnIt')} glyph="userX" />}
-        {section.behind && <Chip word={t('service.room.behind')} glyph="behind" />}
-        <Text size={14} weight="medium" style={[styles.secondary, styles.number]}>
-          {t('service.going.servedOf', { served: section.served, due: section.due })}
-        </Text>
-        {section.leftEach != null && (
-          <Text
-            size={14}
-            weight="semibold"
-            accessible={false}
-            accessibilityElementsHidden
-            importantForAccessibility="no"
-          >
-            ·
-          </Text>
-        )}
-        {section.leftEach != null && (
-          <Text size={14} weight="semibold" style={styles.number}>
-            {t('service.going.leftEach', { count: section.leftEach })}
-          </Text>
-        )}
-      </View>
+      {(nobody || section.behind || counted) && (
+        <View style={styles.wrap} testID={`going.counts.${section.id}`}>
+          {nobody && <Chip word={t('service.going.nobodyOnIt')} glyph="userX" />}
+          {section.behind && <Chip word={t('service.room.behind')} glyph="behind" />}
+          {counted && (
+            <Text size={14} weight="medium" style={[styles.secondary, styles.number]}>
+              {t('service.going.servedOf', { served: section.served, due: section.due })}
+            </Text>
+          )}
+          {counted && section.leftEach != null && (
+            <Text
+              size={14}
+              weight="semibold"
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            >
+              ·
+            </Text>
+          )}
+          {counted && section.leftEach != null && (
+            <Text size={14} weight="semibold" style={styles.number}>
+              {t('service.going.leftEach', { count: section.leftEach })}
+            </Text>
+          )}
+        </View>
+      )}
       {section.waiters.flatMap((waiter) =>
         waiter.trays.length === 0
           ? [

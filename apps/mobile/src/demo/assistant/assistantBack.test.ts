@@ -120,7 +120,7 @@ describe('EventPage draws ‹ from these, so taking a line out goes red', () => 
   it('sends a phone tab root’s ‹ to Overview by the state’s tabBack', () => {
     expect(page).toMatch(/const tabBack = useAssistant\(\)\?\.tabBack \?\? 'opener';/u);
     expect(page).toMatch(
-      /tabBackGoesTo\(tabBack, shell\.layout, at\) === 'overview'\s*\? \{ \.\.\.top\.overview, onPress: \(\) => setAt\('overview'\) \}\s*: top\.behind;/u,
+      /tabBackGoesTo\(tabBack, shell\.layout, at\) === 'overview'\s*\? \{ \.\.\.top\.overview, onPress: \(\) => setAt\('overview'\) \}\s*: original != null\s*\? \{ \.\.\.top\.original, onPress: toOriginal \}\s*: top\.behind;/u,
     );
     expect(page).toMatch(
       /overview: \{ \.\.\.backWordsOf\(words\('eventNav\.overview'\), words\), screen: 'events' as const \}/u,

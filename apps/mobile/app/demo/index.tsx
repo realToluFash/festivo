@@ -8,10 +8,15 @@ import { STAFF_TOP_BOARDS } from '../../src/demo/events/staffTop.ts';
 import { EVERY_AREA_BOARDS } from '../../src/demo/events/everyAreaAssistant.ts';
 import { DELETE_BOARDS } from '../../src/demo/deleteAccount/deleteAccountModel.ts';
 import { type Href, router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { SearchField } from '../../src/components/EventsSearch.tsx';
+import { putKeysAway } from '../../src/components/keyboardWatch.ts';
+import { useReadOut } from '../../src/components/ReadOut.tsx';
 import { Text } from '../../src/components/Text.tsx';
+import { findDemos } from '../../src/demo/findDemo.ts';
 import { DemoScreen, NavBar } from '../../src/demo/DemoScreen.tsx';
 import { BELL_BOARDS } from '../../src/demo/bell/BellBoards.ts';
 import { USAGE_WARNING_BOARDS } from '../../src/demo/usageWarning/UsageWarningBoards.ts';
@@ -75,6 +80,9 @@ import { PAGE_PATTERN_BOARDS } from '../../src/demo/pagePattern/PagePatternBoard
 import { OVERVIEW_HOME_BOARDS } from '../../src/demo/overviewHome/OverviewHomeBoards.ts';
 import { EDIT_PART_BOARDS } from '../../src/demo/editPart/EditPartBoards.ts';
 import { SCAN_CODE_BOARDS } from '../../src/demo/scanCode/ScanCodeBoards.ts';
+import { WAITER_NEXT_BOARDS } from '../../src/demo/serviceNext/ServiceNextBoards.ts';
+import { KITCHEN_STATION_BOARDS } from '../../src/demo/kitchenStation/KitchenStationBoards.ts';
+import { SERVICE_LEAD_BOARDS } from '../../src/demo/serviceLead/ServiceLeadBoards.ts';
 import { NEW_EVENT_BOARDS } from '../../src/demo/newEvent/NewEventBoards.ts';
 import { DATE_PICKER_BOARDS } from '../../src/demo/datePicker/DatePickerBoards.ts';
 import { OVERVIEW_STAGES_BOARDS } from '../../src/demo/overviewStages/OverviewStagesBoards.ts';
@@ -84,6 +92,8 @@ import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoard
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
+import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
+import { EDIT_GUEST_BOARDS } from '../../src/demo/editGuest/editGuestStates.ts';
 import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
@@ -193,6 +203,14 @@ interface Board {
 
 /** Every board in the design artifact, by its page, working on sample data. */
 const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
+  {
+    page: '221885 · Soirely Guest · what the planner sees (sc-221904)',
+    boards: Object.entries(REACH_BOARDS).map(([step, { title, what }]) => ({
+      title,
+      what,
+      href: `/demo/guest-reach?step=${step}` as Href,
+    })),
+  },
   {
     page: '26 · Foundation · Search in A, a command palette (sc-39534)',
     boards: SEARCH_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
@@ -2959,31 +2977,6 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-wed-4?state=currencyRefused',
       },
       {
-        title: 'Currency · no match',
-        what: 'zzz searched: the no-match line (sc-190508)',
-        href: '/demo/events/evt-wed-4?state=currencyNoMatch',
-      },
-      {
-        title: 'Lagos and naira',
-        what: 'Dates · Lagos, and Nigerian Naira (NGN) (sc-190508)',
-        href: '/demo/events/evt-wed-4?state=lagos',
-      },
-      {
-        title: 'Lagos · Dates',
-        what: 'Lagos (UTC+01:00); the pickers say Times in Lagos',
-        href: '/demo/events/evt-wed-4?state=lagosDates',
-      },
-      {
-        title: 'Lagos · Currency',
-        what: 'Nigerian Naira (NGN) chosen, the code once',
-        href: '/demo/events/evt-wed-4?state=lagosCurrency',
-      },
-      {
-        title: 'A zone with no city name, a code with no name',
-        what: 'Dates · Rio Gallegos, and ZWL (no longer in use) (sc-190508)',
-        href: '/demo/events/evt-wed-4?state=zoneUnlisted',
-      },
-      {
         title: 'Event name',
         what: 'The name, with its count',
         href: '/demo/events/evt-wed-4?state=name',
@@ -3097,56 +3090,6 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'New event · a venue’s zone',
         what: 'A spelling the list lacks: its city alone',
         href: '/demo/events?state=newZoneVenue',
-      },
-      {
-        title: 'New event · Lagos and naira',
-        what: 'Times in Lagos, once; Nigerian Naira (NGN) (sc-190508)',
-        href: '/demo/events?state=newLagos',
-      },
-      {
-        title: 'New event · Lagos · time zone list',
-        what: 'Lagos chosen, as the field names it',
-        href: '/demo/events?state=newLagosZone',
-      },
-      {
-        title: 'New event · Lagos · currency list',
-        what: 'Each currency by name, then its code once',
-        href: '/demo/events?state=newLagosCurrency',
-      },
-      {
-        title: 'New event · Aden · start time',
-        what: 'The picker’s title: Times in Aden',
-        href: '/demo/events?state=newAden',
-      },
-      {
-        title: 'New event · a zone with no city name',
-        what: 'The last part of its ID: Rio Gallegos',
-        href: '/demo/events?state=newZoneUnlisted',
-      },
-      {
-        title: 'New event · New York in March',
-        what: 'New York (UTC-04:00): the offset at the start, 20 March 2027',
-        href: '/demo/events?state=newNewYork',
-      },
-      {
-        title: 'New event · New York in March · time zone list',
-        what: 'Each row’s offset at the start; change it to January for UTC-05:00',
-        href: '/demo/events?state=newNewYorkZone',
-      },
-      {
-        title: 'New event · across a clock change',
-        what: '01:30 to 03:30 on 14 March 2027: the start’s UTC-05:00',
-        href: '/demo/events?state=newClockChange',
-      },
-      {
-        title: 'New event · no start yet',
-        what: 'New York (UTC-05:00): today’s offset, as Account shows it',
-        href: '/demo/events?state=newNoStart',
-      },
-      {
-        title: 'New event · no start yet · time zone list',
-        what: 'Each row at today’s offset until a start is set',
-        href: '/demo/events?state=newNoStartZone',
       },
       {
         title: 'New event · offline',
@@ -3711,6 +3654,30 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: '190493 · App presentation uplift · The waiter’s Next on the day (sc-215994, sc-215996, sc-216001) · phone, tablet portrait and landscape',
+    boards: WAITER_NEXT_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · A kitchen station on the day (sc-215995, sc-215997) · phone, tablet portrait and landscape',
+    boards: KITCHEN_STATION_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The floor lead’s service (sc-215998, sc-215999, sc-216000) · phone, tablet portrait and landscape',
+    boards: SERVICE_LEAD_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: '190493 · App presentation uplift · New event as its own screen (sc-190509) · phone, tablet portrait and landscape',
     boards: NEW_EVENT_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -3769,6 +3736,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · A guest’s page (sc-190519) · phone, tablet portrait and landscape',
     boards: GUEST_PAGE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · Edit guest: offline, and changed by someone else (sc-202184) · phone, tablet portrait and landscape',
+    boards: EDIT_GUEST_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -4635,13 +4610,36 @@ function leaveDemo(): void {
   else router.replace('/');
 }
 
+const NONE_FOUND = 'No demo has all of those words. Try its name or its story number.';
+
 export default function DemoHome() {
+  const [typed, setTyped] = useState('');
+  const found = findDemos(PAGES, typed);
+  useReadOut(found.length === 0 ? NONE_FOUND : null, { afterTyping: typed });
+
   return (
     <DemoScreen nav={<NavBar left="close" onLeft={leaveDemo} />}>
       <Heading
         title="Design demo"
         intro="Each board from the design, working on sample data. Nothing here reaches the API."
       />
+      <View style={styles.find}>
+        <SearchField
+          typed={typed}
+          off={false}
+          width={null}
+          onTyped={setTyped}
+          onSearch={() => putKeysAway()}
+          onClear={() => setTyped('')}
+          label="Find a demo"
+          testID="demo.find"
+        />
+      </View>
+      {found.length === 0 && (
+        <Text size={tokens.typeBody.size} style={styles.secondary}>
+          {NONE_FOUND}
+        </Text>
+      )}
       <View style={styles.panel}>
         {VALUES.map(([name, value]) => (
           <View key={name} style={styles.value}>
@@ -4662,7 +4660,7 @@ export default function DemoHome() {
           Anything else is refused, so the errors can be tried.
         </Text>
       </View>
-      {PAGES.map(({ page, boards }) => (
+      {found.map(({ page, boards }) => (
         <View key={page} style={styles.page}>
           <Text
             size={tokens.typeSmall.size}
@@ -4716,6 +4714,7 @@ export default function DemoHome() {
 }
 
 const styles = StyleSheet.create({
+  find: { marginTop: tokens.space3xl, marginBottom: tokens.spaceSm, flexDirection: 'row' },
   panel: {
     marginTop: tokens.space3xl,
     padding: tokens.spaceXl,

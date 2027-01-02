@@ -17,7 +17,6 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fromNinthStep } from '../../layout/textSize.ts';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -117,6 +116,8 @@ export interface Within {
   /** Left out, the visit's own list of the event's guests. */
   guests?: readonly Guest[];
   ways: Readonly<Record<string, () => void>>;
+  /** What is said of From contacts on the empty list, where it is not the phone’s own picker. */
+  contactsNote?: string | undefined;
   notices?: ((lands: Lands, shows: Shows, dismissing: Dismissing) => ReactNode) | null;
   language: Language;
   /** Told whether a guest's page has the list's place, which it has not beside it. */
@@ -317,7 +318,6 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     if (inHand != null) setReturned({ guest: inHand.guest });
     setInHand(null);
   }, [inHand]);
-  useSystemBack(inHand != null && !covered, close);
   const choose = (next: Choice) => {
     if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     setChanged({ fails: 0, reading: false });
@@ -358,6 +358,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     caps,
     stage,
     empty: guests.length === 0,
+    contactsNote: within.contactsNote,
     pressed,
     // The guest's own page marks the companion; the list beside it does not say it twice.
     inHand: inHand == null || ownPage == null ? inHand : { ...inHand, companion: null },
@@ -429,6 +430,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
         now={now}
         offlineAsOf={told.offlineAsOf}
         backToList={open != null && layout !== 'landscape' ? close : null}
+        closes={inHand == null ? null : close}
         covered={covered}
         onAdd={
           read === 'read' && caps.adds && !(open != null && layout === 'portrait')

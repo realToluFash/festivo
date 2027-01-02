@@ -269,7 +269,8 @@ function CardFoot({
     );
 
   return (
-    <View style={styles.foot} pointerEvents="box-none">
+    // Flattened, the foot leaves its button beside the name, and Android's Tab takes the narrower of the two first (sc-223541).
+    <View style={styles.foot} pointerEvents="box-none" collapsable={false}>
       <View pointerEvents="none">
         <OnCard text={step.line} />
       </View>

@@ -21,6 +21,7 @@ import { useOfflineBand } from './OfflineBand.tsx';
 import {
   OfflineBandMeasure,
   useBandHold,
+  useOfflineBandMeasure,
   useOfflinePageAnchor,
   useOfflineRowsAnchor,
   useOfflineScrollInset,
@@ -319,15 +320,18 @@ it.each([
 });
 
 it.each([
-  ['Organisation', Screen, 'Leave', 230],
-  ['scrolled member page', ScrollColumn, 'Remove', 230],
-  ['short member page', ScrollColumn, 'Remove', 0],
+  ['android', 'Organisation', Screen, 'Leave', 230],
+  ['android', 'scrolled member page', ScrollColumn, 'Remove', 230],
+  ['android', 'short member page', ScrollColumn, 'Remove', 0],
+  ['ios', 'Organisation', Screen, 'Leave', 230],
+  ['ios', 'scrolled member page', ScrollColumn, 'Remove', 230],
+  ['ios', 'short member page', ScrollColumn, 'Remove', 0],
 ] as const)(
-  'puts the measured band spacer before the %s content',
-  async (_, Page, label, offset) => {
+  'on %s puts the measured band spacer before the %s content',
+  async (os, _, Page, label, offset) => {
     const previousOS = Platform.OS;
-    Platform.OS = 'android';
-    nativeRecovery.available = true;
+    Platform.OS = os;
+    nativeRecovery.available = os === 'android';
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     const host = document.createElement('div');
     const root = createRoot(host);
@@ -413,10 +417,15 @@ it('leaves its own room under the band only while the band is drawn (sc-223427)'
   }
 });
 
-it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', async () => {
+it.each([
+  ['android', 'Screen', Screen],
+  ['android', 'ScrollColumn', ScrollColumn],
+  ['ios', 'Screen', Screen],
+  ['ios', 'ScrollColumn', ScrollColumn],
+] as const)('keeps what a held %s %s holds as a tablet turns (sc-201723)', async (os, _, Page) => {
   const previousOS = Platform.OS;
-  Platform.OS = 'android';
-  nativeRecovery.available = true;
+  Platform.OS = os;
+  nativeRecovery.available = os === 'android';
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div');
   const root = createRoot(host);
@@ -426,7 +435,7 @@ it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', asyn
         createElement(
           OfflineBandMeasure.Provider,
           { value: { expected: false, drawn: false, ...inset } },
-          jsx(Screen, { holdOfflineScroll: true, children: createElement('input') }),
+          jsx(Page, { holdOfflineScroll: true, children: createElement('input') }),
         ),
       ),
     );
@@ -450,50 +459,184 @@ it('keeps what a held Screen holds as an Android tablet turns (sc-201723)', asyn
   }
 });
 
-it('holds an Android Settings pane at the top and leaves room to scroll by the band', async () => {
-  const previousOS = Platform.OS;
-  Platform.OS = 'android';
-  nativeRecovery.available = true;
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  const root = createRoot(document.createElement('div'));
-  const capture = vi.fn<(anchor: ReturnType<typeof useOfflinePageAnchor>) => void>();
+interface HeldPage {
+  resize: (height: number) => void;
+  turn: (expected: boolean, inset?: number) => Promise<void>;
+  scroll: (y: number) => void;
+}
 
-  function Pane({ inset }: { inset: number }) {
-    const scroll = useRef<ScrollViewInstance>(null);
-    const anchor = useOfflinePageAnchor(inset, scroll, true);
-    useEffect(() => capture(anchor), [anchor]);
-    return null;
-  }
+it.each([
+  ['android', 'Screen', Screen],
+  ['android', 'ScrollColumn', ScrollColumn],
+  ['ios', 'Screen', Screen],
+  ['ios', 'ScrollColumn', ScrollColumn],
+] as const)(
+  'holds an upright %s %s from where it was scrolled on its side (sc-188919)',
+  async (os, _, Page) => {
+    const previousOS = Platform.OS;
+    Platform.OS = os;
+    nativeRecovery.available = os === 'android';
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const scrollTo = vi.fn();
+    const scrollProps = () => renderScrollView.mock.lastCall![0];
+    const onPage = async (steps: (page: HeldPage) => Promise<void>) => {
+      const root = createRoot(document.createElement('div'));
+      let measure!: ReturnType<typeof measureOfflineBand>;
+      function Frame({ expected, inset }: { expected: boolean; inset?: number }) {
+        const band = useOfflineBandMeasure(inset != null);
+        useEffect(() => {
+          measure = band;
+        }, [band]);
+        return createElement(
+          OfflineBandMeasure.Provider,
+          {
+            value: {
+              measure: band,
+              expected,
+              drawn: expected,
+              ...(inset != null && { inset }),
+            },
+          },
+          jsx(Page, { holdOfflineScroll: true, children: 'Leave' }),
+        );
+      }
+      const turn = async (expected: boolean, inset?: number) => {
+        await act(() =>
+          root.render(createElement(Frame, { expected, ...(inset != null && { inset }) })),
+        );
+        const { ref } = scrollProps() as { ref?: { current: unknown } };
+        ref!.current = { scrollTo };
+      };
+      const scroll = (y: number) =>
+        act(() => {
+          scrollProps().onScroll?.({
+            nativeEvent: {
+              contentOffset: { x: 0, y },
+              contentSize: { width: 402, height: 2400 },
+              layoutMeasurement: { width: 402, height: 600 },
+            },
+          } as Parameters<NonNullable<ScrollViewProps['onScroll']>>[0]);
+        });
+      const resize = (height: number) => act(() => measure.resize(height));
+      try {
+        await steps({ resize, turn, scroll });
+      } finally {
+        await act(() => root.unmount());
+      }
+    };
+    const turnToSideHeld = async ({ resize, turn, scroll }: HeldPage) => {
+      await turn(false);
+      await scroll(900);
+      await turn(true);
+      await resize(57);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      await scroll(957);
+      await turn(true, 0);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 900, animated: false });
+      await turn(true, 57);
+      await scroll(957);
+    };
 
-  const anchor = () => capture.mock.lastCall![0];
-  const render = (inset: number) => act(() => root.render(createElement(Pane, { inset })));
+    try {
+      await onPage(async ({ resize, turn, scroll }) => {
+        await turn(false);
+        await scroll(300);
+        await turn(false, 0);
+        await scroll(900);
+        await turn(false);
+        await turn(true);
+        await resize(57);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      });
 
-  try {
-    await render(0);
-    await act(() =>
-      anchor().onViewport({
-        nativeEvent: { layout: { x: 0, y: 0, width: 402, height: 600 } },
-      } as Parameters<ReturnType<typeof anchor>['onViewport']>[0]),
-    );
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-    expect(anchor().minHeight).toBe(600);
+      scrollTo.mockClear();
+      await onPage(async ({ resize, turn, scroll }) => {
+        await turn(false);
+        await scroll(300);
+        await turn(true, 57);
+        await scroll(957);
+        await turn(true);
+        await resize(57);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+      });
 
-    await render(83);
-    expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
-    expect(anchor().minHeight).toBe(683);
+      scrollTo.mockClear();
+      await onPage(async (page) => {
+        await turnToSideHeld(page);
+        await page.turn(true);
+        await page.resize(57);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 957, animated: false });
+        await page.turn(false);
+        await page.resize(0);
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 900, animated: false });
+      });
 
-    await act(() => anchor().topControls.setControlsEnd(80));
-    expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+      scrollTo.mockClear();
+      await onPage(async (page) => {
+        await turnToSideHeld(page);
+        await page.turn(false, 0);
+        await page.scroll(900);
+        scrollTo.mockClear();
+        await page.turn(false);
+        await page.resize(0);
+        expect(scrollTo).not.toHaveBeenCalled();
+      });
+    } finally {
+      renderScrollView.mockClear();
+      nativeRecovery.available = false;
+      Platform.OS = previousOS;
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
-    await render(0);
-    expect(anchor().minHeight).toBe(600);
-  } finally {
-    await act(() => root.unmount());
-    nativeRecovery.available = false;
-    Platform.OS = previousOS;
-    vi.unstubAllGlobals();
-  }
-});
+it.each(['ios', 'android'] as const)(
+  'holds a Settings pane at the top on %s and leaves room to scroll by the band',
+  async (os) => {
+    const previousOS = Platform.OS;
+    Platform.OS = os;
+    nativeRecovery.available = os === 'android';
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const root = createRoot(document.createElement('div'));
+    const capture = vi.fn<(anchor: ReturnType<typeof useOfflinePageAnchor>) => void>();
+
+    function Pane({ inset }: { inset: number }) {
+      const scroll = useRef<ScrollViewInstance>(null);
+      const anchor = useOfflinePageAnchor(inset, scroll, true);
+      useEffect(() => capture(anchor), [anchor]);
+      return null;
+    }
+
+    const anchor = () => capture.mock.lastCall![0];
+    const render = (inset: number) => act(() => root.render(createElement(Pane, { inset })));
+
+    try {
+      await render(0);
+      await act(() =>
+        anchor().onViewport({
+          nativeEvent: { layout: { x: 0, y: 0, width: 402, height: 600 } },
+        } as Parameters<ReturnType<typeof anchor>['onViewport']>[0]),
+      );
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBe(600);
+
+      await render(83);
+      expect(anchor().maintainVisibleContentPosition).toEqual({ minIndexForVisible: 1 });
+      expect(anchor().minHeight).toBe(683);
+
+      await act(() => anchor().topControls.setControlsEnd(80));
+      expect(anchor().maintainVisibleContentPosition).toBeUndefined();
+
+      await render(0);
+      expect(anchor().minHeight).toBe(600);
+    } finally {
+      await act(() => root.unmount());
+      nativeRecovery.available = false;
+      Platform.OS = previousOS;
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it.each([
   ['android', undefined],

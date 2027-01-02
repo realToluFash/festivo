@@ -252,7 +252,7 @@ def demo_merged(p, db, row, story, pr):
     if p.role == "ux":
         p.add("", "This story is demo only, so its merged demo is its whole build. Once the "
                   "demo is whole and the Demo: line names its pull requests, send it to the "
-                  "design lead as your skill's section 8 says. If another "
+                  "demo reviewer as your skill's section 8 says. If another "
                   "pull request of the demo is still to come, leave it here and say so in "
                   "the note.")
         return next_lines(p, f"{SQ} {p.role} move sc-{story['id']} \"In Demo\"",
@@ -447,13 +447,14 @@ def render(p, db, row, cache):
         if p.role in R.DEVS + R.TESTERS and story["state"] in CLAIMABLE:
             return next_lines(p, f"{SQ} {p.role} claim sc-{story['id']}",
                               f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
-        if p.role == "uxr" and story["state"] in (R.DESIGN_REVIEW, R.DEMO_REVIEW):
+        if story["state"] == R.REVIEWED_IN.get(p.role):
             stage = story["state"].split()[0]
-            return next_lines(p, f"{SQ} uxr comment sc-{story['id']} --reply-to <the designer's "
-                                 "last [uxr] comment> --untagged --files <pdf>   (the verdict)",
-                              f"{SQ} uxr move sc-{story['id']} \"{stage} Passed\" or "
+            return next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <the "
+                                 f"designer's last [{p.role}] comment> --untagged --files <pdf>"
+                                 "   (the verdict)",
+                              f"{SQ} {p.role} move sc-{story['id']} \"{stage} Passed\" or "
                               f"\"{stage} Failed\"",
-                              f"{SQ} uxr done {row['id']} --note \"<verdict, round, score>\"")
+                              f"{SQ} {p.role} done {row['id']} --note \"<verdict, round, score>\"")
         if p.role == "ux" and story["state"] in ("Needs Design", "Design Failed",
                                                  "Design Passed", "Demo Failed"):
             to = "In Design" if story["state"] in ("Needs Design", "Design Failed") else "In Demo"

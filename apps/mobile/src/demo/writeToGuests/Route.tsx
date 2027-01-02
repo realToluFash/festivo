@@ -2,7 +2,7 @@ import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import { guestsHref } from '../overviewStages/overviewStagesLinks.ts';
-import { toGuests, useEventWays } from '../overviewStages/useEventWays.ts';
+import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
 import {
   keepVisit,
   triedAgain,
@@ -45,6 +45,7 @@ export function WriteForEvent({
   const seen = useVisit().events[event] ?? box.seen;
   const { told } = seen;
   const ways = useEventWays(seen, language);
+  const toGuests = useToGuests(told);
   const retry = useTriesAgain({
     finds: () => {
       keepVisit(triedAgain(visitNow(), event));
@@ -78,7 +79,8 @@ export function WriteForEvent({
           if (router.canGoBack()) router.back();
           else router.replace(guestsHref(event) as Href);
         },
-        toGuests: () => toGuests(told),
+        root: asked == null && typed == null,
+        toGuests: () => toGuests(),
         onFlow: box.keep,
       }}
     />

@@ -55,7 +55,7 @@ import {
 import { WholeCoverPreview } from './HostCardEdit.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows } from './EventsSample.ts';
 import { currencyShown, zoneCityOf } from './readableLabels.ts';
-import { dateTitle } from '../datePicker/dateTitle.ts';
+import { dateTitle } from '../../kit/dateTitle.ts';
 import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/MomentPick.tsx';
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
@@ -143,15 +143,7 @@ export function NewEventScreen({
   );
   const [picking, setPicking] = useState<Picking | null>(null);
   const [list, setList] = useState<ListOpen | null>(
-    start === 'newZone' ||
-      start === 'newZoneVenue' ||
-      start === 'newLagosZone' ||
-      start === 'newNewYorkZone' ||
-      start === 'newNoStartZone'
-      ? 'zone'
-      : start === 'newLagosCurrency'
-        ? 'currency'
-        : null,
+    start === 'newZone' || start === 'newZoneVenue' ? 'zone' : null,
   );
   const [leaving, setLeaving] = useState(start === 'newLeave');
   const [said, setSaid] = useState<string | null>(null);
@@ -351,12 +343,6 @@ export function NewEventScreen({
       setPicking,
     );
   };
-  const pickedFirst = useRef(false);
-  useEffect(() => {
-    if (start !== 'newAden' || pickedFirst.current) return;
-    pickedFirst.current = true;
-    pickStart('time');
-  });
 
   const cancel = () => {
     if (busy) return;

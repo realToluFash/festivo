@@ -14,6 +14,7 @@ import {
   kept,
   listGuests,
   listedIn,
+  openEvent,
   triedAgain,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
@@ -24,11 +25,18 @@ import type { RecordSheet } from '../guestPage/GuestPageRecord.tsx';
 import { menuOf, sectionsOf } from '../guestPage/guestPageRules.ts';
 import type { FrameProps } from './GuestListFrame.tsx';
 import type { ListProps } from './GuestListPhone.tsx';
-import { GuestPageScreen } from '../guestPage/GuestPageScreen.tsx';
+import { GuestPageScreen, Guests, GuestsShell } from '../guestPage/GuestPageScreen.tsx';
 import { type Act, reduce } from '../writeToGuests/writeFlow.ts';
 import { NOT_REPLIED, flowIn } from '../writeToGuests/writeForEvent.ts';
 import { GuestListRoute } from './Route.tsx';
-import { type Choice, type Guest, type Layout, type StateKey, stateOf } from './guestListRules.ts';
+import {
+  type Choice,
+  type Guest,
+  type Layout,
+  type StateKey,
+  startFor,
+  stateOf,
+} from './guestListRules.ts';
 import { LONG_LIST, longListAt } from './longList.ts';
 
 const drawn = vi.hoisted(() => ({
@@ -134,6 +142,7 @@ vi.mock('../addingGuests/AddingGuestsScreen.tsx', async () => {
 });
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../editGuest/EditGuest.tsx', () => ({ EditGuest: () => null }));
 vi.mock('../guestPage/GuestPage.tsx', () => ({
   GuestPage: (props: ComponentProps<typeof GuestPage>) => {
     drawn.page = props;
@@ -394,6 +403,24 @@ describe('an event’s own list, opened and gone back to (sc-190518)', () => {
 
     expect(first.length).toBeGreaterThan(0);
     expect(first.every((id) => id.startsWith(`${WEDDING}.`))).toBe(true);
+  });
+});
+
+describe('what is read of contacts, said on the list (sc-190517)', () => {
+  it.each(['phone', 'landscape'] as const)('hands the note on to the list, %s', (layout) => {
+    drawn.layout = layout;
+    keepVisit(begun('day'));
+    const opened = openEvent(eventOf('day'));
+    const note = 'Soirely reads every contact.';
+    act(() =>
+      root.render(
+        <GuestsShell language="en" views={false}>
+          <Guests seen={opened} list={startFor(opened.told)} filter={null} contactsNote={note} />
+        </GuestsShell>,
+      ),
+    );
+
+    expect(seen().list.contactsNote).toBe(note);
   });
 });
 
@@ -786,9 +813,14 @@ describe('a reminder prepared offline (sc-190522)', () => {
       part: { wire: 'Please reply' },
     });
     const pressed = (one: Act) => {
-      const { refused, messages, written: left } = reduce(written, one);
+      const { refused, missed, messages, written: left } = reduce(written, one);
 
-      return { refused, states: messages.map(({ state }) => state), words: left.wire };
+      return {
+        refused,
+        missed: missed?.why ?? null,
+        states: messages.map(({ state }) => state),
+        words: left.wire,
+      };
     };
 
     return [
@@ -796,11 +828,13 @@ describe('a reminder prepared offline (sc-190522)', () => {
       pressed({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }),
     ];
   };
-  const REFUSED = { refused: true, states: [], words: 'Please reply' };
-  const NOT_SENT = [REFUSED, REFUSED];
+  const NOT_SENT = [
+    { refused: true, missed: null, states: [], words: 'Please reply' },
+    { refused: false, missed: 'offline', states: [], words: 'Please reply' },
+  ];
   const SENT = [
-    { refused: false, states: ['counting'], words: '' },
-    { refused: false, states: ['scheduled'], words: '' },
+    { refused: false, missed: null, states: ['counting'], words: '' },
+    { refused: false, missed: null, states: ['scheduled'], words: '' },
   ];
 
   it.each(['phone', 'portrait', 'landscape'] as const)(

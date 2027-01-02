@@ -88,6 +88,7 @@ import { Choices, NoteBox, SelectBox } from './EventEdits.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { Field, FieldError, TextField } from './Field.tsx';
 import { OverFrame } from './FrameOverlay.tsx';
+import { type Picking, PickerLayer } from './MomentPick.tsx';
 import { SheetBody, SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { type ListAndPageSpacing, ListAndPage, useListAndPageLayout } from './ListAndPage.tsx';
@@ -309,6 +310,7 @@ function EnquiryLoaded({
   const locale = dateLocale();
   const [closing, setClosing] = useState(false);
   const [booking, setBooking] = useState<{ change: Consultation | null } | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
   const [cancelling, setCancelling] = useState<Consultation | null>(null);
   const [telling, setTelling] = useState<Telling | null>(null);
   const zone = readerZoneOf(useSignedIn().account?.timezone);
@@ -542,6 +544,7 @@ function EnquiryLoaded({
           setBooking(null);
           reloadSaying(t('enquiries.consultations.notOpen'));
         }}
+        onPicking={setPicking}
       />
     ) : telling != null && told != null ? (
       telling.kind === 'tell' ? (
@@ -584,6 +587,10 @@ function EnquiryLoaded({
         />
       )
     );
+
+  const picker = booking != null && picking != null && (
+    <PickerLayer picking={picking} locale={dateLocale()} onClose={() => setPicking(null)} />
+  );
 
   const createButton = (
     <Pill
@@ -755,12 +762,14 @@ function EnquiryLoaded({
           setClosing(false);
           setRefused(null);
           setTelling(null);
+          setPicking(null);
           setBooking({ change: null });
         }}
         onChange={(change) => {
           setClosing(false);
           setRefused(null);
           setTelling(null);
+          setPicking(null);
           setBooking({ change });
         }}
         onCancel={setCancelling}
@@ -897,7 +906,9 @@ function EnquiryLoaded({
           </SheetLayer>
         )}
         {deleteSheet}
+        {layout === 'phone' && picker}
       </OverPhoneFrame>
+      {layout !== 'phone' && picker !== false && <OverFrame>{picker}</OverFrame>}
       {edits > 0 && (
         <EnquiryFormScreen
           key={edits}

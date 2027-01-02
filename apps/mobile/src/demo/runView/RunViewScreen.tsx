@@ -1,5 +1,14 @@
+import { wallOf } from '@soirely/domain';
 import { useLocalSearchParams } from 'expo-router';
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Platform,
   Pressable,
@@ -24,14 +33,22 @@ import { tokens } from '../../theme/tokens.ts';
 import { NameOrBack } from '../../components/SettingsParts.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { goBack } from '../DemoScreen.tsx';
-import { BellRow, EventFrame } from '../events/EventFrame.tsx';
-import { clockOf, shownEvent } from '../events/EventsModel.ts';
+import type { Language } from '../addingGuests/addingGuestsWords.ts';
+import { BellRow, EventBellAt, EventFrame } from '../events/EventFrame.tsx';
+import { type Shown, clockOf, shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
+import { AREA_WORDS } from '../events/EventsWords.ts';
+import { FrameLanguage } from '../events/frameLanguage.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
 import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
-import { useBehind } from '../overviewStages/useBehind.ts';
+import { hiddenArea } from '../overviewStages/overviewStagesRules.ts';
+import { shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { openEvent } from '../overviewStages/overviewStagesVisit.ts';
+import { useBehind, useLanguageUnder } from '../overviewStages/useBehind.ts';
+import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
+import { useStageBell } from '../overviewStages/useStageBell.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { type HomeRun, type HomeRunLink, homeRunOf } from '../todayHome/homeRun.ts';
 import {
@@ -82,31 +99,88 @@ const MARK = {
 } as const;
 
 export function RunViewRoute() {
-  const params = useLocalSearchParams<{ state?: string; as?: string } & HomeRunLink>();
+  const params = useLocalSearchParams<
+    { state?: string; as?: string; words?: string } & HomeRunLink
+  >();
   const manage = params.as !== 'reader';
   const today = homeRunOf(params);
+  const language = useLanguageUnder(params.words);
+  const { event, state } = params;
 
   return (
     <EventsShell>
-      <RunViewBody
-        key={`${params.state ?? ''}|${manage}|${params.today ?? ''}|${params.at ?? ''}`}
-        first={today?.run ?? runAt(params.state)}
-        today={today}
-        manage={manage}
-      />
+      <FrameLanguage.Provider value={language}>
+        {today == null && state == null && event != null ? (
+          <RunOfEvent key={event} id={event} manage={manage} language={language} />
+        ) : (
+          <RunViewBody
+            key={`${state ?? ''}|${manage}|${params.today ?? ''}|${params.at ?? ''}`}
+            first={today?.run ?? runAt(state)}
+            today={today}
+            manage={manage}
+          />
+        )}
+      </FrameLanguage.Provider>
     </EventsShell>
   );
+}
+
+/** The Run view from an event's Schedule: the frame keeps the event as it stands there, its opener and its other areas (sc-190507). */
+function RunOfEvent({ id, manage, language }: { id: string; manage: boolean; language: Language }) {
+  const [seen] = useState(() => openEvent(id));
+  const { told } = seen;
+  const ways = useEventWays(seen, language);
+  const toGuests = useToGuests(told);
+  const bell = useStageBell(id);
+  const now = useMemo(() => new Date(told.now), [told.now]);
+  const event = useMemo(() => shownSample(told), [told]);
+  const [first] = useState(() =>
+    now < new Date(told.event.startsAt)
+      ? runAt('notStarted', wallOf(now.getTime(), told.event.timeZone).time)
+      : runAt(null),
+  );
+  const onArea = (area: AreaKey) => {
+    if (area === 'schedule') goBack();
+    else if (area === 'guests') toGuests();
+    else ways[AREA_WORDS[area]]?.();
+  };
+
+  return (
+    <EventBellAt.Provider value={bell}>
+      <RunViewBody
+        first={first}
+        today={null}
+        manage={manage}
+        inEvent={{
+          event,
+          now,
+          onArea,
+          without: hiddenArea(told.reader),
+        }}
+      />
+    </EventBellAt.Provider>
+  );
+}
+
+interface InEvent {
+  event: Shown;
+  now: Date;
+  onArea: (area: AreaKey) => void;
+  without: AreaKey | undefined;
 }
 
 function RunViewBody({
   first,
   today,
   manage,
+  inEvent = null,
 }: {
   first: Run;
   /** What Today had when it opened this, with no page of the event's between the two. */
   today: HomeRun | null;
   manage: boolean;
+  /** The event whose Schedule opened this. */
+  inEvent?: InEvent | null;
 }) {
   const insets = useSafeAreaInsets();
   const { kind, width } = useLayout();
@@ -115,9 +189,10 @@ function RunViewBody({
   const views = run.tracks.map((track) => trackView(track, run.clock));
   const [more, setMore] = useState(false);
   const behind = useBehind();
-  const { event, now } = today ?? (run.erased ? ENDED : UNDER_WAY);
+  const { event, now } = inEvent ?? today ?? (run.erased ? ENDED : UNDER_WAY);
   const onArea = (area: AreaKey) => {
-    if (today == null || area !== 'schedule') toArea(area);
+    if (inEvent != null) inEvent.onArea(area);
+    else if (today == null || area !== 'schedule') toArea(area);
   };
   const phone = kind === 'phone';
   const { fontScale } = useWindowDimensions();
@@ -164,9 +239,11 @@ function RunViewBody({
       more={more}
       onMore={setMore}
       fill
-      {...(today == null
-        ? { phoneBack: { label: NW.backToEvent, onPress: goBack, plain: true } }
-        : { behind })}
+      without={inEvent?.without}
+      {...(today == null && inEvent == null ? {} : { behind })}
+      {...(today == null && {
+        phoneBack: { label: NW.backToEvent, onPress: goBack, plain: true },
+      })}
     >
       <ScrollView
         ref={scroll}

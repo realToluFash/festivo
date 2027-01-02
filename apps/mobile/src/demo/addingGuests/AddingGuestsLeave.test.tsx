@@ -38,6 +38,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   },
   moveTabletKeys: (view: HTMLElement) => went.keys.push(view),
 }));
+vi.mock('../../components/UnseenName.tsx', () => ({ UnseenName: () => null }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);

@@ -65,6 +65,7 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
     seen.focus.push(view?.dataset.testid ?? view?.textContent ?? ''),
 }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
+vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
   useFormColumn: () => ({ column: seen.column, measure: null }),
 }));
@@ -87,7 +88,7 @@ vi.mock('../layerHooks.ts', async () => ({
   useRise: () => 0,
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
-vi.mock('../Measured.tsx', () => ({
+vi.mock('../../components/Measured.tsx', () => ({
   Measured: ({ children }: { children: ReactNode }) => <aside data-unheard>{children}</aside>,
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);

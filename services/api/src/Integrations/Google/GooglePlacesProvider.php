@@ -120,7 +120,8 @@ final readonly class GooglePlacesProvider implements AddressProviderInterface
      *
      * @return T
      *
-     * @throws ProviderUnavailable|AddressNotFound
+     * @throws ProviderUnavailable
+     * @throws AddressNotFound
      */
     private function call(callable $request, Type\TypeInterface $shape, ?string $id = null): mixed
     {

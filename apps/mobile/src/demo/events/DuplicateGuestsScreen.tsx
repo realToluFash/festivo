@@ -21,7 +21,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import type { DuplicateRun, Starts } from '../../kit/eventDuplicate.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { dateTitle } from '../datePicker/dateTitle.ts';
+import { dateTitle } from '../../kit/dateTitle.ts';
 import { MomentBox, type Picking, PickerLayer, pick } from '../datePicker/MomentPick.tsx';
 import { type CopyOver, GW, copyLists, copyProblem, createdLine } from './DuplicateGuests.ts';
 import { zoneCityOf } from './readableLabels.ts';

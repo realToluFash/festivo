@@ -452,6 +452,7 @@ export const ZONE_LISTS: Record<ZoneLanguage, readonly ZoneRow[]> = {
     },
     { id: 'Antarctica/Mawson', city: 'Mawson', country: 'Antarctique', offset: '+05:00' },
     { id: 'Antarctica/Vostok', city: 'Vostok', country: 'Antarctique', offset: '+05:00' },
+    { id: 'Asia/Aden', city: 'Aden', country: 'Yémen', offset: '+03:00' },
     {
       id: 'Asia/Almaty',
       city: 'Alma Ata',
@@ -683,6 +684,7 @@ export const ZONE_LISTS: Record<ZoneLanguage, readonly ZoneRow[]> = {
     },
     { id: 'Antarctica/Mawson', city: 'Mawson', country: 'Antártida', offset: '+05:00' },
     { id: 'Antarctica/Vostok', city: 'Vostok', country: 'Antártida', offset: '+05:00' },
+    { id: 'Asia/Aden', city: 'Adem', ianaCity: 'Aden', country: 'Iémen', offset: '+03:00' },
     { id: 'Asia/Almaty', city: 'Almaty', country: 'Cazaquistão', offset: '+05:00' },
     { id: 'Asia/Aqtau', city: 'Aqtau', country: 'Cazaquistão', offset: '+05:00' },
     { id: 'Asia/Aqtobe', city: 'Aqtobe', country: 'Cazaquistão', offset: '+05:00' },

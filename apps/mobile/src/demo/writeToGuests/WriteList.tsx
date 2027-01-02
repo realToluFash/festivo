@@ -28,6 +28,7 @@ import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import {
+  type Draft,
   type Flow,
   type Message,
   doneMessages,
@@ -38,6 +39,7 @@ import {
 import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
+import { attemptRow, endedRow } from './scheduleAttempt.ts';
 import { unsentRow } from './unsentRow.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 
@@ -239,6 +241,36 @@ export function MessagesList({
     </View>
   );
 
+  const draftRow = (draft: Draft) => {
+    const { people, saved } = flow;
+    const { written, attempt } = draft;
+    const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
+    const asked = attempt && attemptRow(speech, attempt);
+    const line = draftLine(
+      speech,
+      written,
+      writtenTo(flow, written).length,
+      saved,
+      nameAlone({ people, written }),
+    );
+
+    return (
+      <Alone key={draft.id} chosen={selected === draft.id}>
+        <Row
+          disc={asked == null ? 'edit' : 'clock'}
+          title={title}
+          titleLines={opens ? 2 : undefined}
+          line={asked?.shown ?? line.shown.replace(unsent, unbroken(unsent))}
+          lineWhole
+          said={`${heard} ${asked?.said ?? line.said}`}
+          chosen={selected === draft.id}
+          onPress={() => acts.onDraft(draft.id)}
+          testID={`demo.write.${draft.id}`}
+        />
+      </Alone>
+    );
+  };
+
   return (
     <View style={styles.grow} onLayout={room.onFrame}>
       {room.stays && head}
@@ -267,36 +299,10 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
+        {flow.drafts.filter((one) => one.attempt != null).map(draftRow)}
         {automatic}
         {inbox}
-        {flow.drafts.map((draft) => {
-          const { people, saved } = flow;
-          const { written } = draft;
-          const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
-          const line = draftLine(
-            speech,
-            written,
-            writtenTo(flow, written).length,
-            saved,
-            nameAlone({ people, written }),
-          );
-
-          return (
-            <Alone key={draft.id} chosen={selected === draft.id}>
-              <Row
-                disc="edit"
-                title={title}
-                titleLines={opens ? 2 : undefined}
-                line={line.shown.replace(unsent, unbroken(unsent))}
-                lineWhole
-                said={`${heard} ${line.said}`}
-                chosen={selected === draft.id}
-                onPress={() => acts.onDraft(draft.id)}
-                testID={`demo.write.${draft.id}`}
-              />
-            </Alone>
-          );
-        })}
+        {flow.drafts.filter((one) => one.attempt == null).map(draftRow)}
         {counting.map((message) => (
           <Alone key={message.id} chosen={selected === message.id}>
             <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
@@ -452,8 +458,13 @@ function MessageRow({
   const unbroken = useUnbroken();
   const { id, state, written, onItsWay } = message;
   const to = rowTo(t, written.to, flow.saved);
-  const said = state === 'sent' ? reachedSaid(t, message) : null;
-  const done = said == null || onItsWay ? said : unbroken(said);
+  const said =
+    message.ended != null
+      ? endedRow(speech, message.ended)
+      : state === 'sent'
+        ? reachedSaid(t, message)
+        : null;
+  const done = said == null || onItsWay || message.ended != null ? said : unbroken(said);
   const when =
     state === 'scheduled'
       ? new Intl.DateTimeFormat(locale, {

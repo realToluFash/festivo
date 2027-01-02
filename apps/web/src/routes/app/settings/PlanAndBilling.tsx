@@ -148,6 +148,7 @@ function BillingDesk({
   const [notOpened, setNotOpened] = useState(false);
   const [packNotOpened, setPackNotOpened] = useState(false);
   const [onAccount, setOnAccount] = useState<number | null>(null);
+  const [accountLoading, setAccountLoading] = useState(true);
   const usageHead = useRef<HTMLSpanElement>(null);
   const creditsHead = useRef<HTMLSpanElement>(null);
   const [creditsRetried, setCreditsRetried] = useState(0);
@@ -347,6 +348,7 @@ function BillingDesk({
                 account={cards.method.kind === 'loaded' ? cards.method.value : null}
                 locale={locale}
                 onCount={setOnAccount}
+                onLoading={setAccountLoading}
                 onAlone={refreshAll}
               />
 
@@ -414,7 +416,12 @@ function BillingDesk({
                 )}
               </section>
 
-              <TaxInvoices organisationId={organisation.id} manages={manages} locale={locale} />
+              <TaxInvoices
+                organisationId={organisation.id}
+                manages={manages}
+                locale={locale}
+                cardsLoading={accountLoading || KEYS.some((card) => cards[card].kind === 'loading')}
+              />
             </>
           )}
         </div>

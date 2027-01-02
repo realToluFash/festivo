@@ -393,6 +393,43 @@ describe('check-in in the browser (sc-28230)', () => {
     ).toBeTruthy();
   });
 
+  it('keeps the list and its update time through a Try again still offline, and clears once the list loads (sc-222104)', async () => {
+    vi.useFakeTimers({ now: new Date('2030-11-14T19:10:00Z'), toFake: ['Date'] });
+    signedIn();
+    let reaches = true;
+    let arrived = false;
+    const sent = at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => {
+        if (!reaches) throw new TypeError('Failed to fetch');
+
+        return json(list(arrived));
+      },
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+    await screen.findByText('Amara Eze');
+    const words = { selector: '.offline-band-words span' };
+
+    reaches = false;
+    act(() => connection.deviceOffline());
+    const said = await screen.findByText('Offline · as of 19:10', words);
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    expect(said.compareDocumentPosition(retry)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    vi.setSystemTime(new Date('2030-11-14T19:25:00Z'));
+    const before = sent.length;
+    fireEvent.click(retry);
+    await waitFor(() => expect(sent.length).toBeGreaterThan(before));
+    await act(() => new Promise((settled) => setTimeout(settled, 20)));
+    expect(screen.getByText('Offline · as of 19:10', words)).toBeTruthy();
+    expect(screen.getByText('Amara Eze')).toBeTruthy();
+
+    reaches = true;
+    arrived = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(document.querySelector('.offline-band')).toBeNull());
+    expect(await screen.findByRole('button', { name: 'Undo arrival: Amara Eze' })).toBeTruthy();
+  });
+
   it('shows the link page in the list’s place once the grant has ended', async () => {
     signedIn();
     at('/door/ev_1', {
@@ -676,6 +713,18 @@ describe('a check-in row too narrow for its words and its button (sc-216306)', (
     expect(cssRule('.ci-line', sheet)).toContain('overflow-wrap: break-word;');
   });
 
+  it('moves Try again under the offline words before a word or the time splits (sc-222104)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+    const words = cssRule('.ci-band .offline-band-words', sheet);
+
+    expect(cssRule('.ci-band.offline-band', sheet)).toContain('flex-wrap: wrap;');
+    expect(words).toContain('flex: 9999 1 auto;');
+    expect(words).toContain('width: min-content;');
+    expect(cssRule('.ci-band .offline-band-words span', sheet)).toContain(
+      'overflow-wrap: break-word;',
+    );
+  });
+
   it('keeps each name before its button, and lets the words beside an icon wrap', async () => {
     signedIn();
     at('/door/ev_1', {
@@ -703,5 +752,53 @@ describe('a check-in row too narrow for its words and its button (sc-216306)', (
     );
     expect(document.querySelector('.ci-here .ci-line')?.textContent).toContain('Kemi Okafor');
     expect(document.querySelectorAll('.ci-reply .ci-line')).toHaveLength(2);
+  });
+});
+
+describe('the one Clear search control (sc-222106)', () => {
+  it('shows from the first character, and clearing restores the list and returns focus to the field', async () => {
+    const read = list(true);
+    const tobi = {
+      id: 'g_tobi',
+      fullName: 'Tobi Ojo',
+      reply: 'coming',
+      arrival: null,
+      companions: [{ id: 'c_femi', fullName: 'Femi Ojo', state: 'coming', arrival: null }],
+    };
+    const guests = [...(read.guests as unknown[]), tobi];
+    signedIn();
+    at('/door/ev_1', {
+      'GET /api/events/ev_1/check-in': () => json({ ...read, guests }),
+      'GET /api/events/ev_1/my-night': () => json(NIGHT),
+    });
+
+    const search = await screen.findByLabelText('Search by name');
+    const rows = () => [...document.querySelectorAll('.ci-row')].map((row) => row.textContent);
+    const before = rows();
+    expect(before).toHaveLength(4);
+    search.focus();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'a' } });
+    expect(screen.getAllByRole('button', { name: 'Clear search' })).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: 'Nobody here' } });
+    expect(rows()).toHaveLength(0);
+    const clear = screen.getByRole('button', { name: 'Clear search' });
+    clear.focus();
+    fireEvent.click(clear);
+
+    expect(search).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(search);
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull();
+    expect(rows()).toEqual(before);
+  });
+
+  it('hides the browser’s own cross in the search field', () => {
+    const sheet = stylesheet(import.meta.dirname, 'doorCheckIn.css');
+
+    expect(cssRule('.ci-field input::-webkit-search-cancel-button', sheet)).toContain(
+      'display: none;',
+    );
   });
 });

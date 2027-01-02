@@ -5135,8 +5135,7 @@
       },
       "guests_per_event": {
         "allowed_one": "{{plan}} allows {{count, number}} person per event.",
-        "allowed_other": "{{plan}} allows {{count, number}} people per event.",
-        "unlimited": "{{plan}} has no limit on people per event."
+        "allowed_other": "{{plan}} allows {{count, number}} people per event."
       },
       "team_seats": {
         "allowed_one": "{{plan}} allows {{count, number}} team seat.",

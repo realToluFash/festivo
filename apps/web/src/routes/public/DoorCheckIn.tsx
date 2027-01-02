@@ -446,6 +446,7 @@ function arrivalOf(checkIn: CheckIn, id: string): string | null {
 function Search({ typed, onType }: { typed: string; onType: (typed: string) => void }) {
   const { t } = useTranslation();
   const id = useId();
+  const field = useRef<HTMLInputElement>(null);
 
   return (
     <div className="ci-search">
@@ -455,6 +456,7 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
       <div className="ci-field">
         <Glyph name="search" size={20} weight={2.2} />
         <input
+          ref={field}
           id={id}
           type="search"
           value={typed}
@@ -467,7 +469,10 @@ function Search({ typed, onType }: { typed: string; onType: (typed: string) => v
             type="button"
             className="ci-clear"
             aria-label={t('checkIn.clearSearch')}
-            onClick={() => onType('')}
+            onClick={() => {
+              onType('');
+              field.current?.focus();
+            }}
           >
             <Glyph name="clear" size={18} weight={2.4} />
           </button>

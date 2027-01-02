@@ -1,4 +1,6 @@
-import { type EventQuote, type Payment, BUDGET_EVENT, READER, whole } from './budget.ts';
+import { fromMinor } from '../routes/app/events/payersArea.ts';
+import type { CostRow as TableRow, CostsTable } from '../routes/app/events/reportsCosts.ts';
+import { type EventQuote, type Payment, BUDGET_EVENT, CURRENCY, READER, whole } from './budget.ts';
 import { type DemoGroup, budgetAt, viewerOf } from './budgetSample.ts';
 import {
   type Pair,
@@ -206,6 +208,32 @@ export function eventRow(view: CostsView): Omit<CostRow, 'key' | 'name' | 'line'
     unpriced: false,
     committed: four.committed,
     paid: four.paid,
+  };
+}
+
+const written = (minor: number): string => fromMinor(minor, CURRENCY);
+
+/** The same rows and event figures in the product's own shape, for the table both samples share. */
+export function tableOf(view: CostsView): CostsTable {
+  const event = eventRow(view);
+  const rows = costRows(view).map((row): TableRow => ({
+    ...row,
+    planned: row.planned == null ? null : written(row.planned),
+    notCounted: false,
+    committed: row.committed == null ? null : written(row.committed),
+    paid: row.paid == null ? null : written(row.paid),
+  }));
+
+  return {
+    categories: rows.filter((row) => row.line == null),
+    quotes: rows.filter((row) => row.line != null),
+    event: {
+      planned: event.planned == null ? null : written(event.planned),
+      excludes: false,
+      notPriced: event.notPriced,
+      committed: written(event.committed ?? 0),
+      paid: written(event.paid ?? 0),
+    },
   };
 }
 

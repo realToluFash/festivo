@@ -171,6 +171,7 @@ import {
   useNewFrameOverlay,
 } from './FrameOverlay.tsx';
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
+import { followSwipeBack } from './swipeBackHold.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
 import { useOfflineBand } from './OfflineBand.tsx';
@@ -179,9 +180,9 @@ import {
   BandTopControls,
   OfflineBandMeasure,
   OfflineBandOverlay,
+  useOfflineBandMeasure,
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
-import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
 import { LIST_EDGES, useSideFrame } from './listFrame.ts';
 import { type Stale } from '../offline.ts';
@@ -428,7 +429,7 @@ export function AppFrame({
   );
   const [choosing, setChoosing] = useState(false);
   const [bodyTop, setBodyTop] = useState(0);
-  const [bandMeasure] = useState(measureOfflineBand);
+  const bandMeasure = useOfflineBandMeasure(anchorOfflineRows);
   const [creating, setCreating] = useState(false);
   const pill = useRef<ViewInstance>(null);
   const ownTitle = useRef<TextHandle>(null);
@@ -471,7 +472,10 @@ export function AppFrame({
   const [backRow] = useState(() => backRowHiding(setBackHidden));
   useEffect(() => backRow.stop, [backRow]);
   const stackSwipe = stackSwipes(kind, back, backInBody, edgeSwipe != null);
-  useEffect(() => navigation.setOptions({ gestureEnabled: stackSwipe }), [navigation, stackSwipe]);
+  useEffect(
+    () => followSwipeBack((held) => navigation.setOptions({ gestureEnabled: stackSwipe && !held })),
+    [navigation, stackSwipe],
+  );
   const signedIn = useSignedIn();
   usePushTaps(signedIn.account?.id);
   useHeldScreen(signedIn.account?.id);

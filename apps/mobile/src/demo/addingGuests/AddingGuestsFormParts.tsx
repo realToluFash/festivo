@@ -20,6 +20,9 @@ import { SteadyWords, type Turns } from '../SteadyWords.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { Card, QUIET } from './AddingGuestsParts.tsx';
 
+/** A value picked rather than typed, and a companion's name. */
+export const PICKED_TEXT_SIZE = 17;
+
 export function FormCard({
   cardRef,
   glyph,
@@ -196,7 +199,7 @@ export function Choice({
       testID={testID}
     >
       <Wording
-        size={17}
+        size={PICKED_TEXT_SIZE}
         line={1.2}
         ink={chosen ? tokens.colorInk : tokens.colorInkSecondary}
         style={styles.grow}

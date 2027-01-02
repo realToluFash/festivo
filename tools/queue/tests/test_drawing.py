@@ -66,10 +66,20 @@ class Tick(unittest.TestCase):
         argv, kwargs = self.claude.calls[0]
         self.assertEqual(argv[:5], ["claude", "--bg", "--name", "draw sc-7", "--model"])
         self.assertTrue(argv[-1].startswith("/soirely-designer Draw sc-7."))
-        self.assertIn("run `sq ux drawn sc-7`", argv[-1])
+        self.assertIn("`sq ux drawn sc-7`", argv[-1])
+        self.assertIn("`sq ux not-drawn sc-7 --text", argv[-1])
         self.assertEqual(kwargs["cwd"], self.root / "soirely-ux")
         self.assertEqual(kwargs["env"]["SOIRELY_WORKER"], "ux-draw")
         self.assertEqual(store.get_meta(self.db, "drawing")["session"], "ab12cd34")
+
+    def test_a_story_the_owner_s_session_draws_is_never_started(self):
+        store.put_story(self.db, {"id": 7, "epic_id": drawing.roles.OWNER_DRAWS[0]})
+        store.add_drawing(self.db, 7, "Cover", "p", NOW - 60)
+        self.tick()
+        self.assertEqual(self.claude.calls, [])
+        store.add_drawing(self.db, 9, "Seats", "p", NOW)
+        self.tick()
+        self.assertEqual(self.claude.calls[0][0][3], "draw sc-9")
 
     def test_the_session_s_settings_name_it_ux_draw_whatever_the_tick_s_environment(self):
         store.add_drawing(self.db, 7, "Calendar", "p", NOW)
@@ -125,6 +135,7 @@ class Tick(unittest.TestCase):
                           begun["cwd"], begun["at"]),
                          (full, "ab12cd34", "ux", 7, str(self.root / "soirely-ux"), NOW))
         store.drop_drawing(self.db, 7)
+        self.claude.states = {"ab12cd34": "idle"}
         self.tick(NOW + 120)
         ended = runlog.last(self.home, "ux")
         self.assertEqual((ended["session"], ended["bg"], ended["report"], ended["folder"]),
@@ -154,12 +165,124 @@ class Tick(unittest.TestCase):
         self.tick(NOW + 600)
         self.assertEqual(self.claude.calls, [])
 
+    def fail(self, now):
+        self.tick(now)
+        self.claude.states = {"ab12cd34": "idle"}
+        self.tick(now + 60)
+
+    def test_a_new_prompt_gets_its_own_tries(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.fail(NOW)
+        self.fail(NOW + 120)
+        self.claude.calls.clear()
+        store.add_drawing(self.db, 7, "Calendar", "p, on the new canvas", NOW + 300)
+        self.tick(NOW + 360)
+        self.assertTrue(self.claude.calls[0][0][-1].startswith("p, on the new canvas"))
+
+    def test_a_prompt_the_drawing_session_wrote_itself_keeps_the_count(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        for attempt in range(2):
+            self.tick(NOW + attempt * 120)
+            store.add_drawing(self.db, 7, "Calendar", f"the rest, {attempt}", NOW + 30)
+            self.claude.states = {"ab12cd34": "idle"}
+            self.tick(NOW + attempt * 120 + 60)
+        self.claude.calls.clear()
+        self.tick(NOW + 600)
+        self.assertEqual(self.claude.calls, [])
+
+    def test_a_drawn_story_listed_again_later_starts_from_no_tries(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.fail(NOW)
+        store.drop_drawing(self.db, 7)
+        self.assertEqual(store.get_meta(self.db, "draw_tries"), {})
+
     def test_a_session_past_its_time_limit_is_stopped(self):
         store.add_drawing(self.db, 7, "Calendar", "p", NOW)
         self.tick()
         self.claude.states = {"ab12cd34": "working"}
         self.tick(NOW + 91 * 60)
         self.assertIn("ux-draw: sc-7: stopped at its time limit", self.said)
+
+    def test_a_story_the_design_lead_sent_back_is_drawn_before_an_older_one(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW - 60)
+        store.add_drawing(self.db, 9, "Seats", "round 2", NOW)
+        store.add_drawing(self.db, 8, "Pass", "p", NOW + 1)
+        for story, state, at in ((9, "Design Review", "2027-01-01T19:00:00Z"),
+                                 (9, "Design Failed", "2027-01-01T20:00:00Z"),
+                                 (8, "Design Failed", "2027-01-01T18:00:00Z"),
+                                 (8, "Design Passed", "2027-01-01T19:00:00Z")):
+            self.db.execute("insert into moves values (?, ?, ?, 'uxr')", (story, state, at))
+        self.assertEqual([d["story_id"] for d in store.drawings(self.db)], [9, 7, 8])
+        self.tick()
+        self.assertEqual(self.claude.calls[0][0][3], "draw sc-9")
+
+    def test_a_session_that_said_it_drew_may_finish_its_last_message(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.tick()
+        store.drop_drawing(self.db, 7)
+        self.claude.states = {"ab12cd34": "working"}
+        self.tick(NOW + 60)
+        self.assertNotIn("stop", self.claude.commands())
+        self.assertIn("ux-draw: sc-7 is finishing", self.said)
+        store.add_drawing(self.db, 7, "Calendar", "round 2", NOW + 70)
+        self.tick(NOW + 60 + drawing.FINISH_SECONDS)
+        self.assertEqual(self.claude.commands()[-2:], ["stop", "rm"])
+        self.assertEqual(runlog.last(self.home, "ux")["report"], "drew sc-7")
+        self.assertEqual([d["prompt"] for d in store.drawings(self.db)], ["round 2"])
+
+    def test_a_session_that_cannot_draw_ends_at_once_and_waits_for_a_new_prompt(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        store.add_drawing(self.db, 9, "Seats", "p", NOW + 1)
+        self.tick()
+        store.hold_drawing(self.db, 7, "the canvas is full")
+        self.claude.states = {"ab12cd34": "blocked"}
+        self.tick(NOW + 60)
+        self.assertEqual(self.claude.commands()[-1], "stop")
+        ended = runlog.last(self.home, "ux")
+        self.assertEqual((ended["report"], ended["exit"]),
+                         ("sc-7 not drawn: the canvas is full", 0))
+        self.assertEqual([n[0] for n in self.platform.notes],
+                         ["Soirely: a drawing could not be made"])
+        self.assertIsNone(store.get_meta(self.db, "draw_tries"))
+        self.tick(NOW + 120)
+        self.assertEqual(self.claude.calls[-1][0][3], "draw sc-9")
+        store.set_meta(self.db, "drawing", None)
+        store.drop_drawing(self.db, 9)
+        self.claude.calls.clear()
+        self.tick(NOW + 180)
+        self.assertEqual(self.claude.calls, [])
+        store.add_drawing(self.db, 7, "Calendar", "on the new canvas", NOW + 200)
+        self.tick(NOW + 240)
+        self.assertEqual(self.claude.calls[0][0][3], "draw sc-7")
+
+    def test_a_new_prompt_listed_while_the_session_closes_is_not_held(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.tick()
+        store.hold_drawing(self.db, 7, "the canvas is full")
+        self.claude.states = {"ab12cd34": "working"}
+        self.tick(NOW + 60)
+        store.add_drawing(self.db, 7, "Calendar", "on the new canvas", NOW + 70)
+        self.claude.states = {"ab12cd34": "idle"}
+        self.tick(NOW + 120)
+        self.assertNotIn("rm", self.claude.commands())
+        self.tick(NOW + 180)
+        self.assertTrue(self.claude.calls[-1][0][-1].startswith("on the new canvas"))
+
+    def test_a_question_nobody_answers_stops_holding_up_the_list(self):
+        store.add_drawing(self.db, 7, "Calendar", "p", NOW)
+        self.tick()
+        self.claude.states = {"ab12cd34": "blocked"}
+        self.tick(NOW + 60)
+        self.claude.states = {"ab12cd34": "working"}
+        self.tick(NOW + 120)
+        self.claude.states = {"ab12cd34": "blocked"}
+        self.tick(NOW + 180)
+        self.tick(NOW + 179 + drawing.ANSWER_SECONDS)
+        self.assertNotIn("stop", self.claude.commands())
+        self.tick(NOW + 180 + drawing.ANSWER_SECONDS)
+        self.assertEqual(self.claude.commands()[-1], "stop")
+        self.assertIn("ux-draw: sc-7: it asked something and nobody answered", self.said)
+        self.assertEqual(store.get_meta(self.db, "draw_tries"), {"7": 1})
 
     def test_a_blocked_session_tells_the_owner_once(self):
         store.add_drawing(self.db, 7, "Calendar", "p", NOW)

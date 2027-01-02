@@ -1,6 +1,6 @@
 import { cityWords } from '@soirely/domain';
 
-import { cityOf } from '../enquiries/TellClientModel.ts';
+import { cityIn } from '../events/readableLabels.ts';
 import { RECOVERY_WORDS } from '../hoursRecovery/recoveryWords.ts';
 import { type HostKey, hostSaid } from '../repeatingList/hostWords.ts';
 import type { ListWords } from '../repeatingList/repeatingListRules.ts';
@@ -68,7 +68,7 @@ export function said(
 }
 
 export function cityTime({ t, language }: Speech, zone: string): string {
-  return t('eventMessages.cityTime', cityWords(cityOf(zone, language), language, zone));
+  return t('eventMessages.cityTime', cityWords(cityIn(zone, language), language, zone));
 }
 
 export function listWords({ t, language }: Speech): ListWords {

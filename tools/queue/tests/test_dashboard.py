@@ -106,10 +106,12 @@ class Snapshot(unittest.TestCase):
         store.set_meta(self.db, "drawing", {"story_id": 7, "session": "ab12cd34", "at": NOW,
                                             "state": "blocked"})
         store.set_meta(self.db, "draw_tries", {"9": 1})
+        store.hold_drawing(self.db, 8, "the canvas is full")
         self.assertEqual(self.snap()["drawing"],
                          {"current": {"story_id": 7, "session": "ab12cd34", "at": NOW,
                                       "state": "blocked"},
-                          "tries": {"9": 1}, "max_tries": 2})
+                          "tries": {"9": 1}, "max_tries": 2,
+                          "not_drawn": {"8": "the canvas is full"}})
 
     def test_a_role_with_several_workers_shows_what_each_works_on(self):
         (self.root / "soirely-pm").mkdir()

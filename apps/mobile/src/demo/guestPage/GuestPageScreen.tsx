@@ -18,6 +18,11 @@ import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
+import { EditGuest } from '../editGuest/EditGuest.tsx';
+import { draftFrom, sameGuest, savedIn } from '../editGuest/editGuestRules.ts';
+import { PLAIN } from '../editGuest/editGuestStates.ts';
+import type { Answer } from '../editGuest/useEditGuest.ts';
+import type { GuestDraft } from '../addGuest/guestFormRules.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { sideOf } from '../guestList/GuestListFrame.tsx';
 import { GuestListPage, type Within } from '../guestList/GuestListScreen.tsx';
@@ -82,9 +87,13 @@ import { changedIn, detailsIn, foundIn, seatIn, standsIn } from './guestsKept.ts
 const ANSWERS_MS = 900;
 
 export function GuestPageScreen({ state, language }: { state: StateKey; language: Language }) {
+  return <GuestPageFrom start={STARTS[state]} language={language} />;
+}
+
+export function GuestPageFrom({ start, language }: { start: PageStart; language: Language }) {
   return (
-    <GuestsShell language={language} views={STARTS[state].member === 'viewer'}>
-      <PageState start={STARTS[state]} />
+    <GuestsShell language={language} views={start.member === 'viewer'}>
+      <PageState start={start} />
     </GuestsShell>
   );
 }
@@ -195,6 +204,7 @@ export function Guests({
   list,
   filter,
   ways: added,
+  contactsNote,
   notices = null,
   onPageOver,
   onRead,
@@ -206,6 +216,7 @@ export function Guests({
   filter: Choice | null;
   /** A demo's own ways to add to the list, beside the event's. */
   ways?: Within['ways'];
+  contactsNote?: Within['contactsNote'];
   notices?: Within['notices'];
   onPageOver?: Within['onPageOver'];
   onRead?: Within['onRead'];
@@ -361,6 +372,29 @@ export function Guests({
     opener.current = name.current;
     landed(at, { over: null, ...part });
   };
+  const edits = useRef({
+    arrives: [...(start?.edit?.arrives ?? [])],
+    fails: start?.edit?.fails ?? 0,
+  });
+  const saveEdit = (draft: GuestDraft, base: GuestDraft): Answer => {
+    const { current: next } = edits;
+    if (visitNow().events[event]?.told.offlineAsOf != null) return 'offline';
+    if (next.fails > 0) {
+      next.fails -= 1;
+
+      return 'notSaved';
+    }
+    const theirs = next.arrives.shift();
+    if (theirs != null) change(at, theirs);
+    const held = guestsIn(visitNow(), event)?.find((one) => one.id === at);
+    if (held == null) return 'notSaved';
+    const details = detailsIn(visitNow(), event, held);
+    if (!sameGuest(draftFrom(details), base)) return { theirs: draftFrom(details) };
+    keepVisit(savedIn(visitNow(), event, at, draft));
+    done({ said: 'saved' });
+
+    return 'saved';
+  };
   const stays = () => setRefused(true);
   const record = (heard: Told, replaces = false) =>
     answers(() => {
@@ -383,7 +417,7 @@ export function Guests({
   const growth = list.largerText ? largerTextGrowth(fontScale) : 1;
   const cap = capUnderName(fontScale);
   const asking = showing('replace');
-  const covers = asking || showing('record');
+  const covers = asking || showing('record') || showing('edit');
   useSystemBack(asking, () => {
     if (!sending) close();
   });
@@ -454,6 +488,7 @@ export function Guests({
           within={{
             start: list,
             ways,
+            contactsNote,
             notices,
             onPageOver,
             onRead,
@@ -552,17 +587,31 @@ export function Guests({
               onClose={() => done({ said: 'linkReplaced' })}
             />
             <StandInSheet
-              open={showing('edit') || showing('seat') || showing('conversation')}
+              open={showing('seat') || showing('conversation')}
               title={
-                visit.over === 'seat'
-                  ? t('seating.seatBlock')
-                  : visit.over === 'conversation'
-                    ? t('guestList.theirConversation')
-                    : actionWords(t, 'edit')
+                visit.over === 'seat' ? t('seating.seatBlock') : t('guestList.theirConversation')
               }
               opener={opener}
               onClose={close}
             />
+            {showing('edit') && (
+              <EditGuest
+                key={`edit.${at}.${round}`}
+                language={language}
+                start={(round === 0 ? start?.edit : null) ?? PLAIN}
+                event={told.event}
+                saved={draftFrom(guest)}
+                guests={(guestsIn(all, event) ?? []).filter((one) => one.id !== at)}
+                offlineAsOf={told.offlineAsOf}
+                arrives={round > 0}
+                onRetry={() => keepVisit(triedAgain(visitNow(), event))}
+                onSave={saveEdit}
+                onClose={() => {
+                  close();
+                  moveScreenReaderFocus(opener.current);
+                }}
+              />
+            )}
             {asking && (
               <ReplaceAsk
                 name={guest.fullName}

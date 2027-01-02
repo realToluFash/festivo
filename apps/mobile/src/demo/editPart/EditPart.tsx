@@ -305,7 +305,6 @@ export function EditPart({
         <ZoneSheet
           value={zone.value}
           start={zone.start}
-          typed={zone.typed}
           speech={speech}
           onPick={(one) => {
             zone.onPick(one);
@@ -356,7 +355,7 @@ function FormOf({
         <DatesForm
           {...form}
           left={left}
-          zoneTyped={opens.shows === 'zone' ? (opens.search ?? '') : undefined}
+          opensAt={opens.shows === 'zone' || opens.shows === 'startTime' ? opens.shows : undefined}
           ended={ended}
           replyMoves={replyMoves}
           onMoment={onMoment}

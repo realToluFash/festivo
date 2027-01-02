@@ -50,6 +50,7 @@ vi.mock('../../components/backToField.ts', async () => ({
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/UnseenName.tsx', () => ({ UnseenName: () => null }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
@@ -533,6 +534,43 @@ describe('the fields', () => {
     expect(noted()).toBe('2 noted');
   });
 
+  it.each(LANGUAGES)(
+    'in %s, keeps Greet as’s guidance in a named tip under its field',
+    (language) => {
+      Object.assign(shell, { layout: 'phone', room: 340 });
+      draw('tip', language);
+      const { t } = speechIn(language);
+      const tip = get(`${FORM}.greetTip`);
+
+      expect(get(FORM).textContent).not.toContain(t('guestList.greetAsHint'));
+      expect(tip.getAttribute('aria-label')).toBe(
+        formSays(t, 'helpWith', { field: t('guestList.greetAs') }),
+      );
+      press(`${FORM}.greetTip`);
+      expect(get(`${FORM}.greetTip.words`).textContent).toBe(t('guestList.greetAsHint'));
+      expect(find(`${FORM}.tip.words`)).toBeNull();
+      type(`${FORM}.greet`, 'Auntie Bisi');
+      expect(find(`${FORM}.greetTip.words`)).not.toBeNull();
+      press(`${FORM}.greetTip`);
+      expect(find(`${FORM}.greetTip.words`)).toBeNull();
+    },
+  );
+
+  it('shows guidance that fits on one line as that line, with no mark', () => {
+    const { t } = speechIn('en');
+    Object.assign(shell, { layout: 'phone', room: 10_000 });
+    draw('tip', 'en');
+
+    for (const [tip, words] of [
+      [`${FORM}.greetTip`, t('guestList.greetAsHint')],
+      [`${FORM}.contactsTip`, t('fromContacts.line')],
+      [`${NOTE}Tip`, t('guestNeeds.noteHint')],
+    ] as const) {
+      expect(get(FORM).textContent).toContain(words);
+      expect(find(tip)).toBeNull();
+    }
+  });
+
   it('closes the tip as Greet as takes the cursor', () => {
     draw('tip');
     expect(get(`${FORM}.tip`).dataset.expanded).toBe('true');
@@ -613,7 +651,7 @@ describe('a refused press', () => {
     expect(page.landed).toEqual([
       [
         expect.stringMatching(/^Needs/u),
-        expect.stringMatching(/^What else do they need\? Say which/u),
+        expect.stringMatching(/^What else do they need\?Required Say which/u),
         `${FORM}.access.which`,
         false,
       ],

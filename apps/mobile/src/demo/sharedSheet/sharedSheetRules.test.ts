@@ -18,9 +18,14 @@ import {
   openingOf,
   pickerOf,
   scrollToChosen,
+  searchHeight,
+  sheetCap,
   sheetFocus,
   stateOf,
 } from './sharedSheetRules.ts';
+
+/** iOS's largest text. */
+const LARGEST = 3.571;
 
 describe('shared sheet demo (sc-190499)', () => {
   it('opens each state its board links to, and the first for anything else', () => {
@@ -84,6 +89,28 @@ describe('shared sheet demo (sc-190499)', () => {
     expect(scrollToChosen({ ...list, rowTop: 1448 })).toBe(1000);
   });
 
+  it('shows the chosen row whole in the shorter list the keys leave', () => {
+    const list = { rowTop: 608, rowHeight: 52, content: 762, gap: 8 };
+    for (const viewport of [700, 400, 200, 96]) {
+      const y = scrollToChosen({ ...list, viewport });
+      expect(y, `${viewport}`).toBeLessThanOrEqual(list.rowTop);
+      expect(y + viewport, `${viewport}`).toBeGreaterThanOrEqual(list.rowTop + list.rowHeight);
+    }
+  });
+
+  it('grows the search box with its words, and keeps 48 at the default size', () => {
+    expect(searchHeight(1)).toBe(48);
+    expect(searchHeight(1.5)).toBeGreaterThanOrEqual(16 * 1.5 * 1.22);
+    expect(searchHeight(LARGEST)).toBe(58);
+  });
+
+  it('draws nothing in the sheet larger than its title at the accessibility sizes, and caps nothing below them', () => {
+    expect(sheetCap(1)).toBeNull();
+    expect(sheetCap(1.5)).toBeNull();
+    expect(sheetCap(1.786)).toBe(31);
+    expect(sheetCap(LARGEST)).toBe(37);
+  });
+
   it('gives the caret to the designated box, else the first enabled one, else nobody', () => {
     expect(
       sheetFocus([
@@ -108,6 +135,8 @@ describe('shared sheet demo (sc-190499)', () => {
     expect(openingOf('keysNoBox', null)).toMatchObject({ focused: 'name', open: null });
     expect(openingOf('keysType', null)).toMatchObject({ focused: 'name', open: null });
     expect(openingOf('keysType', null).values.type).toBe(FAR_DOWN.type);
+    expect(openingOf('keysCurrency', null)).toMatchObject({ focused: 'name', open: null });
+    expect(openingOf('keysCurrency', null).values.currency).toBe(FAR_DOWN.currency);
     expect(openingOf('keysDown', 'currency')).toMatchObject({ focused: null, open: 'currency' });
     expect(openingOf('keysDown', 'zone')).toMatchObject({ focused: null, open: 'type' });
     expect(openingOf('keysDown', null)).toMatchObject({ focused: null, open: 'type' });

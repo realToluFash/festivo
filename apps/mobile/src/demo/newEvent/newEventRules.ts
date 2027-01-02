@@ -40,11 +40,14 @@ const NAMED: Readonly<Record<EventFormField, Named>> = {
   currency: { field: 'currency', label: 'eventForm.currency' },
 };
 
+const ZONE_BLANK = 'timeZone.choose';
+
 const EMPTY: ReadonlySet<string> = new Set([
   'eventForm.nameBlank',
   'eventForm.typeMissing',
   'eventForm.startMissing',
   'eventForm.endMissing',
+  ZONE_BLANK,
   'orgGeneral.currencyBlank',
   'eventHosts.blank',
 ]);
@@ -81,9 +84,13 @@ export function wrongsOf(draft: Draft): readonly Refused[] {
       position: rows.findIndex(({ key }) => wrong.field === `host${key}`) + 1,
     },
   }));
+  const zone: readonly Refused[] =
+    draft.zone === ''
+      ? [{ field: 'timeZone', key: ZONE_BLANK, label: { key: NAMED.timeZone.label } }]
+      : [];
   const after = ({ field }: Refused) => AFTER_HOSTS.includes(field);
 
-  return [...form.filter((one) => !after(one)), ...hosts, ...form.filter(after)];
+  return [...form.filter((one) => !after(one)), ...hosts, ...zone, ...form.filter(after)];
 }
 
 const idOf = ({ field, key }: Wrong): string => `${field} ${key}`;
