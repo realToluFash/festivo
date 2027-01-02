@@ -1,3 +1,5 @@
+import { upToVisible } from '@soirely/domain';
+
 import { crowdName } from './sampleNames.ts';
 import {
   CHOOSE_GROUP,
@@ -5858,8 +5860,18 @@ export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean
   return isGuest(id) && (inbox.answered ?? []).includes(id);
 }
 
+const PREVIEW_MOST = 80;
+
+/** A reply's first line for its row, cut at a word: the row's text is also its accessible name. */
 function firstLine(text: string): string {
-  return text.split('\n', 1)[0] ?? text;
+  const first = text.split('\n', 1)[0] ?? text;
+  const cut = upToVisible(first, PREVIEW_MOST);
+
+  if (cut === first) return first;
+
+  const end = first[cut.length] === ' ' ? cut.length : cut.lastIndexOf(' ');
+
+  return `${(end > 0 ? cut.slice(0, end) : cut).replace(/[\s.,;:!?]+$/u, '')}…`;
 }
 
 export function whereWord(where: Where): string {
