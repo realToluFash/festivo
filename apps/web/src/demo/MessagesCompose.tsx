@@ -81,6 +81,7 @@ import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './Messages
 import { namedIn } from './cannotText.ts';
 import { CountHeld, CountLost } from './MessagesCountHeld.tsx';
 import { COUNTING_MS, countKeyOf, useCounted } from './messagesCount.ts';
+import { useSeatWords } from './messagesSeats.ts';
 import { smsReachLine } from './messagesSms.ts';
 import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
@@ -109,7 +110,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const [toOpen, setToOpen] = useState(opening || draft?.openTo === true);
   const [toChoosing, setToChoosing] = useState(false);
   const [later, setLater] = useState(laterFirst);
-  const [refused, setRefused] = useState(() => event.refused(draft?.to));
+  const seatWords = useSeatWords();
+  const [refused, setRefused] = useState(() => event.refused(draft?.to, seatWords.lang));
   const [wrong, setWrong] = useState<Refusals>(() =>
     draft != null && isRefusalState(event.state) ? refusalsOfDraft(draft) : {},
   );
@@ -120,7 +122,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const byId = useId();
   const whoId = useId();
   const toWords = useToRowWords();
-  const counted = useCounted(draft?.to, event, emptied);
+  const answered = useCounted(draft?.to, event, emptied);
+  const seatsLost = event.seatsLost(draft?.to);
+  const counted = seatsLost
+    ? { ...answered, count: null, onChip: null, unknown: true, failed: false, namesLost: false }
+    : answered;
   const pill = draft == null ? '' : toWords.pill(draft.to, event.book, event.world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
   const listLater = useLater();
@@ -192,7 +198,9 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     }
     const said = refusalsOfDraft(current);
     const first = firstRefused(said);
-    const why = refusalOf(current.to, event.book.groups, counted.count);
+    const why = event.checkSeats(current.to)
+      ? seatWords.refused
+      : refusalOf(current.to, event.book.groups, counted.count);
 
     setWrong(said);
     setRefused(why);
@@ -234,7 +242,20 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     focus(why == null ? 'check' : 'refused');
   }
 
+  /** Seating access went while the check was open: it closes, and Send says why. */
+  function refuseSeats(to: Draft['to']): void {
+    setChecking(false);
+    setLater(false);
+    setRefused(seatWords.refused);
+    act({ kind: 'draft', draft: { to, step: 'write', seeAll: false, going: undefined } });
+  }
+
   function go(): void {
+    if (event.checkSeats(current.to)) {
+      refuseSeats(current.to);
+      focus('refused');
+      return;
+    }
     if (!stop.confirm()) {
       setToOpen(false);
       act({ kind: 'press' });
@@ -259,6 +280,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   /** An open check was for the guests To had before, so it is asked again for others. A send on its way keeps its own. */
   function pickTo(to: Draft['to']): void {
     if (sending) return;
+    if (event.checkSeats(to) && current.step === 'check') return refuseSeats(to);
     if (current.step !== 'check' || checking || sameGuests(current.to, to))
       return act({ kind: 'draft', draft: { to } });
 
@@ -336,8 +358,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   to={draft.to}
                   chip={chip}
                   onPick={(to) => {
-                    pickTo(to);
                     setRefused(null);
+                    pickTo(to);
                     fixed('who', { to });
                   }}
                   onClose={(back) => {
@@ -471,6 +493,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
             draft={draft}
             tools={draft.step === 'write'}
             refused={refused ?? (draft.foundNobody === draft.to ? MW.nobodyLine : null)}
+            refusedLang={refused === seatWords.refused ? seatWords.lang : undefined}
             wrong={wrong}
             follows={draft.follows}
             listFailed={
@@ -528,6 +551,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           }}
           onSchedule={(day, time) => {
             setLater(false);
+            if (event.checkSeats(current.to)) {
+              refuseSeats(current.to);
+              focus('refused');
+              return;
+            }
             if (stop.confirm()) {
               act({ kind: 'draft', draft: { step: 'write' } });
               focus(STOPPED_FOCUS);
@@ -774,6 +802,7 @@ export function Composer({
   draft,
   tools,
   refused,
+  refusedLang,
   wrong = {},
   onSend,
   onPreview,
@@ -787,6 +816,7 @@ export function Composer({
   draft: Pick<Draft, 'subject' | 'body' | 'seed' | 'opens' | 'restored'>;
   tools: boolean;
   refused: string | null;
+  refusedLang?: string | undefined;
   wrong?: Refusals;
   onSend: () => void;
   onPreview: () => void;
@@ -885,7 +915,14 @@ export function Composer({
         </p>
       )}
       {refused != null && (
-        <p id={refusedId} className="desk-error" role="alert" tabIndex={-1} data-focus="refused">
+        <p
+          id={refusedId}
+          className="desk-error"
+          role="alert"
+          lang={refusedLang}
+          tabIndex={-1}
+          data-focus="refused"
+        >
           <Glyph name="alert" size={15} weight={2.2} />
           {refused}
         </p>
