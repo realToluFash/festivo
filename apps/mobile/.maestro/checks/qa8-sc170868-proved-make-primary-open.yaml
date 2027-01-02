@@ -1,0 +1,12 @@
+# sc-170868: after the second address was made primary with Confirm it's you, opens Make primary's dialog on the first address (proved), stopping before its Make primary is pressed. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- tapOn: { id: 'settings.account' }
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: 'qa-[0-9]+@soirely\.test.*', direction: DOWN, centerElement: true }
+- tapOn: 'qa-[0-9]+@soirely\.test.*'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- tapOn: { id: '.*\.primary' }
+- extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
+- takeScreenshot: proved-dialog

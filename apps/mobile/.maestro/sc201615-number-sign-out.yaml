@@ -1,0 +1,38 @@
+# Your mobile number in sign-up, on an iPhone or iPad signed in to any account: the back swipe
+# leaves the step where it is, and Sign out on the left goes to Welcome. sc-201615.
+#
+#   node .qa/bin/qa-env.mjs maestro sc201615-number-sign-out
+appId: host.exp.Exponent
+---
+# A fresh start opens Today behind the step, or a swipe would have nowhere to go.
+- launchApp:
+    appId: host.exp.Exponent
+    stopApp: true
+- openLink: ${METRO_URL}
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 90000
+- openLink: ${METRO_URL}/--/phone?from=onboarding
+- extendedWaitUntil:
+    visible:
+      id: 'phone.left'
+    timeout: 90000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'phone.right'
+- takeScreenshot: sc201615-number-step
+- swipe:
+    start: '1%,50%'
+    end: '90%,50%'
+    duration: 300
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'phone.left'
+- tapOn:
+    id: 'phone.left'
+- extendedWaitUntil:
+    visible:
+      id: 'welcome.email'
+    timeout: 30000
+- takeScreenshot: sc201615-signed-out

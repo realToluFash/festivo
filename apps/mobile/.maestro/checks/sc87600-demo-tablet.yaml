@@ -1,0 +1,9 @@
+# sc-87600 (tablet, ${ORIENT}): the Today demo at ?${Q}, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/today?${Q}
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil:
+    { visible: '{{t:eventsScreen.failedLoad}}|{{t:pending.loading}}', timeout: 15000 }
+- takeScreenshot: demo

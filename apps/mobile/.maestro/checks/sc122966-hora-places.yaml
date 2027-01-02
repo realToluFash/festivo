@@ -1,0 +1,6 @@
+# sc-122966: in Portuguese, the app's Scheduled row and conversation and the Later sheet name the event's zone with its pt_PT city and article. ${EV} is a live event with one guest, ${MSG} one of its scheduled messages.
+appId: host.exp.Exponent
+---
+- runFlow: sc120018-scheduled.yaml
+- back
+- runFlow: sc120018-later.yaml
