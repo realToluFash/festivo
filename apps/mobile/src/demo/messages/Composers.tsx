@@ -37,9 +37,7 @@ import {
   SUBJECT_MOST,
   draftChip,
   followChip,
-  losesMeals,
   matchesNobody,
-  previewable,
   reachLines,
 } from './MessagesModel.ts';
 import { formatCount, piecesOf } from './MessagesSample.ts';
@@ -144,8 +142,7 @@ export function ToHead({
   onChannel: (key: ChannelKey) => void;
 }) {
   const lines = reachLines(draft);
-  const lost = losesMeals(draft);
-  const instead = previewable(draft) ? lines.instead : null;
+  const instead = matchesNobody(draft) ? null : lines.instead;
   const toWord = (
     <View style={styles.toWord}>
       <Text size={14} weight="semibold" style={styles.secondary}>
@@ -206,9 +203,11 @@ export function ToHead({
           ))}
         </View>
       </View>
-      {draft.channels.sms && previewable(draft) && <ChannelReach channel="sms" line={lines.sms} />}
+      {draft.channels.sms && !matchesNobody(draft) && (
+        <ChannelReach channel="sms" line={lines.sms} />
+      )}
       <SmsNames names={headNamesOf(draft)} />
-      {draft.channels.wa && !lost && <ChannelReach channel="wa" line={lines.wa} />}
+      {draft.channels.wa && <ChannelReach channel="wa" line={lines.wa} />}
       {instead != null && <InsteadLine line={instead} />}
     </View>
   );
@@ -385,7 +384,7 @@ export function NewComposer({
             label={W.preview}
             glyph="eye"
             onPress={onPreview ?? (() => undefined)}
-            off={!on || previewOff != null || !previewable(draft)}
+            off={!on || previewOff != null || matchesNobody(draft)}
             testID="messages.preview"
           />
           {editing == null ? (

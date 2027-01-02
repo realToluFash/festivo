@@ -1,5 +1,4 @@
 import { crowdName } from '../sampleNames.ts';
-import type { MealLanguage } from './MealCondition.ts';
 
 export type Reply = 'coming' | 'notComing' | 'notSure' | 'none';
 
@@ -10,8 +9,6 @@ export interface SampleGuest {
   group: string | null;
   email: boolean;
   mobile: boolean;
-  /** They replied for a party in which somebody coming can still choose a meal (sc-216614). */
-  mealPending?: boolean;
 }
 
 export interface Group {
@@ -26,7 +23,6 @@ export type Plain =
   | 'coming'
   | 'notComing'
   | 'notSure'
-  | 'mealPending'
   | 'invited'
   | 'notInvited'
   | 'hasEmail'
@@ -42,10 +38,6 @@ export interface Saved {
 export interface Book {
   groups: readonly Group[];
   saved: readonly Saved[];
-  /** The reader has Messaging without menu.read or guests.read, so the meal condition is not theirs to use (sc-216614). */
-  noMeals?: boolean;
-  /** The language the meal condition's words are checked in; English without it. */
-  mealLanguage?: MealLanguage;
 }
 
 export type Flag = 'noAddress' | 'bouncing' | 'complained';
@@ -120,25 +112,8 @@ function populated(): SampleGuest[] {
   ];
 }
 
-/** Who replied for a party that still owes a choice on an open course, by group, as the web's demo has it: nobody in Work (sc-216614). */
-const OWING: Readonly<Record<string, number>> = { family: 2, oldSchool: 3 };
-const OWING_TOO = new Set(['Camille Dubois', 'Kwame Mensah']);
-
-function withMeals(people: readonly SampleGuest[]): SampleGuest[] {
-  const left = { ...OWING };
-
-  return people.map((guest) => {
-    const inGroup = guest.group == null ? 0 : (left[guest.group] ?? 0);
-
-    if (guest.reply !== 'coming' || (inGroup === 0 && !OWING_TOO.has(guest.name))) return guest;
-    if (guest.group != null) left[guest.group] = inGroup - 1;
-
-    return { ...guest, mealPending: true };
-  });
-}
-
-/** The wedding's 142 guests, each with their reply, invitation, group, channels and whether their party owes a meal choice; made up, as on the web's demo. */
-export const POPULATION: readonly SampleGuest[] = withMeals(populated());
+/** The wedding's 142 guests, each with their reply, invitation, group and channels; made up, as on the web's demo. */
+export const POPULATION: readonly SampleGuest[] = populated();
 
 export const NO_GROUP = 'none';
 
@@ -159,12 +134,6 @@ export const SAVED: readonly Saved[] = [
   { id: 'noReply', name: 'No reply yet', conditions: ['notReplied'] },
   { id: 'workEmail', name: 'Work, has an email', conditions: ['group:work', 'hasEmail'] },
 ];
-
-export const MEAL_FAMILY: Saved = {
-  id: 'mealFamily',
-  name: 'Family, meal still to choose',
-  conditions: ['mealPending', 'group:family'],
-};
 
 export const BOOK: Book = { groups: GROUPS, saved: SAVED };
 

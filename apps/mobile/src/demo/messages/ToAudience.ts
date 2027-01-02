@@ -1,13 +1,4 @@
 import {
-  MEAL_TO_STATES,
-  MEAL_WORDS,
-  type MealLanguage,
-  type MealToState,
-  asksMeals,
-  isMealToState,
-  mealStateOf,
-} from './MealCondition.ts';
-import {
   BOOK,
   type Book,
   type Condition,
@@ -15,7 +6,6 @@ import {
   GROUPS,
   type Group,
   LONG_NAME,
-  MEAL_FAMILY,
   MORE_SAVED,
   NEW_NAME,
   NO_GROUP,
@@ -49,13 +39,12 @@ export const COUNTING_MS = 600;
 export const QUICKS: readonly Quick[] = ['coming', 'notReplied'];
 const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
 
-const PLAIN: Record<Plain, { word: string; line: string | null }> = {
+const PLAIN: Record<Plain, { word: string; line: string }> = {
   replied: { word: TW.hasReplied, line: TW.hasRepliedLine },
   notReplied: { word: TW.hasntReplied, line: TW.hasntRepliedLine },
   coming: { word: TW.isComing, line: TW.isComingLine },
   notComing: { word: TW.isntComing, line: TW.isntComingLine },
   notSure: { word: TW.notSureYet, line: TW.notSureYetLine },
-  mealPending: { word: MEAL_WORDS.en.option, line: null },
   invited: { word: TW.invited, line: TW.invitedLine },
   notInvited: { word: TW.notYetInvited, line: TW.notYetInvitedLine },
   hasEmail: { word: TW.hasEmail, line: TW.hasEmailLine },
@@ -70,7 +59,6 @@ export const ADDABLE: readonly Addable[] = [
   'coming',
   'notComing',
   'notSure',
-  'mealPending',
   'group',
   'invited',
   'notInvited',
@@ -86,22 +74,16 @@ function groupIdOf(condition: `group:${string}`): string {
   return condition.slice('group:'.length);
 }
 
-export function addWord(kind: Addable, language: MealLanguage = 'en'): string {
-  if (kind === 'mealPending') return MEAL_WORDS[language].option;
-
+export function addWord(kind: Addable): string {
   return kind === 'group' ? TW.isInGroup : PLAIN[kind].word;
 }
 
-export function addLine(kind: Addable): string | null {
+export function addLine(kind: Addable): string {
   return kind === 'group' ? TW.isInGroupLine : PLAIN[kind].line;
 }
 
-export function conditionWord(
-  condition: Condition,
-  groups: readonly Group[],
-  language: MealLanguage = 'en',
-): string {
-  if (!isGroup(condition)) return addWord(condition, language);
+export function conditionWord(condition: Condition, groups: readonly Group[]): string {
+  if (!isGroup(condition)) return PLAIN[condition].word;
   const id = groupIdOf(condition);
   if (id === NO_GROUP) return filled(TW.inGroup, { group: TW.noGroup });
   const group = groups.find((each) => each.id === id);
@@ -112,12 +94,8 @@ export function conditionWord(
   });
 }
 
-export function conditionsLine(
-  conditions: readonly Condition[],
-  groups: readonly Group[],
-  language: MealLanguage = 'en',
-): string {
-  return conditions.map((one) => conditionWord(one, groups, language)).join(' · ');
+export function conditionsLine(conditions: readonly Condition[], groups: readonly Group[]): string {
+  return conditions.map((one) => conditionWord(one, groups)).join(' · ');
 }
 
 export function deletedIn(conditions: readonly Condition[], groups: readonly Group[]): Group[] {
@@ -143,8 +121,6 @@ function matches(guest: SampleGuest, condition: Condition, groups: readonly Grou
     case 'notComing':
     case 'notSure':
       return guest.reply === condition;
-    case 'mealPending':
-      return guest.mealPending === true;
     case 'invited':
       return guest.invited;
     case 'notInvited':
@@ -198,27 +174,6 @@ export function countWords(count: number | null): string {
   return count == null ? '' : count === 0 ? TW.nobodyMatches : guests(count);
 }
 
-/** The message keeps the meal condition, and its reader can no longer use it: nobody is counted, named or sent to (sc-216614). */
-export function mealLost(audience: Audience | undefined, book: Book): boolean {
-  return (
-    book.noMeals === true &&
-    audience?.kind === 'who' &&
-    audience.pick !== 'chosen' &&
-    asksMeals(audience.conditions)
-  );
-}
-
-export function mealRefusal(book: Book): string {
-  return MEAL_WORDS[book.mealLanguage ?? 'en'].refusal;
-}
-
-/** The saved audiences this reader can use: without meal access, none that asks for it. */
-export function usableSaved(book: Book): readonly Saved[] {
-  return book.noMeals === true
-    ? book.saved.filter((one) => !asksMeals(one.conditions))
-    : book.saved;
-}
-
 export function savedInOrder(saved: readonly Saved[]): Saved[] {
   return [...saved].sort((a, b) => BY_NAME.compare(a.name, b.name));
 }
@@ -226,7 +181,7 @@ export function savedInOrder(saved: readonly Saved[]): Saved[] {
 export function savedOf(book: Book, pick: ToPick | 'all'): Saved | null {
   if (!pick.startsWith('saved:')) return null;
 
-  return usableSaved(book).find((one) => `saved:${one.id}` === pick) ?? null;
+  return book.saved.find((one) => `saved:${one.id}` === pick) ?? null;
 }
 
 export function pickOf(audience: Audience, book: Book): ToPick | 'all' {
@@ -277,7 +232,7 @@ export function chipWords(audience: Audience, book: Book): string {
 
     return chosen === 0 ? TW.chooseGuests : `${TW.chooseGuests} · ${number.format(chosen)}`;
   }
-  const count = mealLost(audience, book) ? null : countIn(audience.conditions, book.groups);
+  const count = countIn(audience.conditions, book.groups);
   const pick = pickOf(audience, book);
   const kept = !changedFrom(audience, book);
   if (kept && isQuick(pick)) return `${quickWord(pick)} · ${number.format(count ?? 0)}`;
@@ -296,13 +251,14 @@ export function audienceWords(audience: Audience, groups: readonly Group[]): str
 export type Refusal = { words: string; at: 'to' | 'send' };
 
 /** Why Send or Done goes nowhere, said beside what was pressed: To for chosen guests, Send's row for conditions. */
-export function refusalOf(audience: Audience | undefined, book: Book): Refusal | null {
-  const groups = book.groups;
+export function refusalOf(
+  audience: Audience | undefined,
+  groups: readonly Group[],
+): Refusal | null {
   if (audience == null || audience.kind !== 'who') return null;
   if (audience.pick === 'chosen')
     return chosenOf(audience).length === 0 ? { words: TW.chooseOne, at: 'to' } : null;
   if (audience.conditions.length === 0) return { words: TW.noCondition, at: 'send' };
-  if (mealLost(audience, book)) return { words: mealRefusal(book), at: 'send' };
   const gone = deletedIn(audience.conditions, groups)[0];
   if (gone != null) return { words: filled(TW.deletedSend, { group: gone.name }), at: 'send' };
 
@@ -322,11 +278,9 @@ export function groupOptions(
   ].filter((option) => !who.includes(option.condition));
 }
 
-export function leftToAdd(who: readonly Condition[], book: Book): Addable[] {
+export function leftToAdd(who: readonly Condition[], groups: readonly Group[]): Addable[] {
   return ADDABLE.filter((kind) =>
-    kind === 'group'
-      ? groupOptions(who, book.groups).length > 0
-      : !who.includes(kind) && (kind !== 'mealPending' || book.noMeals !== true),
+    kind === 'group' ? groupOptions(who, groups).length > 0 : !who.includes(kind),
   );
 }
 
@@ -476,7 +430,6 @@ export const TO_STATES = [
   'renamed',
   'deleteAsk',
   'deleted',
-  ...MEAL_TO_STATES,
 ] as const;
 
 export type ToState = (typeof TO_STATES)[number] | 'to';
@@ -549,25 +502,7 @@ const who = (conditions: readonly Condition[], pick: ToPick = 'who'): Audience =
 });
 const ids = (names: readonly string[]) => names.map(idOf);
 
-function mealBookOf(state: MealToState): Book {
-  const { base, language } = mealStateOf(state);
-  const book: Book = { ...BOOK, mealLanguage: language };
-
-  switch (base) {
-    case 'mealGroup':
-      return { ...book, saved: [...SAVED, MEAL_FAMILY] };
-    case 'mealNoAccess':
-    case 'mealLost':
-    case 'mealLostSend':
-      return { ...book, saved: [...SAVED, MEAL_FAMILY], noMeals: true };
-    default:
-      return book;
-  }
-}
-
 function bookOf(state: ToState): Book {
-  if (isMealToState(state)) return mealBookOf(state);
-
   switch (state) {
     case 'toNoSaved':
       return { ...BOOK, saved: [] };
@@ -595,57 +530,6 @@ function unloadedOf(state: ToState): readonly Unloaded[] {
   if (state === 'chooseNotLoaded') return ['guests'];
 
   return [];
-}
-
-function mealStartOf(
-  state: MealToState,
-  base: Omit<ToStart, 'audience' | 'view'>,
-  view: (change: Partial<ToView>) => ToView,
-): ToStart {
-  const family = who(MEAL_FAMILY.conditions);
-
-  switch (mealStateOf(state).base) {
-    case 'mealOption':
-      return {
-        ...base,
-        audience: who([]),
-        view: view({ adding: 'top', first: 'add:mealPending' }),
-      };
-    case 'mealSeeWho':
-      return {
-        ...base,
-        audience: who(['mealPending']),
-        view: view({ seeing: true, first: 'see' }),
-      };
-    case 'mealGroup':
-      return {
-        ...base,
-        audience: who(MEAL_FAMILY.conditions, 'saved:mealFamily'),
-        view: view({ seeing: true, first: 'see' }),
-      };
-    case 'mealNobody':
-      return {
-        ...base,
-        audience: who(['mealPending', 'group:work']),
-        view: view({ first: 'add' }),
-      };
-    case 'mealNoAccess':
-      return {
-        ...base,
-        audience: who(['coming']),
-        view: view({ adding: 'top', first: 'add:notSure' }),
-      };
-    case 'mealLost':
-      return { ...base, audience: family, view: view({ first: 'add' }) };
-    case 'mealLostSend':
-      return {
-        ...base,
-        open: false,
-        audience: family,
-        view: LIST_VIEW,
-        refused: refusalOf(family, base.book),
-      };
-  }
 }
 
 export function toStartOf(state: ToState): ToStart {
@@ -676,8 +560,6 @@ export function toStartOf(state: ToState): ToStart {
       first: 'name',
     }),
   });
-
-  if (isMealToState(state)) return mealStartOf(state, base, view);
 
   switch (state) {
     case 'to':
@@ -733,7 +615,7 @@ export function toStartOf(state: ToState): ToStart {
         open: false,
         audience: FAMILY_NO_REPLY,
         view: LIST_VIEW,
-        refused: refusalOf(FAMILY_NO_REPLY, book),
+        refused: refusalOf(FAMILY_NO_REPLY, book.groups),
       };
     case 'whoNone':
       return {

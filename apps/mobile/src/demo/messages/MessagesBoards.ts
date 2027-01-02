@@ -9,7 +9,6 @@ import { CANCELLED_AWAY_BOARDS, FOLLOW_UP_ON_REACHED_BOARD } from './CancelledAw
 import { UNSURE_SEND_BOARDS } from './UnsureSend.ts';
 import { SLOW_COUNTDOWN_BOARDS } from './SlowCountdown.ts';
 import { UNSURE_SCHEDULE_BOARDS } from './UnsureSchedule.ts';
-import { MEAL_BOARDS } from './MealCondition.ts';
 import { FOLLOW_AUDIENCE_BOARDS, FOLLOW_NOBODY_BOARDS } from './FollowAudience.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
@@ -26,7 +25,6 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...UNSURE_SEND_BOARDS,
   ...SLOW_COUNTDOWN_BOARDS,
   ...UNSURE_SCHEDULE_BOARDS,
-  ...MEAL_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   numbersNotLoaded: [
     'Send with no connection',

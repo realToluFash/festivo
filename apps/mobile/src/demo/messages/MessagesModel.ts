@@ -55,7 +55,6 @@ import {
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { OFFLINE_PREVIEW, type Previewing, previewStart } from './PreviewModel.ts';
 import { BRACED_BODY, DATED_BODY, PLAIN_BODY } from './PreviewSample.ts';
-import { MEAL_NOBODY_DUE } from './MealCondition.ts';
 import { type Refusal, TYPED_EDIT, refusalOf, reloaded, sayNobody } from './ScheduledSave.ts';
 import { EDGE } from './TokenText.ts';
 import { ADMIN, WAITS_STARTS, type Waits, type WaitsCheck } from './CheckWaits.ts';
@@ -115,7 +114,6 @@ import {
   type Reached,
   resolvedOf,
   isToState,
-  mealLost,
   refusalOf as toRefusalOf,
   toStartOf,
 } from './ToAudience.ts';
@@ -393,7 +391,6 @@ export const MESSAGES_STATES = [
   'scheduledFinished',
   'scheduledTooLate',
   'nobodyDue',
-  MEAL_NOBODY_DUE,
   ...REASON_STATES,
   'resendLeftOut',
   'resendShortAsk',
@@ -938,16 +935,6 @@ export function matchesNobody(draft: Draft): boolean {
   return !isRich(draft) && draft.zero.includes(draft.to);
 }
 
-/** To still holds the meal condition and its reader has lost access to it, so there is no count, no reach and nobody to preview it as (sc-216614). */
-export function losesMeals(draft: Draft): boolean {
-  return mealLost(draft.audience, draft.book ?? BOOK);
-}
-
-/** Whether there is anybody to preview the message as. */
-export function previewable(draft: Draft): boolean {
-  return !matchesNobody(draft) && !losesMeals(draft);
-}
-
 /** Whether To itself holds Send back: nobody matches it, or no guest is chosen. */
 export function refusedForTo(draft: Draft): boolean {
   return matchesNobody(draft) || draft.toRefused?.at === 'to';
@@ -965,12 +952,9 @@ export function bookOf(m: Pick<Messages, 'book'>): Book {
 export function draftChip(draft: Draft): string {
   if (draft.heldReport != null) return followChip(draft);
 
-  if (draft.audience != null && isRich(draft))
-    return draft.outcome === 'nobody'
-      ? audienceWords(draft.audience, (draft.book ?? BOOK).groups)
-      : chipWords(draft.audience, draft.book ?? BOOK);
-
-  return toChip(draft.to, draft.zero);
+  return draft.audience != null && isRich(draft)
+    ? chipWords(draft.audience, draft.book ?? BOOK)
+    : toChip(draft.to, draft.zero);
 }
 
 /** sc-188197: a follow-up's locked chip, the original audience in full and its count; To stays beside it, never in it. With nobody left, the audience alone (sc-191106). */
@@ -1218,13 +1202,6 @@ const SCHEDULED_AS: Partial<Record<MessagesState, Partial<Draft>>> = {
   },
   scheduledTooLate: { outcome: 'tooLate', at: { date: DAYS.tooLate, time: '09:00' } },
   nobodyDue: { outcome: 'nobody', at: { date: DAYS.nobodyDue, time: '09:00' } },
-  [MEAL_NOBODY_DUE]: {
-    outcome: 'nobody',
-    at: { date: DAYS.nobodyDue, time: '09:00' },
-    audience: { kind: 'who', conditions: ['mealPending'], pick: 'who' },
-    subject: 'Choose your meals',
-    body: 'Please choose your meals on your page by Friday.',
-  },
 };
 
 function scheduledStart(change: Partial<Draft>): Messages {
@@ -2868,7 +2845,7 @@ function sendPressed(m: Messages, draft: Draft): Messages {
       'composer',
     );
   if (matchesNobody(draft)) return m;
-  const toRefused = toRefusalOf(draft.audience, bookOf(m));
+  const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
   if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
   const over = overOf(draft);
   if (over.length > 0) return { ...m, draft: { ...rewritten(draft), step: 'write', over } };
@@ -2996,7 +2973,7 @@ export function reduce(m: Messages, action: Action): Messages {
             return kept;
           });
     case 'preview':
-      return m.preview?.nobodyLeft == null && m.draft != null && previewable(m.draft)
+      return m.preview?.nobodyLeft == null && m.draft != null && !matchesNobody(m.draft)
         ? stepped(m, ['write'], 'preview')
         : m;
     case 'edit': {
