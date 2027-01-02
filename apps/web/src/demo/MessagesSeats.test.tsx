@@ -239,6 +239,25 @@ describe('To: guests whose party still needs a seat, at a desk (sc-216615)', () 
     );
   });
 
+  it.each([
+    ['seatNobodyDue', ['Your table']],
+    ['seatPicked', []],
+  ])('opens %s with these rows brought into view: %j', SLOW, async (state, titles) => {
+    const shown: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest('.mg-list-body') != null) shown.push(this);
+    };
+
+    try {
+      await messages(state);
+
+      expect(shown).toHaveLength(titles.length);
+      titles.forEach((title, at) => expect(shown[at]?.textContent).toContain(title));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('keeps a message nobody matched when it was due in Done', SLOW, async () => {
     await messages('seatNobodyDue');
     await act(() => Promise.resolve());
