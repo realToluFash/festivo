@@ -211,6 +211,24 @@ describe('a schedule that has no answer yet (sc-219202)', () => {
     expect(find('check.send')).toBeNull();
   });
 
+  it.each([
+    ['en', 'Back to Messages'],
+    ['es', 'Volver a Mensajes'],
+    ['fr', 'Retour à Messages'],
+    ['pt', 'Voltar a Mensagens'],
+  ] as const)('names its way back to Messages: %s', (language, name) => {
+    for (const state of ['schedule-unsure', 'schedule-waiting-check'] as const) {
+      draw('check', state, 'phone', language);
+      expect([find('check.back')?.textContent, off('check.back')]).toEqual([name, [false]]);
+    }
+  });
+
+  it('has no such way back where the check has Change it', () => {
+    draw('check', 'later', 'phone');
+
+    expect(find('check.back')).toBeNull();
+  });
+
   it('takes no other day or time while it waits', () => {
     draw('when', 'later', 'phone');
     expect(off('when.date', 'when.time', 'when.schedule')).toEqual([false, false, false]);
