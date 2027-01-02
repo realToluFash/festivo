@@ -70,9 +70,7 @@ export function useAnswerWords() {
   return {
     ...words,
     lang,
-    over: over(
-      new Intl.NumberFormat(NUMBERS[lang], { useGrouping: 'always' }).format(MESSAGE_MAXIMUM),
-    ),
+    over: over(new Intl.NumberFormat(NUMBERS[lang]).format(MESSAGE_MAXIMUM)),
     tryAgain: t('eventMessages.tryAgain', { lng: lang }),
   };
 }
