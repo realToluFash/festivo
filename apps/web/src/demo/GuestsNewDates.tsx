@@ -2,9 +2,9 @@ import { useId, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Chevron, RowWords, TextAction } from '../components/SettingsParts.tsx';
-import { type DaySpan, spanWords } from './daySpan.ts';
+import type { DaySpan } from './daySpan.ts';
 import { FIRST_ROWS, guestsAt } from './guests.ts';
-import { type DatesTally, NDW } from './guestsNewDates.ts';
+import { type DatesTally, NDW, shortSpan } from './guestsNewDates.ts';
 import { GW } from './guestsWords.ts';
 import './guestsNewDates.css';
 
@@ -37,7 +37,7 @@ export function YetToConfirm({
           <span className="gs-group-count"> · {NDW.parties(waiting.length)}</span>
         </span>
       </h2>
-      <p className="desk-line">{spanWords(now, 'en-US')}</p>
+      <p className="desk-line">{shortSpan(now)}</p>
       {waiting.length === 0 && <p className="gs-dates-nobody">{NDW.nobody}</p>}
       <ul className="desk-rows gs-rows">
         {rows.map((guest) => {
@@ -57,7 +57,7 @@ export function YetToConfirm({
                   onOpen(guest.id);
                 }}
               >
-                <span className="gs-lead">
+                <span className={asked ? 'gs-lead gs-dates-asked' : 'gs-lead'}>
                   {asked ? (
                     <Glyph name="clock" size={22} weight={2} />
                   ) : (

@@ -11,6 +11,10 @@
   font: 500 15px/1.45 var(--fontFamily);
 }
 
+.gs-dates-asked {
+  color: var(--colorAttentionText);
+}
+
 .gs-dates-ring {
   box-sizing: border-box;
   width: 20px;

@@ -24,6 +24,7 @@ export interface InboxApi {
   say: (words: string, lang?: string) => void;
   focus: (key: string) => void;
   mesh: Mesh;
+  eventName: string;
   keys: boolean;
   /** The id of the sentence under New on an event that can't send: every composer and send control is off and points at it. */
   whyOff: string | undefined;

@@ -1175,6 +1175,7 @@ function GuestsPage({
       )}
       {linkTold != null && (
         <TellDialog
+          event={event.name}
           tell={tell}
           changes={[toldOfKind('link', linkTold)]}
           figures={linkFigures(linkTold)}

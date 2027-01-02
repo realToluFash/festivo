@@ -2168,6 +2168,7 @@ function Courses({
       )}
       {telling != null && (
         <TellDialog
+          event={sampleEvent(MENU_EVENT)?.name ?? ''}
           tell={tell}
           changes={MENU_TOLD}
           figures={menuFigures(telling.people)}

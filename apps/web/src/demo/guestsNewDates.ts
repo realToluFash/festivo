@@ -22,6 +22,18 @@ const parties = (count: number) =>
   count === 1 ? '1 guest party' : `${figure(count)} guest parties`;
 const dates = (now: DaySpan) => (oneDay(now) ? 'the new date' : 'the new dates');
 
+const SHORT_DAY = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+const shortDay = (day: string) => SHORT_DAY.format(new Date(`${day}T12:00:00Z`));
+
+export function shortSpan(now: DaySpan): string {
+  return oneDay(now) ? shortDay(now.first) : `${shortDay(now.first)} to ${shortDay(now.last)}`;
+}
+
 export const NDW = {
   coming: (coming: number, invited: number) =>
     `Coming (people): ${figure(coming)} of ${figure(invited)} invited`,

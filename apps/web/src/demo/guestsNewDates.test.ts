@@ -7,6 +7,7 @@ import {
   type NewDatesState,
   agreeTo,
   datesTally,
+  shortSpan,
 } from './guestsNewDates.ts';
 
 const at = (state: NewDatesState) => guestsStart(state, new URLSearchParams({ state }));
@@ -20,6 +21,11 @@ describe('who has confirmed the new dates (sc-219127)', () => {
     expect(countsOf(list).coming).toBe(5);
     expect(datesTally(list).agreed).toBe(2);
     expect(waiting('newDates')).toEqual(['asked', 'notAsked']);
+  });
+
+  it('writes the current dates short, and one day alone', () => {
+    expect(shortSpan({ first: '2026-11-05', last: '2026-11-08' })).toBe('Thu, Nov 5 to Sun, Nov 8');
+    expect(shortSpan({ first: '2026-11-13', last: '2026-11-13' })).toBe('Fri, Nov 13');
   });
 
   it('takes a guest who confirms off the list, adds one party and leaves the headcount', () => {
