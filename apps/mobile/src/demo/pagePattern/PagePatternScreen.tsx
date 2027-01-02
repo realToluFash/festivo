@@ -19,6 +19,7 @@ import { goBack } from '../DemoScreen.tsx';
 import { openOnceSettled } from '../menuSettles.ts';
 import {
   ActionsMenu,
+  type BarSaid,
   EmptyState,
   KeyFacts,
   PageGroup,
@@ -27,9 +28,9 @@ import {
   PatternField,
   Row,
   SectionCard,
-  SwitchRow,
   TapRow,
 } from './PagePatternParts.tsx';
+import { SwitchRow } from './PagePatternSwitch.tsx';
 import { titleAway } from './pagePatternFit.ts';
 import {
   type Destination,
@@ -77,8 +78,11 @@ export function PatternPage({
   scrollTo,
   onScrolled,
   fromTop = 0,
+  said,
 }: {
   back: string;
+  /** What the bar's buttons are called, where the page is not in English. */
+  said?: BarSaid | undefined;
   /** This page's own name, which Back gives on what the bell opens. */
   here?: string;
   onActions?: (() => void) | undefined;
@@ -115,6 +119,7 @@ export function PatternPage({
         actionsOpen={actionsOpen}
         actionsRef={actionsRef}
         onBell={open('bell', here)}
+        said={said}
         side={barSide(tablet)}
       />
       <ScrollView

@@ -23,10 +23,12 @@ import { useScreenReaderOn } from '../components/screenReaderFocus.ts';
 import { inWindowOver, outFrom } from '../components/viewsOut.ts';
 import { useFocusSettled } from './focusSettled.ts';
 import { BOARD } from './overviewStages/overviewStagesTokens.ts';
-import { isPressedRow, isWholeRow } from './pressedRow.tsx';
+import { type Measured, isPressedRow, isWholeRow, labelOf } from './pressedRow.tsx';
 
 const LEAST = 44;
 const LAYOUT_HAIR = 0.01;
+/** Half of the fade's 28: words that end no lower are still read through it. */
+const READ_THROUGH = 14;
 const CLEAR = 8;
 const TAP_MS = 1000;
 
@@ -93,7 +95,7 @@ export interface Band {
   bottom: number;
 }
 
-export function bandOf(view: ViewInstance | null): Band | null {
+export function bandOf(view: Measured | null): Band | null {
   let band: Band | null = null;
   view?.measureInWindow((_x, top, _wide, tall) => {
     if (tall > 0) band = { top, bottom: top + tall };
@@ -114,7 +116,7 @@ interface Page {
   tapGoesOn?: () => boolean;
 }
 
-/** From its fade down a phone's page scrolls, and nothing in it is pressed; a row that crosses the fade's edge is pressed once enough of it stands over that. `takesPress` goes on what the page scrolls: on a view around the scroll it stops the scrolling too. A screen reader presses the middle of what it is on, wherever that is. */
+/** From its fade down a phone's page scrolls, and nothing in it is pressed; a row that crosses the fade's edge is pressed once enough of it stands over that, or once its label can be read, down to the label's end. `takesPress` goes on what the page scrolls: on a view around the scroll it stops the scrolling too. A screen reader presses the middle of what it is on, wherever that is. */
 export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = never }: Page) {
   const foot = useContext(FootKept);
   const reader = useScreenReaderOn();
@@ -126,9 +128,13 @@ export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = nev
     const edge = reader ? null : edgeNow();
     if (edge == null) return false;
     if (inWindowOver(target, currentTarget)) return false;
-    if (nativeEvent.pageY + origin >= edge) return true;
-    const out = [...outFrom(target, currentTarget)];
-    const row = bandOf(out.find((view) => isPressedRow(view)) ?? null);
+    const at = nativeEvent.pageY + origin;
+    const pressed = [...outFrom(target, currentTarget)].find((view) => isPressedRow(view));
+    const label = bandOf(pressed == null ? null : labelOf(pressed));
+    if (label != null && label.bottom <= edge + READ_THROUGH)
+      return at >= Math.max(edge, label.bottom);
+    if (at >= edge) return true;
+    const row = bandOf(pressed ?? null);
 
     return row != null && row.bottom > edge + LAYOUT_HAIR && edge - row.top < LEAST - LAYOUT_HAIR;
   };

@@ -1364,6 +1364,9 @@ describe('what a row opens, and the demo’s list', () => {
 
   it('opens each page behind This event for the state it was opened from', () => {
     expect(doorHref('people', 'setup')).toBe('/demo/overview-stages-page?page=people&state=setup');
+    expect(doorHref('settings', 'day', null, 'es')).toBe(
+      '/demo/overview-stages-page?page=settings&state=day&words=es',
+    );
     expect(doorHref('settings', 'dayLarge')).toBe(
       '/demo/overview-stages-page?page=settings&state=dayLarge',
     );

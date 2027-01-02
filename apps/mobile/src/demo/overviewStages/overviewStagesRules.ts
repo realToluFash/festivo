@@ -1099,8 +1099,15 @@ export function opensSentence(to: Destination, event = 'the same event'): string
   return `In the product, this opens ${DESTINATIONS[to].opens} for ${event}.`;
 }
 
-export function doorHref(door: Door, state: StageState, event: string | null = null): string {
+export function doorHref(
+  door: Door,
+  state: StageState,
+  event: string | null = null,
+  language = 'en',
+): string {
   const named = event == null ? '' : `&event=${encodeURIComponent(event)}`;
 
-  return `/demo/overview-stages-page?page=${door}&state=${state}${named}`;
+  const words = language === 'en' ? '' : `&words=${language}`;
+
+  return `/demo/overview-stages-page?page=${door}&state=${state}${named}${words}`;
 }

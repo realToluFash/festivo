@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Pressable, StyleSheet, Switch, View, type ViewInstance } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton } from '../../components/Buttons.tsx';
 import { Field, TextField } from '../../components/Field.tsx';
@@ -20,17 +20,21 @@ import { BodyTitle, GrownWords } from '../../components/Title.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { useWholeWords, WordProbe } from '../nextTray/WholeWords.tsx';
+import { WordProbe } from '../nextTray/WholeWords.tsx';
 import { MenuMark, type MenuGlyph } from './MenuMark.tsx';
 import { actionsMenuWidth, factsAcross } from './pagePatternFit.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
-import { settingWord } from './pagePatternRules.ts';
 
 const CONTROL = PROPOSED.typeControl;
 const BAR_GROWS_TO = 1.2;
 const TILE_EDGES = 2 * (tokens.spaceLg + 1);
 const TILE_GAP = tokens.spaceSm;
 const LABEL_INSET = tokens.sizeMark + tokens.spaceLg;
+
+export interface BarSaid {
+  back: string;
+  bell: string;
+}
 
 export function PageTopBar({
   back,
@@ -41,6 +45,7 @@ export function PageTopBar({
   onBell,
   side,
   onHeight,
+  said,
 }: {
   back: string;
   onBack: () => void;
@@ -50,6 +55,7 @@ export function PageTopBar({
   onBell: () => void;
   side: number;
   onHeight?: ((height: number) => void) | undefined;
+  said?: BarSaid | undefined;
 }) {
   return (
     <View
@@ -58,7 +64,7 @@ export function PageTopBar({
     >
       <BackPill
         word={back}
-        label={back === 'Back' ? back : `Back to ${back}`}
+        label={said?.back ?? (back === 'Back' ? back : `Back to ${back}`)}
         onPress={onBack}
         testID="demo.pattern.back"
       />
@@ -73,7 +79,12 @@ export function PageTopBar({
             testID="demo.pattern.actions"
           />
         )}
-        <BarButton glyph="bell" label="Notifications" onPress={onBell} testID="demo.pattern.bell" />
+        <BarButton
+          glyph="bell"
+          label={said?.bell ?? 'Notifications'}
+          onPress={onBell}
+          testID="demo.pattern.bell"
+        />
       </View>
     </View>
   );
@@ -426,70 +437,6 @@ export function PatternField({ label, help }: { label: string; help: string }) {
   );
 }
 
-/** The word beside the switch keeps its state from being the track's colour alone. */
-export function SwitchRow({
-  label,
-  help,
-  start = true,
-  onChange,
-  testID = 'demo.pattern.switch',
-}: {
-  label: string;
-  help?: string;
-  start?: boolean;
-  onChange?: (on: boolean) => void;
-  testID?: string;
-}) {
-  const [on, setOn] = useState(start);
-  const set = (next: boolean) => {
-    setOn(next);
-    onChange?.(next);
-  };
-  const { minWidth, onRow, onWord } = useWholeWords();
-
-  return (
-    <View style={[styles.row, styles.switchRow]} onLayout={onRow}>
-      <WordProbe
-        lines={[
-          { words: label, size: CONTROL.size },
-          ...(help === undefined ? [] : [{ words: help, size: tokens.typeSmall.size }]),
-        ]}
-        onLayout={onWord}
-      />
-      <View style={[styles.labelWithHelp, { minWidth }]}>
-        <Text size={CONTROL.size} wholeLines={CONTROL.lineHeight}>
-          {label}
-        </Text>
-        {help !== undefined && (
-          <Text size={tokens.typeSmall.size} muted wholeLines={tokens.typeSmall.lineHeight}>
-            {help}
-          </Text>
-        )}
-      </View>
-      <View style={styles.setting}>
-        <Text
-          size={CONTROL.size}
-          muted
-          wholeLines={CONTROL.lineHeight}
-          accessible={false}
-          style={styles.settingWord}
-        >
-          {settingWord(on)}
-        </Text>
-        <Switch
-          value={on}
-          onValueChange={set}
-          trackColor={{ true: tokens.colorAccent, false: tokens.colorTrack }}
-          ios_backgroundColor={tokens.colorTrack}
-          accessibilityLabel={label}
-          accessibilityHint={help}
-          testID={testID}
-        />
-      </View>
-    </View>
-  );
-}
-
 export interface MenuItem {
   glyph: MenuGlyph;
   label: string;
@@ -695,16 +642,6 @@ const styles = StyleSheet.create({
     columnGap: tokens.spaceLg,
   },
   label: { flexShrink: 1 },
-  switchRow: { flexWrap: 'wrap', alignContent: 'center', rowGap: tokens.spaceXs },
-  labelWithHelp: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
-  setting: {
-    flexShrink: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-    marginLeft: 'auto',
-  },
-  settingWord: { flexShrink: 0 },
   value: { flexShrink: 1, textAlign: 'right' },
   valueUnder: { textAlign: 'left' },
   input: { fontSize: CONTROL.size, minHeight: tokens.sizeHitPhonePrimary },
