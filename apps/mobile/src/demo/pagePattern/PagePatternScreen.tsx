@@ -132,12 +132,14 @@ export function PatternPage({
         scrollEventThrottle={16}
         contentContainerStyle={[
           styles.content,
-          { paddingHorizontal: side, paddingBottom: insets.bottom + tokens.space6xl + clear.room },
+          { paddingHorizontal: side, paddingBottom: insets.bottom + tokens.space6xl },
         ]}
       >
         <PageTitleDrawn.Provider value={title.onDrawn}>
           <TitleCap.Provider value={title.cap}>{children(side, tablet)}</TitleCap.Provider>
         </PageTitleDrawn.Provider>
+        {/* A browser tells no content size change for padding. */}
+        <View style={{ height: clear.room }} />
       </ScrollView>
       {menu}
     </View>
