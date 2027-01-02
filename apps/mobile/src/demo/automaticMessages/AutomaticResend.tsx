@@ -75,7 +75,7 @@ export function ResendReview({
   page,
   setup,
   hold,
-  foot: { room, stands, tabs, guard, onSeen },
+  foot: { room, stands, tabs, guard },
 }: {
   resend: Resend;
   who: Who;
@@ -120,7 +120,6 @@ export function ResendReview({
       }}
       onLayout={({ nativeEvent }) => {
         setSeen(nativeEvent.layout.height);
-        onSeen(nativeEvent.layout.height + endsOver);
         onTall('seen', nativeEvent.layout.height);
         body.laidOut();
         body.resized();
@@ -675,23 +674,25 @@ function Room<Form>({
   return (
     <View style={{ minHeight: keeps ? room.high : 0 }}>
       {forms.length > 0 && (
-        <Measured>
-          {forms.map((form, index) => (
-            <View
-              key={index}
-              onLayout={({ nativeEvent: { layout } }) => {
-                const at = `${fontScale}|${Math.round(layout.width)}`;
-                setRoom((was) => {
-                  if (was.at === at && was.high >= layout.height) return was;
+        <View style={styles.cut} testID="demo.automatic.resend.forms">
+          <Measured>
+            {forms.map((form, index) => (
+              <View
+                key={index}
+                onLayout={({ nativeEvent: { layout } }) => {
+                  const at = `${fontScale}|${Math.round(layout.width)}`;
+                  setRoom((was) => {
+                    if (was.at === at && was.high >= layout.height) return was;
 
-                  return { at, high: layout.height };
-                });
-              }}
-            >
-              {children(form)}
-            </View>
-          ))}
-        </Measured>
+                    return { at, high: layout.height };
+                  });
+                }}
+              >
+                {children(form)}
+              </View>
+            ))}
+          </Measured>
+        </View>
       )}
       {children(null)}
     </View>
@@ -741,4 +742,5 @@ const styles = StyleSheet.create({
   toLists: { maxWidth: '100%', alignSelf: 'center' },
   left: { alignItems: 'flex-start', gap: 3 },
   cost: { gap: 2 },
+  cut: { position: 'absolute', left: 0, right: 0, top: 0, height: 0, overflow: 'hidden' },
 });

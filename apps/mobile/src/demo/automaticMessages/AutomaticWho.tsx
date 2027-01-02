@@ -23,7 +23,7 @@ import {
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
-import { FootScroll, PhoneFoot, TabFade, useEndsOver } from '../phoneFoot.tsx';
+import { FootScroll, PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { EventLine } from '../writeToGuests/WriteEvent.tsx';
 import { useFoot } from '../writeToGuests/WriteFrame.tsx';
@@ -86,7 +86,11 @@ export function WhoReached({
   );
 
   return (
-    <View style={styles.grow}>
+    <View
+      style={styles.grow}
+      onLayout={({ nativeEvent }) => standing.onSeen(nativeEvent.layout.height)}
+      testID="demo.automatic.who.frame"
+    >
       {standing.measured}
       <Behind
         covered={reviewing}
@@ -128,7 +132,7 @@ function Receipt({
   setup,
   act,
   hold,
-  standing: { room, follows, onSeen },
+  standing: { room, follows },
   placeRef,
   onMessage,
   onElse,
@@ -147,7 +151,6 @@ function Receipt({
   const { t } = speech;
   const phone = useShellLayout() === 'phone';
   const inset = useWhoInset(4);
-  const endsOver = useEndsOver();
   const scroll = useRef<ScrollViewInstance>(null);
   const body = useLayerScroll(scroll, {});
   const list = useRef<ViewInstance>(null);
@@ -183,8 +186,7 @@ function Receipt({
         body.laidOut();
         onLaidOut();
       }}
-      onLayout={({ nativeEvent }) => {
-        onSeen(nativeEvent.layout.height + endsOver);
+      onLayout={() => {
         body.laidOut();
         body.resized();
       }}

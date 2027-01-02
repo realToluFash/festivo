@@ -45,7 +45,7 @@ export interface WhoFoot {
   /** How far up the page what it ends over reaches, where its buttons do not stand there. */
   tabs: number;
   guard: ReviewGuard;
-  /** Told how much of the page is in sight, down to the screen's foot. */
+  /** Told how tall the frame around the page is, down to the screen's foot: the page itself ends higher with a screen reader on, by what stands there. */
   onSeen: (high: number) => void;
   measured: ReactNode;
 }

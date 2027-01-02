@@ -29,6 +29,8 @@ const device = vi.hoisted(() => ({
   grow: {} as Record<string, ((height: number) => void) | undefined>,
   pageTall: 5000,
   seen: 742,
+  /** How tall the frame around the page is, where that is not as tall as the page. */
+  frame: null as number | null,
   offset: 0,
   said: [] as string[],
   saysFor: 400,
@@ -95,7 +97,10 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
     const own = useRef<HTMLDivElement>(null);
     const told = useRef(-1);
     useLayoutEffect(() => {
-      const height = own.current?.textContent?.length ?? 0;
+      const height =
+        testID === 'demo.automatic.who.frame'
+          ? (device.frame ?? device.seen)
+          : (own.current?.textContent?.length ?? 0);
       if (told.current === height) return;
       told.current = height;
       onLayout?.({ nativeEvent: { layout: { y: 0, width: 353, height } } });
@@ -270,7 +275,8 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
 }));
 vi.mock('../overviewStages/overviewStagesFit.ts', async (actual) => ({
   ...(await actual<typeof OverviewFit>()),
-  lineIsHeld: () => !device.low,
+  lineIsHeld: (foot: number, fade: number) =>
+    !device.low && (device.frame == null || fade - foot >= 240),
 }));
 vi.mock('../writeToGuests/WriteEvent.tsx', () => ({ EventLine: () => null }));
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
@@ -413,6 +419,7 @@ beforeEach(() => {
     scrolls: [],
     pageTall: 5000,
     seen: 742,
+    frame: null,
     offset: 0,
     said: [],
     focus: [],
@@ -700,13 +707,13 @@ describe('a guest’s own send', () => {
 
 describe('the review of a resend', () => {
   const by = (channel: string) => `${REVIEW}.by.${channel}`;
-  const HIDDEN = '[data-unheard="true"]';
+  const FORMS = `[data-testid="${REVIEW}.forms"]`;
   const rooms = () =>
     [...there(`${REVIEW}.card`).children]
-      .filter((one) => [...one.children].some((child) => child.matches(HIDDEN)))
+      .filter((one) => [...one.children].some((child) => child.matches(FORMS)))
       .map((one) => ({
         least: Number((one as HTMLElement).dataset.least),
-        has: [...one.children].find((child) => !child.matches(HIDDEN))?.textContent?.length ?? 0,
+        has: [...one.children].find((child) => !child.matches(FORMS))?.textContent?.length ?? 0,
       }));
 
   const measured = () =>
@@ -775,6 +782,13 @@ describe('the review of a resend', () => {
     },
     15_000,
   );
+
+  it('keeps Send over the foot by the frame, however short a screen reader leaves the page', () => {
+    Object.assign(device, { frame: 742, seen: 200 });
+    open('resend');
+
+    expect(there(`${REVIEW}.card`).contains(there(SEND))).toBe(false);
+  });
 
   it('keeps no room where the card would be taller than what is in sight', async () => {
     const least = () => rooms().map((one) => one.least);
