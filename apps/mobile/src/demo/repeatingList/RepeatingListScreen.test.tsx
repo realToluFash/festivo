@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { GUEST_NAME_MAXIMUM } from '@soirely/domain';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
+import { Platform } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { fieldName, refusedName } from '../../kit/fields.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { Language } from '../replyBy/replyByWords.ts';
 import { RepeatingListScreen } from './RepeatingListScreen.tsx';
@@ -188,6 +191,15 @@ const typeName = (name: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, name);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+const onAndroid = (check: () => void) => {
+  const was = Platform.OS;
+  Object.assign(Platform, { OS: 'android' });
+  try {
+    check();
+  } finally {
+    Object.assign(Platform, { OS: was });
+  }
+};
 const inDraft = () => at('draft')?.textContent ?? '';
 
 it.each([
@@ -220,6 +232,54 @@ it.each([
     expect(at('companions.undo')?.textContent).toBe(`${named}${undo}`);
   },
 );
+
+it.each([
+  ['en', 'Companion’s full name', 'of'],
+  ['es', 'Nombre completo del acompañante', 'de'],
+  ['fr', 'Nom complet de l’accompagnant', 'sur'],
+  ['pt', 'Nome completo do acompanhante', 'de'],
+] as const)('says a companion’s place in their sheet in %s', (language, label, of) => {
+  const field = () => sheet('companion.name')?.getAttribute('aria-label');
+  draw('companions', 'many', language);
+  press('companion.1');
+  expect(field()).toBe(`${label}, 2 ${of} 3`);
+  tap(sheet('companion.cancel'));
+
+  press('companions.row.0.remove');
+  press('companion.0');
+  expect(field()).toBe(`${label}, 1 ${of} 2`);
+  tap(sheet('companion.cancel'));
+
+  press('companions.add');
+  expect(field()).toBe(`${label}, 3 ${of} 3`);
+});
+
+it('names a companion’s field by an unseen label with their place on Android', () => {
+  onAndroid(() => {
+    draw('companions', 'many', 'en');
+    press('companion.1');
+    const named = sheet('companion.name')?.getAttribute('aria-labelledby') ?? '';
+    expect(document.getElementById(named)?.textContent).toBe('Companion’s full name, 2 of 3');
+  });
+});
+
+it('keeps a companion’s place in the name of a refused field on Android', () => {
+  draw('companions', 'many', 'en');
+  press('companion.1');
+  typeName('Z'.repeat(GUEST_NAME_MAXIMUM + 1));
+  act(() => {
+    sheet('companion.name')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  });
+  const field = sheet('companion.name');
+  expect(field?.dataset.wrong).toBe('true');
+  const named = fieldName('android', field?.getAttribute('aria-label') ?? undefined, {
+    placeholder: field?.getAttribute('placeholder') ?? undefined,
+  });
+  expect(refusedName('android', named, { word: 'Invalid', line: null })).toEqual({
+    accessibilityLabel: 'Companion’s full name, 2 of 3, Invalid',
+    accessibilityLabelledBy: undefined,
+  });
+});
 
 it('keeps Undo at nine through a cancelled sheet, and gives back the name, needs and place', () => {
   draw('companions', 'full', 'en');

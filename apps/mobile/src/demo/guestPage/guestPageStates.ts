@@ -1,5 +1,6 @@
 import type { GuestDetails } from '@soirely/api-client';
 
+import type { EditStart } from '../editGuest/editGuestStates.ts';
 import type { Start } from '../guestList/guestListRules.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { type Phase, type Seat, type Stands, sinceStart } from './guestPageRules.ts';
@@ -154,6 +155,8 @@ export interface PageStart {
   arrives: ((guest: GuestDetails) => GuestDetails) | null;
   /** Send reminder is open over it, with that state’s words typed. */
   reminds: WriteState | null;
+  /** How Edit opens, where the link opens it. */
+  edit: EditStart | null;
 }
 
 const AT: Readonly<Record<string, string>> = {
@@ -167,7 +170,8 @@ const AT: Readonly<Record<string, string>> = {
   'Isabel Carvalho': 'Ifeanyi Obi',
 };
 
-function on(guest: string, part: Partial<PageStart> = {}): PageStart {
+/** One guest’s page as a link opens it. */
+export function pageOf(guest: string, part: Partial<PageStart> = {}): PageStart {
   return {
     guest,
     companion: null,
@@ -189,9 +193,12 @@ function on(guest: string, part: Partial<PageStart> = {}): PageStart {
     record: {},
     arrives: null,
     reminds: null,
+    edit: null,
     ...part,
   };
 }
+
+const on = pageOf;
 
 const reopenedByHost = (guest: GuestDetails): GuestDetails => ({
   ...guest,

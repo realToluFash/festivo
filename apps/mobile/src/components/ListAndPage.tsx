@@ -35,7 +35,7 @@ export interface ListAndPageSpacing {
   phone: StyleProp<ViewStyle>;
   phonePage?: StyleProp<ViewStyle>;
   tabletPortrait: StyleProp<ViewStyle>;
-  /** Around the heading and both columns on a tablet on its side. */
+  /** Around the heading and both columns on a tablet on its side; inside the scroll of a list with no page, which runs to the card's edges (sc-223541). */
   landscape: ViewStyle & { paddingHorizontal: number };
   /** Each column's content on a tablet on its side. */
   column: StyleProp<ViewStyle>;
@@ -67,7 +67,7 @@ export type ListAndPageProps<Item = never> = {
   pageKey: string;
   /** Wherever the two show one at a time, whether the page shows in place of the list. */
   pageInFront: boolean;
-  /** Nothing to put in the page, so on a tablet on its side the list takes the full width. */
+  /** Nothing to put in the page, so on a tablet on its side the list takes the full width, its heading scrolling with it. */
   pageless?: boolean;
   /** The page's own back, the header's on a phone included; Android's Back and iOS's swipe from the left edge run it too wherever the page is in front. `revealsList: false` when it leads elsewhere, so the swipe shows no list under the page. */
   back: {
@@ -148,14 +148,16 @@ export function ListAndPage<Item = never>({
   const split = landscape && !pageless;
   const inColumn = landscape && settingsColumn;
   const ruled = split && !inColumn ? spacing.ruled : undefined;
-  const bare = inColumn || ruled != null;
-  const headingAbove = landscape && !inColumn && !headingInList;
+  const bare = inColumn || ruled != null || pageless;
+  const headingAbove = split && !inColumn && !headingInList;
   const takesBack = pageTakesBack(kind, pageInFront);
   useSystemBack(takesBack, back.onPress);
   const swipe = useEdgeSwipeBack(takesBack, back.onPress);
   const listUnder = swipe.dragging && back.revealsList !== false;
   const column = landscape
-    ? spacing.column
+    ? pageless
+      ? [spacing.landscape, spacing.column]
+      : spacing.column
     : kind === 'phone'
       ? spacing.phone
       : spacing.tabletPortrait;

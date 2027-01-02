@@ -307,7 +307,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: 12,
   },
-  ownLine: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
+  // No flexGrow: Yoga takes a row's only child that grows and shrinks as 0 wide, so the row would never wrap.
+  ownLine: { flexShrink: 1, flexBasis: 'auto' },
   atEnd: { marginLeft: 'auto' },
   rowStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   link: {

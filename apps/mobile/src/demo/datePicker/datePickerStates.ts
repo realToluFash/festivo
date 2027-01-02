@@ -37,7 +37,7 @@ const STARTS = {
   'event-date': { form: 'newEvent', begins: () => ({}) },
   'event-date-long-title': {
     form: 'newEvent',
-    begins: (speech) => ({ title: timesIn(speech, BUENOS_AIRES) }),
+    begins: (speech) => ({ title: timesIn(speech, BUENOS_AIRES) ?? '' }),
   },
   'event-date-long-city': { form: 'newEvent', begins: () => ({}), draft: LONG_CITY },
   'event-date-longest-day': {

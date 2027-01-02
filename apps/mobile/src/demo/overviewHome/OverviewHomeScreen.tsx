@@ -510,7 +510,7 @@ function aboutCards(
           <Detail
             edits={edits}
             glyph="coin"
-            label="Currency"
+            label={event.currencyLabel ?? 'Currency'}
             value={event.currency}
             to="about-currency"
             ways={ways}
