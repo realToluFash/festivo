@@ -334,6 +334,9 @@ describe('a send that is refused', () => {
       messages: [],
     });
     expect(run(refused, { do: 'edit' }).missed).toBeNull();
+    const unsent = run({ ...refused, refusals: 1 }, CONFIRM);
+    expect(unsent).toMatchObject({ refused: true, missed: { goesAt: GOES_AT } });
+    expect(run(unsent, { do: 'edit' }).missed).toBeNull();
     expect(first(run(refused, later))).toMatchObject({ state: 'scheduled', goesAt: GOES_AT });
   });
 

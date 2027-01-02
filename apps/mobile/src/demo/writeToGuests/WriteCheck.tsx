@@ -69,9 +69,11 @@ export function CheckSheet({
   const { t } = speech;
   const { layout, tell } = useShell();
   const { top, bottom } = useSafeAreaInsets();
-  const { attempt, missed } = flow;
+  const { attempt } = flow;
+  const missed = flow.missed?.passed ? null : flow.missed;
   const waits = attempt?.state === 'waiting';
-  const arrival = useArrival(covered || attempt != null || missed != null);
+  const [ledElsewhere] = useState(attempt != null || missed != null);
+  const arrival = useArrival(covered || ledElsewhere);
   const time = useRef<TextHandle>(null);
   const status = useRef<ViewInstance>(null);
   const body = useRef<BodyHandle>(null);
@@ -137,7 +139,7 @@ export function CheckSheet({
   const showFocused = (view: ViewInstance | null) => {
     if (!led.current) body.current?.show(view);
   };
-  useAttemptSaid(flow, { time, status, later }, (view) => {
+  useAttemptSaid({ attempt, missed }, { time, status, later }, (view) => {
     led.current = true;
     moveFocus(view);
     led.current = false;

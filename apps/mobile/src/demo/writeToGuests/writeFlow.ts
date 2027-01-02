@@ -394,7 +394,12 @@ function cancel(flow: Flow, id: string): Flow {
 /** What a press of Send, Schedule or Save that is refused leaves: where it was pressed, with everything written. */
 function refusal(flow: Flow): Flow | null {
   return flow.refusals > 0
-    ? { ...flow, refusals: flow.refusals - 1, refused: true, missed: null }
+    ? {
+        ...flow,
+        refusals: flow.refusals - 1,
+        refused: true,
+        missed: flow.missed && { ...flow.missed, passed: true },
+      }
     : null;
 }
 

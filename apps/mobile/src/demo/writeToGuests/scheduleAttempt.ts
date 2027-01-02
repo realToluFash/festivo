@@ -28,6 +28,8 @@ export interface Attempt {
 export interface Missed {
   why: 'offline' | 'refused';
   goesAt: string;
+  /** A Send was refused since: the check says that instead, and only the time is kept. */
+  passed?: true;
 }
 
 const TOO_LATE_HOURS = 48;
