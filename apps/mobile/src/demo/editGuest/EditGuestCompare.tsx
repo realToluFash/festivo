@@ -3,13 +3,14 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { NameText } from '../../components/SummaryRows.tsx';
 import { addressRuns } from '../../kit/addressBreaks.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { fieldLabel } from '../addGuest/guestFormRules.ts';
 import { useSpeech } from '../addingGuests/AddingGuestsSpeech.tsx';
 import type { Say } from '../addingGuests/addingGuestsWords.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
-import { PillWords, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { type Compared, type Side, chosenOf, valueLines } from './editGuestRules.ts';
 import { editSays } from './editGuestWords.ts';
@@ -135,8 +136,7 @@ export function Compare({ form, field }: { form: EditForm; field: Compared }) {
 
 /** An address wraps at the size of the one typed above it, so the two can be compared. */
 function Saved({ children }: { children: string }) {
-  const address = addressRuns(children);
-  if (address == null)
+  if (addressRuns(children) == null)
     return (
       <Wording size={15} line={1.35}>
         {children}
@@ -144,9 +144,13 @@ function Saved({ children }: { children: string }) {
     );
 
   return (
-    <Words size={15} line={1.35}>
-      {address.join('\u200b')}
-    </Words>
+    <NameText
+      name={children}
+      size={15}
+      wholeLines={1.35}
+      accessible={false}
+      style={{ color: tokens.colorInk }}
+    />
   );
 }
 
