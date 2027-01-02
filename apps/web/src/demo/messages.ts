@@ -4360,6 +4360,8 @@ export interface Inbox {
   done: readonly ConvoId[];
   doneAt: Partial<Record<ConvoId, string>>;
   answers: Partial<Record<GuestId | 'unknown', readonly Answer[]>>;
+  /** What is typed and not sent in each guest's reply box, kept while the host is elsewhere. */
+  replies?: Readonly<Record<string, string>>;
   /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
   answered?: readonly GuestId[];
   /** Answered guests who have written again since: how many answers their new message comes after. */
@@ -5837,6 +5839,11 @@ export function isGuest(id: ConvoId): id is GuestId {
   return (GUEST_IDS as readonly string[]).includes(id);
 }
 
+/** The key of a reply box's unsent words: an unknown sender's are the matched guest's, so matching another never shows them. */
+export function replyAt(inbox: Pick<Inbox, 'matched'>, id: GuestId | 'unknown'): string {
+  return id === 'unknown' ? `unknown:${inbox.matched ?? ''}` : id;
+}
+
 /** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
 export function answeredOf(inbox: Pick<Inbox, 'answered'>, id: ConvoId): boolean {
   return isGuest(id) && (inbox.answered ?? []).includes(id);
@@ -6508,6 +6515,7 @@ export type Change =
   | { kind: 'done'; id: ConvoId; at: string }
   | { kind: 'waiting'; id: ConvoId }
   | AnswerChange
+  | { kind: 'reply'; id: GuestId | 'unknown'; text: string }
   | { kind: 'told'; id: GuestId | 'unknown' }
   | { kind: 'compose'; draft: Draft }
   | { kind: 'draft'; draft: Partial<Draft> }
@@ -7574,9 +7582,15 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         balance: held ? inbox.balance : inbox.balance - credits,
         answers: { ...inbox.answers, [change.id]: [...(inbox.answers[change.id] ?? []), answer] },
+        replies: { ...inbox.replies, [replyAt(inbox, change.id)]: '' },
         ...(answered == null ? {} : { answered }),
       };
     }
+    case 'reply':
+      return {
+        ...inbox,
+        replies: { ...inbox.replies, [replyAt(inbox, change.id)]: change.text },
+      };
     case 'told':
       return {
         ...inbox,
@@ -7957,12 +7971,29 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 /** The inbox as it was left, so the sidebar's count and a return to Messages keep it. */
 let kept: Inbox | null = null;
 
+/** Replies still on their way. Messages opened again reads the kept inbox before the page it replaces has landed them. */
+const onTheirWay = new Map<AnswerChange['id'], AnswerChange>();
+
 export function keepInbox(inbox: Inbox): void {
   kept = inbox;
 }
 
 export function keptInbox(): Inbox {
-  return kept ?? seedOf(null);
+  return [...onTheirWay.values()].reduce(changed, kept ?? seedOf(null));
+}
+
+export function startAnswer(answer: AnswerChange): void {
+  onTheirWay.set(answer.id, answer);
+}
+
+export function endAnswer(id: AnswerChange['id']): void {
+  onTheirWay.delete(id);
+}
+
+/** Lands every reply still on its way in the kept inbox, as the host leaves Messages. */
+export function landAnswers(): void {
+  kept = keptInbox();
+  onTheirWay.clear();
 }
 
 /** The Automatic messages card as it was left, so a draft stays a draft, and a live event live, on a return to Messages. */
@@ -7989,6 +8020,7 @@ export function madeLiveHere(): boolean {
 
 export function resetInbox(): void {
   kept = null;
+  onTheirWay.clear();
   keptAuto = null;
   wasDraft = false;
   shortcutsOn = true;

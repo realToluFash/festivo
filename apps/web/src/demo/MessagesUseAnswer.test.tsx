@@ -14,13 +14,24 @@ const WAIT = { timeout: 8000 };
 const USE = { name: 'Use an answer' };
 const PARKING = PUBLISHED[0]!;
 
-async function messages(state: string): Promise<void> {
+const AT = '/demo/events/evt-wed-4/messages';
+
+async function messages(state: string | null, locale?: string) {
+  const query = [state && `state=${state}`, locale && `locale=${locale}`].filter(Boolean);
   const router = createMemoryRouter(routes, {
-    initialEntries: [`/demo/events/evt-wed-4/messages?state=${state}`],
+    initialEntries: [query.length === 0 ? AT : `${AT}?${query.join('&')}`],
   });
 
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
+  return router;
+}
+
+async function openGuest(name: string): Promise<HTMLElement> {
+  const list = screen.getByRole('region', { name: 'Messages' });
+
+  fireEvent.click(within(list).getByText(name));
+  return screen.findByRole('log', { name }, WAIT);
 }
 
 const field = () => screen.getByRole('textbox', { name: 'Your answer' }) as HTMLTextAreaElement;
@@ -65,11 +76,6 @@ describe('Use an answer at a desk (sc-224271)', () => {
 
   it('lands a reply once, wherever the host goes while it is sending', SLOW, async () => {
     await messages('useAnswerDraft');
-    const list = screen.getByRole('region', { name: 'Messages' });
-    const openGuest = async (name: string) => {
-      fireEvent.click(within(list).getByText(name));
-      return screen.findByRole('log', { name }, WAIT);
-    };
 
     fireEvent.change(field(), { target: { value: 'Ask for Sam at the gate' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -86,6 +92,101 @@ describe('Use an answer at a desk (sc-224271)', () => {
     expect(within(thread).getAllByText('Ask for Sam at the gate')).toHaveLength(1);
     expect(field().value).toBe('');
     expect(field().readOnly).toBe(false);
+  });
+
+  it('lands a reply once when Messages opens again while it is sending', SLOW, async () => {
+    const router = await messages('useAnswerDraft');
+
+    fireEvent.change(field(), { target: { value: 'Ask for Sam at the gate' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await act(() => router.navigate(AT));
+
+    const thread = await openGuest('Lucía Ortega');
+
+    await later(2000);
+    expect(within(thread).getAllByText('Ask for Sam at the gate')).toHaveLength(1);
+    expect(field().value).toBe('');
+
+    await act(() => router.navigate('/demo/events'));
+    await act(() => router.navigate(AT));
+    expect(
+      within(await openGuest('Lucía Ortega')).getAllByText('Ask for Sam at the gate'),
+    ).toHaveLength(1);
+  });
+
+  it.each([null, 'useAnswerDraft'])(
+    'keeps each guest’s unsent words while the host is elsewhere, at %s',
+    SLOW,
+    async (state) => {
+      const router = await messages(state);
+
+      await openGuest('Lucía Ortega');
+      fireEvent.change(field(), { target: { value: 'For Lucía alone' } });
+      await openGuest('Kwame Mensah');
+      expect(field().value).toBe('');
+      fireEvent.change(field(), { target: { value: 'For Kwame alone' } });
+      await openGuest('Lucía Ortega');
+      expect(field().value).toBe('For Lucía alone');
+      await openGuest('Kwame Mensah');
+      expect(field().value).toBe('For Kwame alone');
+
+      await act(() => router.navigate('/demo/events'));
+      await act(() => router.navigate(AT));
+      await openGuest('Lucía Ortega');
+      expect(field().value).toBe('For Lucía alone');
+    },
+  );
+
+  it.each(['the button', 'the keys'])(
+    'sends nothing over 10,000 characters, by %s, then sends once at 10,000',
+    SLOW,
+    async (way) => {
+      await messages('useAnswerFits');
+      const send = () =>
+        way === 'the keys'
+          ? fireEvent.keyDown(field(), { key: 'Enter', ctrlKey: true })
+          : fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const fits = `${field().value}\nÉ`;
+      const thread = screen.getByRole('log', { name: 'Lucía Ortega' });
+      const before = thread.textContent;
+
+      fireEvent.change(field(), { target: { value: `${fits}X` } });
+      send();
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Shorten the message to 10,000 characters or fewer.',
+      );
+      await later(1700);
+      expect(field().value).toBe(`${fits}X`);
+      expect(field().readOnly).toBe(false);
+      expect(thread.textContent).toBe(before);
+
+      fireEvent.change(field(), { target: { value: fits } });
+      expect(screen.queryByRole('alert')).toBeNull();
+      send();
+      send();
+      await later(1700);
+      expect(thread.textContent?.split('É')).toHaveLength(2);
+      expect(field().value).toBe('');
+    },
+  );
+
+  it.each([
+    ['en', 'Answer added to your draft. Nothing has been sent.'],
+    ['es', 'Se ha añadido la respuesta al borrador. No se ha enviado nada.'],
+    ['fr', 'La réponse a été ajoutée à votre brouillon. Rien n’a été envoyé.'],
+    ['pt', 'A resposta foi adicionada ao rascunho. Não foi enviado nada.'],
+  ])('says an answer went in, in its own language: %s', SLOW, async (locale, words) => {
+    await messages('useAnswerPicker', locale);
+    fireEvent.click((await screen.findAllByRole('menuitem', {}, WAIT))[0]!);
+    expect((await screen.findByText(words, {}, WAIT)).closest('[lang]')?.getAttribute('lang')).toBe(
+      locale,
+    );
+  });
+
+  it('calls the event finished where its box says so', SLOW, async () => {
+    await messages('closedEnded');
+    expect(screen.getAllByText('Finished').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Live/)).toBeNull();
   });
 
   it('follows the arrow keys, and Escape goes back to the draft as it was', SLOW, async () => {

@@ -71,6 +71,7 @@ export function useAnswerWords() {
     ...words,
     lang,
     over: over(new Intl.NumberFormat(NUMBERS[lang]).format(MESSAGE_MAXIMUM)),
+    tooLong: t('eventMessages.messageTooLong', { lng: lang, count: MESSAGE_MAXIMUM }),
     tryAgain: t('eventMessages.tryAgain', { lng: lang }),
   };
 }

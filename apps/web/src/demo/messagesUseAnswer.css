@@ -38,10 +38,33 @@
   left: 0;
   width: 440px;
   max-width: calc(100vw - 48px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radiusInset);
+}
+
+.mg-use-list {
+  min-height: 0;
   overflow-y: auto;
   padding: var(--spaceXs);
-  border-radius: var(--radiusInset);
+  border-radius: inherit;
   outline: none;
+}
+
+.mg .mg-use-for {
+  display: none;
+}
+
+/* Reflowed, the menu can cover the conversation's head, so it says whose reply this is. */
+@media (width <= 640px) {
+  .mg .mg-use-for {
+    display: block;
+    flex: none;
+    padding: var(--spaceMd) var(--spaceLg) var(--spaceXs);
+    color: var(--colorInk);
+    font: 700 15px/1.3 var(--fontFamily);
+    overflow-wrap: anywhere;
+  }
 }
 
 .mg-use-row {

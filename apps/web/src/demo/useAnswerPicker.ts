@@ -30,12 +30,12 @@ export function useAnswerPicker({
   onText: (text: string) => void;
   /** Focus to the reply box: at the draft's end after a pick, else where the caret was. */
   onBox: (toEnd: boolean) => void;
-  say: (words: string) => void;
+  say: (words: string, lang: string) => void;
 }) {
   const words = useAnswerWords();
   const [offered, setOffered] = useState(false);
   const [picker, setPicker] = useState<Picker | null>(null);
-  const [note, setNote] = useState<'over' | 'gone' | null>(
+  const [note, setNote] = useState<'over' | 'tooLong' | 'gone' | null>(
     starts && state === 'useAnswerOver' ? 'over' : null,
   );
   const opening = useRef(0);
@@ -112,8 +112,15 @@ export function useAnswerPicker({
       }
       setNote(null);
       onText(next);
-      say(words.added);
+      say(words.added, words.lang);
       onBox(true);
+    },
+    /** Whether the draft is past what Send takes: said above the box, and nothing goes. */
+    stopsSend(): boolean {
+      if (replyFits(text)) return false;
+      setNote('tooLong');
+      onBox(true);
+      return true;
     },
     typed: () => setNote(null),
   };

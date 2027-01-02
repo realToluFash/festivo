@@ -20,7 +20,8 @@ export interface InboxApi {
   going: Partial<Record<AnswerChange['id'], AnswerChange>>;
   sendAnswer: (answer: AnswerChange, said: string) => void;
   tell: Tell;
-  say: (words: string) => void;
+  /** `lang` where the words are not in the page's language. */
+  say: (words: string, lang?: string) => void;
   focus: (key: string) => void;
   mesh: Mesh;
   keys: boolean;

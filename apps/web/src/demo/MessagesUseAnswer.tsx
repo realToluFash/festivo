@@ -20,14 +20,15 @@ export function AnswerNote({ picker }: { picker: AnswerPicker }) {
   const { note, words } = picker;
 
   if (note == null) return null;
+  const over = note !== 'gone';
 
   return (
     <p
-      className={note === 'over' ? 'mg-use-note is-over' : 'mg-use-note'}
-      role={note === 'over' ? 'alert' : 'status'}
+      className={over ? 'mg-use-note is-over' : 'mg-use-note'}
+      role={over ? 'alert' : 'status'}
       lang={words.lang}
     >
-      <Glyph name={note === 'over' ? 'warn' : 'info'} size={15} weight={2.2} />
+      <Glyph name={over ? 'warn' : 'info'} size={15} weight={2.2} />
       {words[note]}
     </p>
   );
@@ -38,11 +39,12 @@ function rowsIn(panel: HTMLElement | null): HTMLElement[] {
 }
 
 /** The action on its own row above the box, and the menu it opens upwards. */
-export function UseAnswer({ picker: use }: { picker: AnswerPicker }) {
+export function UseAnswer({ picker: use, name }: { picker: AnswerPicker; name: string }) {
   const { words, picker } = use;
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const open = picker != null;
   const kind = picker?.kind;
 
@@ -59,7 +61,7 @@ export function UseAnswer({ picker: use }: { picker: AnswerPicker }) {
         ? rowsIn(panel.current)[0]
         : kind === 'failed'
           ? panel.current.querySelector<HTMLElement>('button')
-          : panel.current;
+          : list.current;
 
     first?.focus();
   }, [kind]);
@@ -122,51 +124,56 @@ export function UseAnswer({ picker: use }: { picker: AnswerPicker }) {
         {words.use}
       </button>
       {picker != null && (
-        <div
-          ref={panel}
-          id={`${id}-panel`}
-          className="mg-pop mg-use-panel"
-          role={picker.kind === 'list' ? 'menu' : 'group'}
-          aria-label={words.use}
-          tabIndex={-1}
-        >
-          {picker.kind === 'loading' && (
-            <p className="mg-use-loading" role="status">
-              <span className="mg-spin" aria-hidden="true" />
-              {words.loading}
-            </p>
-          )}
-          {picker.kind === 'failed' && (
-            <div className="mg-use-failed">
-              <p role="alert">
-                <Glyph name="warn" size={15} weight={2.2} />
-                {words.failed}
+        <div ref={panel} className="mg-pop mg-use-panel">
+          <p className="mg-use-for" dir="auto">
+            {name}
+          </p>
+          <div
+            ref={list}
+            id={`${id}-panel`}
+            className="mg-use-list"
+            role={picker.kind === 'list' ? 'menu' : 'group'}
+            aria-label={words.use}
+            tabIndex={-1}
+          >
+            {picker.kind === 'loading' && (
+              <p className="mg-use-loading" role="status">
+                <span className="mg-spin" aria-hidden="true" />
+                {words.loading}
               </p>
-              <button type="button" className="button" onClick={use.again}>
-                {words.tryAgain}
-              </button>
-            </div>
-          )}
-          {picker.kind === 'list' &&
-            picker.pairs.map((pair, at) => (
-              <button
-                key={pair.question}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className="mg-use-row"
-                aria-labelledby={`${id}-q${at}`}
-                aria-describedby={`${id}-a${at}`}
-                onClick={() => use.pick(pair)}
-              >
-                <span id={`${id}-q${at}`} className="mg-use-question" dir="auto">
-                  {pair.question}
-                </span>
-                <span id={`${id}-a${at}`} className="mg-use-answer" dir="auto">
-                  {pair.answer}
-                </span>
-              </button>
-            ))}
+            )}
+            {picker.kind === 'failed' && (
+              <div className="mg-use-failed">
+                <p role="alert">
+                  <Glyph name="warn" size={15} weight={2.2} />
+                  {words.failed}
+                </p>
+                <button type="button" className="button" onClick={use.again}>
+                  {words.tryAgain}
+                </button>
+              </div>
+            )}
+            {picker.kind === 'list' &&
+              picker.pairs.map((pair, at) => (
+                <button
+                  key={pair.question}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="mg-use-row"
+                  aria-labelledby={`${id}-q${at}`}
+                  aria-describedby={`${id}-a${at}`}
+                  onClick={() => use.pick(pair)}
+                >
+                  <span id={`${id}-q${at}`} className="mg-use-question" dir="auto">
+                    {pair.question}
+                  </span>
+                  <span id={`${id}-a${at}`} className="mg-use-answer" dir="auto">
+                    {pair.answer}
+                  </span>
+                </button>
+              ))}
+          </div>
         </div>
       )}
     </div>

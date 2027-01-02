@@ -49,6 +49,7 @@ import {
   isFixedThread,
   answeredOf,
   isGuest,
+  replyAt,
   isSched,
   listed,
   many,
@@ -661,7 +662,7 @@ function GuestThread({
           name={name}
           toldBy={toldBy}
           canAlso={guest?.canAlso ?? []}
-          typed={isUseAnswerState(state) && answeredOf(inbox, id) ? '' : typedOf(state, id)}
+          typed={typedOf(state, id)}
           kase={kase}
           state={state}
         />
@@ -762,12 +763,16 @@ function AnswerBox({
   const reasonId = useId();
   const reason = closedOf(state);
   const whyOff = reason == null ? undefined : reasonId;
-  const [text, setText] = useState(onItsWay?.text ?? typed);
+  const text = onItsWay?.text ?? inbox.replies?.[replyAt(inbox, id)] ?? typed;
+  const setText = (next: string) => act({ kind: 'reply', id, text: next });
   const [by, setBy] = useState<Channel>(onItsWay?.by ?? toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
   const stop = useSendingStopped('composer', `answer:${id}`);
   const fail = useFailOnce(state, 'answer');
   const field = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const sent = inbox.answers[id] ?? [];
+  const lastSent = `${sent.length} ${sent.at(-1)?.stage}`;
   const [landing, setLanding] = useState<{ toEnd: boolean } | null>(null);
   const use = useAnswerPicker({
     state,
@@ -795,6 +800,11 @@ function AnswerBox({
     box.setSelectionRange(box.value.length, box.value.length);
     box.scrollTop = box.scrollHeight;
   }, [landing]);
+
+  useEffect(() => {
+    if (form.current?.contains(document.activeElement) !== true) return;
+    form.current.scrollIntoView?.({ block: 'nearest' });
+  }, [lastSent]);
 
   useLayoutEffect(() => {
     const box = field.current;
@@ -851,7 +861,7 @@ function AnswerBox({
 
   function send(event?: FormEvent): void {
     event?.preventDefault();
-    if (blank || sending) return;
+    if (blank || sending || use.stopsSend()) return;
     if (stop.confirm()) {
       focus(STOPPED_FOCUS);
       return;
@@ -891,7 +901,6 @@ function AnswerBox({
   }
 
   function emptied(): void {
-    setText('');
     use.typed();
     setClosed(false);
   }
@@ -903,7 +912,7 @@ function AnswerBox({
   }
 
   return (
-    <form className="mg-answer" onSubmit={send}>
+    <form ref={form} className="mg-answer" onSubmit={send}>
       <StoppedAbove stop={stop} />
       {closed && reason == null && <WindowClosed again={refusal == null} />}
       {reason != null ? (
@@ -986,7 +995,7 @@ function AnswerBox({
         </p>
       )}
       <AnswerNote picker={use} />
-      {use.offered && whyOff == null && !sending && <UseAnswer picker={use} />}
+      {use.offered && whyOff == null && !sending && <UseAnswer picker={use} name={name} />}
       <div className="mg-answer-row">
         <textarea
           ref={field}
