@@ -240,3 +240,55 @@ describe.each([
     }
   });
 });
+
+it.each([
+  ['countryCode', ['Albania', 'Brazil', 'France', 'Nigeria', 'Zambia']],
+  ['currency', ['Angolan Kwanza', 'Euro', 'Mexican Peso', 'Nigerian Naira', 'Zambian Kwacha']],
+] as const)(
+  'goes to the first %s match once an unmatched search is deleted',
+  (field, [first, ...others]) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const names = [first, ...others];
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+
+    try {
+      act(() =>
+        root.render(
+          <PickerList
+            field={field}
+            choices={names.map((name) => ({ code: name, name }))}
+            search="Search"
+            testID="organisation.picker"
+            value={names[4]!}
+            onChoose={() => {}}
+          />,
+        ),
+      );
+      const results = () => host.querySelector('[data-testid="results"]');
+      const input = host.querySelector('input')!;
+      const type = (value: string) =>
+        act(() => {
+          input.value = value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+
+      type('zzqq');
+      expect(results()).toBeNull();
+
+      type('');
+      expect(results()?.textContent).toBe(names.join(', '));
+      expect(results()?.getAttribute('data-initial-scroll-index')).toBe('2');
+
+      scrollToOffset.mockClear();
+      type('an');
+      expect(results()?.textContent?.startsWith(first)).toBe(true);
+      expect(results()?.hasAttribute('data-initial-scroll-index')).toBe(false);
+      expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 0, animated: false });
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  },
+);
