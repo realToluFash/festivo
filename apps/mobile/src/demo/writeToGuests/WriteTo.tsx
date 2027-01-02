@@ -309,6 +309,7 @@ export function ToPicker({
                   on={to.kind === 'filter'}
                   word={story(t, 'filter')}
                   line={to.kind === 'filter' ? null : story(t, 'filterLine')}
+                  lineAcross
                   chevron={to.kind !== 'filter'}
                   onPress={() => {
                     filter(filtered);
@@ -342,6 +343,7 @@ function PickRow({
   mark,
   word,
   line,
+  lineAcross = false,
   end,
   chevron = false,
   onPress,
@@ -353,6 +355,8 @@ function PickRow({
   mark?: ReactNode;
   word: string;
   line?: string | null;
+  /** The line has the card's whole width, under the tick and the chevron too: in Spanish it needs all of it on a small phone. */
+  lineAcross?: boolean;
   end?: string;
   chevron?: boolean;
   onPress: () => void;
@@ -360,6 +364,12 @@ function PickRow({
 }) {
   const stacked = useStacked();
   const tick = useMarkSize(19);
+  const across = lineAcross && line != null;
+  const under = line != null && (
+    <Words size={13} line={1.4} ink={INK2}>
+      {line}
+    </Words>
+  );
 
   return (
     <Pressable
@@ -371,7 +381,7 @@ function PickRow({
       testID={testID}
     >
       {!first && <Between inset={WORDS_AT} />}
-      <View style={[styles.pick, tall && styles.pickTall]}>
+      <View style={[styles.pick, tall && styles.pickTall, across && styles.pickOverLine]}>
         <View style={styles.tick}>
           {on && <KitMark name="tick" size={tick} ink={tokens.colorAccent} weight={2.6} />}
         </View>
@@ -381,11 +391,7 @@ function PickRow({
             <Words size={17} line={1.3} weight={on ? 'semibold' : 'medium'}>
               {word}
             </Words>
-            {line != null && (
-              <Words size={13} line={1.4} ink={INK2}>
-                {line}
-              </Words>
-            )}
+            {!lineAcross && under}
           </View>
           {end != null && (
             <Words size={17} line={1.3} ink={INK2} figures style={!stacked && styles.whole}>
@@ -395,6 +401,7 @@ function PickRow({
         </View>
         {chevron && <Chevron />}
       </View>
+      {across && <View style={styles.lineAcross}>{under}</View>}
     </Pressable>
   );
 }
@@ -851,6 +858,8 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
   },
   pickTall: { minHeight: 53 },
+  pickOverLine: { minHeight: 0, paddingBottom: 0 },
+  lineAcross: { paddingHorizontal: 12, paddingBottom: 8 },
   tick: { width: 20, marginRight: 0, alignItems: 'center' },
   whole: { flexShrink: 0 },
   pickWords: {

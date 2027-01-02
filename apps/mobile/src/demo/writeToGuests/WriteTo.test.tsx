@@ -167,7 +167,7 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
 }));
 vi.mock('../guestList/GuestListParts.tsx', () => ({ ReplyMark: () => null }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
-  Chevron: () => null,
+  Chevron: () => <i data-testid="chevron" />,
   Dots: () => null,
   Words: Drawn,
   useMarkSize: (size: number) => size,
@@ -410,6 +410,15 @@ describe('naming an audience at ordinary text', () => {
     expect(new Set(heard).size).toBe(2);
     expect(window.scrolledTo).toEqual([]);
   });
+});
+
+it('keeps the line of Filter guests out of the row its chevron narrows', () => {
+  act(() => root.render(<Picker key="all" to={{ kind: 'preset', preset: 'all' }} />));
+  const filter = find('demo.write.audience.filter');
+  const row = filter?.querySelector('[data-testid="chevron"]')?.parentElement;
+
+  expect(row?.textContent).toBe('Filter guests…');
+  expect(filter?.textContent).toBe('Filter guests…By reply, group, invitation or contact details');
 });
 
 describe('See who with few names', () => {
