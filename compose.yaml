@@ -452,6 +452,9 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       target: serve
+      # The commit the QA tooling built this from, so `status` can say what the web container serves.
+      labels:
+        org.soirely.web-commit: ${SOIRELY_WEB_COMMIT:-unknown}
     environment:
       # From the BROWSER, not from inside this network. `api` resolves in here
       # and nowhere in the user's browser, and that mistake produces a client

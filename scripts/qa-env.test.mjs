@@ -122,6 +122,7 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  webBuildState,
   rebuildCommands,
   SCHEDULER_OFF,
   rerunHints,
@@ -5864,6 +5865,15 @@ describe('the harness in .qa/bin', () => {
 
   it('removes a worker the checked-out compose.yaml no longer names', () => {
     expect(REBUILD).toContain('--remove-orphans');
+  });
+
+  describe('the web build commit', () => {
+    it('says current, stale, or unrecorded', () => {
+      expect(webBuildState('f9d2336969aa', 'f9d2336969aabbcc').kind).toBe('current');
+      expect(webBuildState('0123456789', 'f9d2336969aabbcc').kind).toBe('stale');
+      expect(webBuildState('unknown', 'f9d2336969').kind).toBe('unrecorded');
+      expect(webBuildState(null, 'f9d2336969').kind).toBe('unrecorded');
+    });
   });
 
   describe('the rebuild', () => {

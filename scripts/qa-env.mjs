@@ -1888,6 +1888,26 @@ export function rebuildCommands(services, standing = []) {
   ];
 }
 
+// The commit a web container was built from, against the one checked out. A label that is
+// missing (an older commit's compose.yaml) is not a mismatch; a different one is a stale build.
+export function webBuildState(built, head) {
+  if (!built || built === 'unknown' || built === '<no value>') return { kind: 'unrecorded' };
+  return head.startsWith(built) || built.startsWith(head)
+    ? { kind: 'current', built }
+    : { kind: 'stale', built };
+}
+
+function webBuiltFrom(root) {
+  const id = capture('docker', ['compose', 'ps', '-aq', 'web'], { cwd: root })?.split('\n')[0];
+  if (!id) return null;
+  return capture('docker', [
+    'inspect',
+    '-f',
+    '{{index .Config.Labels "org.soirely.web-commit"}}',
+    id,
+  ]);
+}
+
 export function testerOf(worktree) {
   const match = /^soirely-qa(\d*|-lan)$/.exec(basename(worktree));
   if (!match) return null;
@@ -2605,6 +2625,16 @@ export function databaseCommands(console_, afterMigrations, keepData, redis = fa
   ];
 }
 
+function webBuiltLine(root, state) {
+  const built = webBuiltFrom(root);
+  const head = capture('git', ['rev-parse', 'HEAD'], { cwd: root }) ?? '';
+  const result = webBuildState(built, head);
+  if (result.kind === 'current') return `built from ${result.built.slice(0, 10)}`;
+  if (result.kind === 'stale')
+    return `STALE: built from ${result.built.slice(0, 10)}, checked out ${head.slice(0, 10)}`;
+  return 'build commit not recorded';
+}
+
 function status() {
   const root = qaWorktree();
   const state = existsSync(join(root, '.qa/state.json'))
@@ -2627,7 +2657,7 @@ function status() {
 QA environment, tester ${CONFIG.tester} — ${root}
   Checked out  ${state.label ?? '?'} — ${head ?? 'no worktree'}
   API          ${CONFIG.urls.api}   ${health === '200' ? 'answering' : 'NOT answering'}${CONFIG.browserHost ? `\n  API, browser ${CONFIG.browser.api}` : ''}
-  Web          ${CONFIG.urls.web}
+  Web          ${CONFIG.urls.web}   ${webBuiltLine(root, state)}
   App          ${CONFIG.urls.metro}   (node .qa/bin/qa-env.mjs ios, or android)
   Mailpit      ${CONFIG.urls.mailpit}
   Smocker      ${CONFIG.urls.smocker}
