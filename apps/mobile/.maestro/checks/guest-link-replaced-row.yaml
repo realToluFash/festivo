@@ -1,0 +1,31 @@
+# sc-203099 qa3: one guest's Link replaced row in Invitation, from a fresh open. Vars: METRO_URL, EV, G (guest id), NAME (the words that find them), SHOT, ORIENT, ROW (true when a row is expected), LINE (its words, when given).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- retry:
+    maxRetries: 3
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=guests
+      - extendedWaitUntil: { visible: { id: 'guests.search' }, timeout: 20000 }
+      - tapOn: { id: 'guests.search' }
+      - eraseText: 60
+      - inputText: '${NAME}'
+      - pressKey: Enter
+      - runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
+      - extendedWaitUntil: { visible: { id: 'guests.row.${G}' }, timeout: 8000 }
+      - tapOn: { id: 'guests.row.${G}' }
+      - extendedWaitUntil: { visible: { id: 'guest.${G}' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ${SHOT}-top
+- runFlow:
+    when: { true: '${ROW == "true"}' }
+    commands:
+      - scrollUntilVisible: { element: { id: 'guest.replaced' }, timeout: 20000, centerElement: true }
+      - assertVisible: { id: 'guest.replaced' }
+- runFlow:
+    when: { true: '${ROW != "true"}' }
+    commands:
+      - scrollUntilVisible: { element: { id: 'guest.replace|guest.invitation.*' }, timeout: 15000, centerElement: true, optional: true }
+      - assertNotVisible: { id: 'guest.replaced' }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: ${SHOT}-row
