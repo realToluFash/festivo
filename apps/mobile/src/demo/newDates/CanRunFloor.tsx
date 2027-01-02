@@ -7,7 +7,7 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Initials } from '../../components/Initials.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { useShell } from '../../components/settingsShell.ts';
-import { PHONE_TAB_BAR, TabBar, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR, TabBar } from '../../components/TodayCover.tsx';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
@@ -19,6 +19,7 @@ import { dayWords, timeWords } from '../overviewStages/overviewStagesRules.ts';
 import { type Told, TOLD, staged } from '../overviewStages/overviewStagesSample.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { newDatesWords } from './newDatesWords.ts';
 
 const WHO = 'Kemi Adeyemi';
@@ -46,7 +47,7 @@ export const ACCESS = `Can run the floor · until ${dayWords(TO_SUNDAY.slice(0, 
 /** The Overview of somebody with no access to Guests, before the event and with no shift on it (D3, D7): who they are and what they may do, and nothing of the guests. */
 export function CanRunFloorScreen({ language }: { language: Language }) {
   return (
-    <EventsShell>
+    <EventsShell uplifted>
       <Page language={language} />
     </EventsShell>
   );
@@ -61,7 +62,7 @@ function Page({ language }: { language: Language }) {
   const event = useMemo(() => staged(floorTold()), []);
   const phone = layout === 'phone';
   const side = layout === 'landscape';
-  const foot = tabBarFoot(insets.bottom);
+  const foot = tabFoot(insets.bottom);
   const names = { [OVERVIEW]: t('eventNav.overview'), [MORE]: t('eventNav.more') };
   const signOut = t('redeem.signOut');
   const later = (what: string) => tell(`${what} is not part of this demo.`);

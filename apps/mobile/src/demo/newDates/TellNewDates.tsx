@@ -166,7 +166,12 @@ function TellSheet({
   const foot = (
     <View style={[styles.foot, !phone && styles.footInCard, together && styles.footWithRest]}>
       {together && (
-        <EventNamed event={event} language={language} testID="demo.tellNewDates.eventBySend" />
+        <View style={styles.toWhom} testID="demo.tellNewDates.toWhom">
+          <EventNamed event={event} language={language} testID="demo.tellNewDates.eventBySend" />
+          <Words size={15} weight="bold" figures accessible>
+            {t('eventMessages.guests', { count: guests })}
+          </Words>
+        </View>
       )}
       {cost}
       <View style={[styles.buttons, stacked && styles.buttonsStacked]}>
@@ -384,6 +389,7 @@ const styles = StyleSheet.create({
   },
   footInCard: { paddingHorizontal: tokens.space3xl, paddingBottom: 20 },
   footWithRest: { paddingHorizontal: 0, borderTopWidth: 0, paddingTop: 0 },
+  toWhom: { gap: 2 },
   cost: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   costWords: { gap: 2 },
   buttons: { flexDirection: 'row', gap: 10 },
