@@ -67,6 +67,8 @@ export interface FromList {
 export interface Visit {
   now: string | null;
   list?: FromList;
+  /** Its event was made just now, and no list of events has shown it yet. */
+  justMade?: true;
   events: Readonly<Record<string, Seen>>;
   switches: Readonly<Record<string, Switches>>;
   service: Readonly<Record<string, readonly RoomTable[]>>;

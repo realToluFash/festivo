@@ -2976,31 +2976,6 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-wed-4?state=currencyRefused',
       },
       {
-        title: 'Currency · no match',
-        what: 'zzz searched: the no-match line (sc-190508)',
-        href: '/demo/events/evt-wed-4?state=currencyNoMatch',
-      },
-      {
-        title: 'Lagos and naira',
-        what: 'Dates · Lagos, and Nigerian Naira (NGN) (sc-190508)',
-        href: '/demo/events/evt-wed-4?state=lagos',
-      },
-      {
-        title: 'Lagos · Dates',
-        what: 'Lagos (UTC+01:00); the pickers say Times in Lagos',
-        href: '/demo/events/evt-wed-4?state=lagosDates',
-      },
-      {
-        title: 'Lagos · Currency',
-        what: 'Nigerian Naira (NGN) chosen, the code once',
-        href: '/demo/events/evt-wed-4?state=lagosCurrency',
-      },
-      {
-        title: 'A zone with no city name, a code with no name',
-        what: 'Dates · Rio Gallegos, and ZWL (no longer in use) (sc-190508)',
-        href: '/demo/events/evt-wed-4?state=zoneUnlisted',
-      },
-      {
         title: 'Event name',
         what: 'The name, with its count',
         href: '/demo/events/evt-wed-4?state=name',
@@ -3114,56 +3089,6 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'New event · a venue’s zone',
         what: 'A spelling the list lacks: its city alone',
         href: '/demo/events?state=newZoneVenue',
-      },
-      {
-        title: 'New event · Lagos and naira',
-        what: 'Times in Lagos, once; Nigerian Naira (NGN) (sc-190508)',
-        href: '/demo/events?state=newLagos',
-      },
-      {
-        title: 'New event · Lagos · time zone list',
-        what: 'Lagos chosen, as the field names it',
-        href: '/demo/events?state=newLagosZone',
-      },
-      {
-        title: 'New event · Lagos · currency list',
-        what: 'Each currency by name, then its code once',
-        href: '/demo/events?state=newLagosCurrency',
-      },
-      {
-        title: 'New event · Aden · start time',
-        what: 'The picker’s title: Times in Aden',
-        href: '/demo/events?state=newAden',
-      },
-      {
-        title: 'New event · a zone with no city name',
-        what: 'The last part of its ID: Rio Gallegos',
-        href: '/demo/events?state=newZoneUnlisted',
-      },
-      {
-        title: 'New event · New York in March',
-        what: 'New York (UTC-04:00): the offset at the start, 20 March 2027',
-        href: '/demo/events?state=newNewYork',
-      },
-      {
-        title: 'New event · New York in March · time zone list',
-        what: 'Each row’s offset at the start; change it to January for UTC-05:00',
-        href: '/demo/events?state=newNewYorkZone',
-      },
-      {
-        title: 'New event · across a clock change',
-        what: '01:30 to 03:30 on 14 March 2027: the start’s UTC-05:00',
-        href: '/demo/events?state=newClockChange',
-      },
-      {
-        title: 'New event · no start yet',
-        what: 'New York (UTC-05:00): today’s offset, as Account shows it',
-        href: '/demo/events?state=newNoStart',
-      },
-      {
-        title: 'New event · no start yet · time zone list',
-        what: 'Each row at today’s offset until a start is set',
-        href: '/demo/events?state=newNoStartZone',
       },
       {
         title: 'New event · offline',
