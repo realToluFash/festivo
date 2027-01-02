@@ -52,7 +52,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Availability::STAND_IN;
     }
 
-    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987); `!long` streams slowly enough to Stop (sc-3988). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). `!draft` in Schedule puts a 30-minute speech before the schedule's dinner, or says there is none to place it before; `!draft {…}` proposes the running order its JSON gives (sc-3995). Anywhere else `!draft` proposes a message for the event it reads, with the JSON after it as the call's arguments, or a reminder to those who have not replied (sc-3994). */
+    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987); `!long` streams slowly enough to Stop (sc-3988). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). `!draft` in Schedule puts a 30-minute speech before the schedule's dinner, or says there is none to place it before; `!draft {…}` proposes the running order its JSON gives (sc-3995). Anywhere else `!draft` proposes a message for the event it reads, with the JSON after it as the call's arguments, or a reminder to those who have not replied (sc-3994). A floor plan is answered by `ScriptedFloorPlan` (sc-3996). */
     public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
     {
         $message = Str\trim($ask->lastUserMessage() ?? '');
@@ -69,6 +69,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!long' === $directive => $this->written(Str\trim(Str\repeat(self::LONG_SENTENCE, self::LONG_SENTENCES)), $writer, self::LONG_PACE_MS),
             '!seat' === $directive => $this->seat($ask),
             AssistantContext::EnquiryEvent === $ask->context => ScriptedEnquiryDraft::answer($ask),
+            AssistantContext::FloorPlan === $ask->context => ScriptedFloorPlan::answer($ask),
             '!draft' === $directive => $this->draft($ask, $argument, $writer),
             default => $this->written($this->reply($ask, $setting, $message), $writer, 0),
         };

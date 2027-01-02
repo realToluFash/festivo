@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { cityOf } from '../enquiries/TellClientModel.ts';
+import { cityIn } from '../events/readableLabels.ts';
 import { NoticeCard, SAPPHIRE } from '../guestPage/GuestPageParts.tsx';
 import { PillWords } from '../overviewStages/StageMarks.tsx';
 import type { Speech } from '../replyBy/replyByWords.ts';
@@ -126,7 +126,7 @@ export function ZoneOffer({
     <Told
       look="sapphire"
       title={said(speech, 'zoneTitle', {
-        city: cityOf(venue, speech.language),
+        city: cityIn(venue, speech.language),
         cityTime: theirs,
       })}
       line={said(speech, 'zoneLine')}

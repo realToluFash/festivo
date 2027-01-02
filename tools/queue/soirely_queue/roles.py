@@ -9,6 +9,16 @@ TRANSLATION_QUEUE = ["To Do", "Ready For Dev", "Failed Code Review", "In Progres
 # A developer's queue, rework first: findings, then a failed test, then its own build, then
 # a new story. Passed Code Review is not queued: the pull request's pass wakes the merge.
 BUILD_QUEUE = ["Failed Code Review", "Failed QA", "In Progress", "Ready For Dev"]
+# The designer's drawing is reviewed by the design lead and its demo by the demo reviewer, each
+# before the next step.
+DESIGN_REVIEW, DEMO_REVIEW, DEMO_PASSED = "Design Review", "Demo Review", "Demo Passed"
+REVIEWED_IN = {"uxr": DESIGN_REVIEW, "demo": DEMO_REVIEW}
+IN_DESIGN = ("In Design", DESIGN_REVIEW, "Design Failed", "Design Passed",
+             "In Demo", DEMO_REVIEW, "Demo Failed", DEMO_PASSED)
+# The designer's own queue, what came back from review first. Demo Passed is not in it: sq
+# moves the story on once its demo has merged (`actions.hand_over_demos`).
+DESIGN_QUEUE = ["Failed QA", "Demo Failed", "Design Failed", "Design Passed", "In Demo",
+                "In Design", "Needs Design"]
 # The roles that may run more than one worker (`workers` in agents.json): none uses a
 # stack, so a second worker needs only a checkout of its own. The lead reviews each pull
 # request in a worktree of its own (review.py).
@@ -86,8 +96,15 @@ ROLES = {
     # The designer is rarely quiet for its heartbeat, so a story left in Needs Design after
     # its one offer would wait for good: `sweepOverdue` minutes after its last sweep it
     # sweeps ahead of its comments, busy or not (sc-102245).
-    "ux": {"skill": "soirely-designer", "queue": ["Failed QA", "Needs Design"],
+    "ux": {"skill": "soirely-designer", "queue": DESIGN_QUEUE,
            "filter": not_translation, "heartbeat": 120, "sweeps": True, "sweepOverdue": 240},
+    # The design lead reads each round from a folder of images, not the board, so it is not
+    # `background` and may run on Codex.
+    "uxr": {"skill": "soirely-design-lead", "queue": [DESIGN_REVIEW],
+            "filter": not_translation, "heartbeat": 30},
+    # The demo reviewer runs the demo itself: a bundler, a web server and a simulator's driver.
+    "demo": {"skill": "soirely-demo-reviewer", "queue": [DEMO_REVIEW],
+             "filter": not_translation, "heartbeat": 30, "memoryMax": "8G"},
     # `background`: the worker runs as `claude --bg`, which has the Artifact tool the design
     # is read with.
     **{role: {"skill": "soirely-developer", "queue": BUILD_QUEUE,
@@ -148,7 +165,7 @@ ROLES = {
 }
 
 QUEUE_STATES = sorted({state for role in ROLES.values() for state in role["queue"]}
-                      | {"In Review"})
+                      | {"In Review", DEMO_PASSED})
 
 
 def invoke(role):
@@ -215,6 +232,15 @@ DESIGN_BRANCH = "ux/"
 DEMO = ("apps/mobile/src/demo/", "apps/mobile/app/demo/", "apps/web/src/demo/")
 
 
+# The epics whose design goes to the owner and never to ux: Soirely guest app. Nothing on
+# their stories wakes ux, which drew the same screens twice when it did.
+OWNER_DRAWS = (221885,)
+
+
+def owner_draws(story):
+    return bool(story) and story.get("epic_id") in OWNER_DRAWS
+
+
 def is_design_branch(branch):
     return (branch or "").startswith(DESIGN_BRANCH)
 
@@ -265,7 +291,7 @@ MAY = {
     "note": EVERYONE,
     "permission-ask": EVERYONE,
     "claim": DEVS + TESTERS,
-    "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "ops"),
+    "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "uxr", "demo", "ops"),
     "label": DEVS + TESTERS + LINGUISTS + ("pm", "cd", "ops"),
     "edit": LINGUISTS + ("pm", "ux", "cd", "bm", "legal", "mkt"),
     "new-story": DEVS + LINGUISTS + ("pm", "cd", "ops"),
@@ -277,6 +303,7 @@ MAY = {
     "archive": ("pm",),
     "to-draw": ("ux",),
     "drawn": ("ux",),
+    "not-drawn": ("ux",),
     "report": TESTERS,
     "unclaim": TESTERS + DEVS,
     "unhold": ("pm",),
@@ -310,7 +337,13 @@ MOVES = {
     # In Progress: a story handed over with no pull request or red checks is not ready.
     "lead": {"In Progress": ("In Review",), "Passed Code Review": ("In Review",),
              "Failed Code Review": ("In Review", "Passed Code Review")},
-    "ux": {"Ready For Dev": ("Needs Design",), WAITING: ("Needs Design",)},
+    # Ready For Dev from Design Passed is a story with no demo of its own to build.
+    "ux": {"In Design": ("Needs Design", "Design Failed"), DESIGN_REVIEW: ("In Design",),
+           "In Demo": ("Design Passed", "Demo Failed", "Needs Design"),
+           DEMO_REVIEW: ("In Demo",), "Ready For Dev": ("Design Passed", DEMO_PASSED),
+           WAITING: ("Needs Design", "In Design", "Design Failed", "In Demo", "Demo Failed")},
+    "uxr": {"Design Passed": (DESIGN_REVIEW,), "Design Failed": (DESIGN_REVIEW,)},
+    "demo": {DEMO_PASSED: (DEMO_REVIEW,), "Demo Failed": (DEMO_REVIEW,)},
     "qa": {"In QA": ("Ready For QA", "In QA"), "Passsed QA": ("In QA",),
            "Failed QA": ("In QA",)},
     # From review too: a developer's pull request on the ticket can leave it there.

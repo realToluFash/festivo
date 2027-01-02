@@ -20,14 +20,18 @@ import {
   type PlanKey,
   SOLO_METER,
   TODAY,
+  overFree,
   periodEndAfter,
   renewalAfter,
 } from './comparePlans.ts';
+import { CEILING } from './eventCeiling.ts';
 import type { LegalLang } from './legal.ts';
 
 /** sc-3935's states, drawn on sc-3934's Plan and billing (qa2, #122771). */
 export const PLAN_CHANGE_STATES = [
   'compare',
+  'compare_event_full',
+  'compare_events_mixed',
   'talk_sent',
   'talk_repeat',
   'price_off',
@@ -255,6 +259,13 @@ function startOf(state: PlanChangeState, now: number, window: WindowKey = 'gb'):
     renews: PERIOD_END,
     meter: ENTERPRISE_METER,
   };
+  const comparesOver = (people: readonly number[]): Start => ({
+    ...onEnterprise,
+    plan: 'free',
+    downgraded: true,
+    meter: { ...ENTERPRISE_METER, overPeople: overFree(people) },
+    compare: true,
+  });
   const freeEnterprise = toFree(onEnterprise, 'month');
   const freeEnterpriseYearly = toFree(onEnterprise, 'year');
   const cooling = (on: Start, period: Period = 'month'): Start => {
@@ -272,6 +283,10 @@ function startOf(state: PlanChangeState, now: number, window: WindowKey = 'gb'):
   switch (state) {
     case 'compare':
       return { ...base, compare: true };
+    case 'compare_event_full':
+      return comparesOver([CEILING]);
+    case 'compare_events_mixed':
+      return comparesOver([101, CEILING]);
     case 'talk_sent':
       return { ...base, compare: true, talk: { lastAt: now - 60_000, say: 'thanks' } };
     case 'talk_repeat':

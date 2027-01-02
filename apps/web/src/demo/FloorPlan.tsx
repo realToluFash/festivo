@@ -5,6 +5,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Ask, type Tell } from '../components/SettingsParts.tsx';
 import { focusWhenFree, useHandOver } from '../layers.ts';
 import { Sparkle, useAssistantShared } from './AssistantPanel.tsx';
+import { spent } from './assistantDraft.ts';
 import { AW } from './assistantPanel.ts';
 import {
   type Floor,
@@ -15,7 +16,6 @@ import {
   FP,
   GOOD,
   LEFT_OUT_FR,
-  PRICE,
   REFUSED,
   UNDO_MS,
   acceptThings,
@@ -23,11 +23,15 @@ import {
   broughtBack,
   canPropose,
   chargedWords,
+  clearWords,
   costWords,
+  creditsCharged,
   discardThings,
   isOpen,
+  outWords,
   proposalCleared,
   psay,
+  shortWords,
   startedAgain,
   summary,
   thingLine,
@@ -44,7 +48,7 @@ import { Icon } from './SeatingGlyph.tsx';
 import './assistantPanel.css';
 import '../routes/app/events/seatAssist.css';
 import './seatAssist.css';
-import './floorPlan.css';
+import '../routes/app/events/floorPlan.css';
 
 const percent = new Intl.NumberFormat('en-GB', { style: 'percent' });
 const f = (value: number) => Math.round(value * 10) / 10;
@@ -270,11 +274,17 @@ function CreditsWay({ floor, tell }: { floor: Floor; tell: Tell }) {
   );
 }
 
+function Cost({ floor, className = 'fp-cost' }: { floor: Floor; className?: string }) {
+  const words = costWords(floor.allowance);
+
+  return words == null ? null : <p className={className}>{words}</p>;
+}
+
 function Short({ floor, tell }: { floor: Floor; tell: Tell }) {
   return (
     <>
-      <p className="fp-cost">{costWords(floor.credits)}</p>
-      <Trouble title={FP.short} line={psay(FP.shortLine, { n: PRICE, m: floor.credits })} />
+      <Cost floor={floor} />
+      <Trouble title={FP.short} line={shortWords(floor.allowance.credits)} />
       <CreditsWay floor={floor} tell={tell} />
     </>
   );
@@ -282,9 +292,10 @@ function Short({ floor, tell }: { floor: Floor; tell: Tell }) {
 
 function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => void; tell: Tell }) {
   const id = useId();
-  const { step, credits } = floor;
+  const { step, allowance } = floor;
   const handOver = useHandOver();
-  const cost = <p className="fp-cost">{costWords(credits)}</p>;
+  const priced = costWords(allowance) != null;
+  const cost = <Cost floor={floor} />;
   const press = (next: FloorStep) => {
     go(next);
     handOver(cardStart);
@@ -300,12 +311,14 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
       {step.at === 'idle' && (
         <>
           <p className="fp-lead">{FP.lead}</p>
-          {credits >= PRICE ? (
+          {!spent(allowance) ? (
             <>
-              <div>
-                {cost}
-                <p className="fp-small">{FP.whenCharged}</p>
-              </div>
+              {priced && (
+                <div>
+                  {cost}
+                  <p className="fp-small">{FP.whenCharged}</p>
+                </div>
+              )}
               <div
                 className="fp-drop"
                 onDragOver={(event) => event.preventDefault()}
@@ -338,7 +351,8 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
           <div>
             {cost}
             <p className="fp-small">
-              {FP.whenCharged} {FP.kept}
+              {priced && `${FP.whenCharged} `}
+              {FP.kept}
             </p>
           </div>
           <div className="fp-acts">
@@ -356,7 +370,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
               {psay(FP.uploading, { percent: percent.format(step.percent) })}
             </p>
             <progress className="fp-bar" max={1} value={step.percent} aria-label={step.file.name} />
-            <p className="fp-small">{FP.notCharged}</p>
+            {priced && <p className="fp-small">{FP.notCharged}</p>}
           </div>
           <div className="fp-acts">
             <button
@@ -403,7 +417,7 @@ function AskCard({ floor, go, tell }: { floor: Floor; go: (step: FloorStep) => v
       {step.at === 'outOfCredits' && (
         <>
           <FileRow file={step.file} onRemove={reset} />
-          <Trouble title={FP.out} line={psay(FP.outLine, { n: PRICE, m: credits })} />
+          <Trouble title={FP.short} line={outWords(allowance.credits)} />
           {cost}
           <CreditsWay floor={floor} tell={tell} />
         </>
@@ -529,7 +543,7 @@ function ProposalCard({ floor }: { floor: Floor }) {
   const { set } = useSeating();
   const handOver = useHandOver();
   const id = useId();
-  const { proposal, credits } = floor;
+  const { proposal } = floor;
 
   if (proposal == null) return null;
   const { rows, leftOut } = proposal;
@@ -544,7 +558,7 @@ function ProposalCard({ floor }: { floor: Floor }) {
         <p className="fp-small">
           {rows.length === 0 ? FP.nothingToAddLine : psay(FP.leftOutCount, { n: leftOut.length })}
         </p>
-        <p className="fp-cost">{chargedWords(proposal.charged, credits)}</p>
+        <p className="fp-cost">{chargedWords(proposal.charge)}</p>
       </div>
       {open.length > 0 && (
         <div className="sa-card-acts">
@@ -598,14 +612,16 @@ function focusInput(): void {
   focusWhenFree(input);
 }
 
-/** Start again's question while an item is undecided (Decided, 29 Dec): what the proposal cost is its own charge, not today's price. */
+/** Start again's question while an item is undecided (Decided, 29 Dec): what the proposal used is its own charge, not today's price. */
 export function ClearProposalAsk() {
   const { ui, set } = useSeating();
+  const charge = ui.floor?.proposal?.charge;
 
+  if (charge == null) return null;
   return (
     <Ask
       title={FP.clearAsk}
-      line={psay(FP.clearLine, { credits: ui.floor?.proposal?.charged ?? 0 })}
+      line={clearWords(charge)}
       keep={FP.keepIt}
       go={FP.discard}
       onKeep={() => set((now) => ({ ...now, asking: null }))}
@@ -642,8 +658,7 @@ export function FloorAside({
   useLayoutEffect(() => {
     const row = body.current?.querySelector<HTMLElement>(`[data-row="${scrollTo ?? ''}"]`);
 
-    if (body.current != null && row != null)
-      body.current.scrollTop = row.offsetTop - body.current.offsetTop - 12;
+    if (body.current != null && row != null) body.current.scrollTop = row.offsetTop - 12;
   }, [scrollTo, open]);
 
   const go = (next: FloorStep) =>
@@ -760,7 +775,9 @@ export function FloorAside({
                 ) : (
                   <>
                     <p>{psay(FP.nothingSeen, { file: file.name })}</p>
-                    <p className="fp-cost">{chargedWords(0, floor.credits)}</p>
+                    <p className="fp-cost">
+                      {chargedWords(creditsCharged(0, floor.allowance.credits))}
+                    </p>
                   </>
                 )}
                 <p className="ap-looked">
@@ -775,12 +792,12 @@ export function FloorAside({
         )}
       </div>
       <footer className="ap-foot">
-        {answered && free && floor.credits < PRICE && (
+        {answered && free && spent(floor.allowance) && (
           <div className="fp-short">
             <Short floor={floor} tell={tell} />
           </div>
         )}
-        {answered && free && floor.credits >= PRICE && (
+        {answered && free && !spent(floor.allowance) && (
           <div className="sa-chips">
             <div className="sa-chip-row">
               <button
@@ -795,7 +812,7 @@ export function FloorAside({
                 {FP.title}
               </button>
             </div>
-            <p className="sa-cost">{costWords(floor.credits)}</p>
+            <Cost floor={floor} className="sa-cost" />
           </div>
         )}
         {floor.question != null && (

@@ -228,6 +228,11 @@ function checks(sent: { line: string; body: unknown }[]) {
   return sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/check');
 }
 
+/** Send's own checks, without the ones that count who can be reached. */
+function sendChecks(sent: { line: string; body: unknown }[]) {
+  return checks(sent).filter(({ body }) => 'again' in (body as object));
+}
+
 describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
   const guestsPath = 'GET /api/events/ev_1/messages/guests';
   const previewPath = 'GET /api/events/ev_1/messages/preview/';
@@ -468,6 +473,7 @@ describe('The invitation in New message (sc-3971)', () => {
     const cover = page.querySelector('.mg-page-cover');
     expect(cover?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
     expect(cover?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
+    expect(cover?.querySelector('.mg-page-when')?.textContent).toBe('Fri, Nov 15 · 18:00');
     expect(within(page).getByText('Dress code: sunset.')).toBeTruthy();
   });
 
@@ -503,7 +509,7 @@ describe('The invitation in New message (sc-3971)', () => {
       within(check).getByRole('checkbox', { name: 'WhatsApp' }).getAttribute('aria-checked'),
     ).toBe('false');
     expect(within(check).getByText('Texts use 4 credits. Credits after sending: 96.')).toBeTruthy();
-    expect(checks(sent)[0]?.body).toEqual({
+    expect(sendChecks(sent)[0]?.body).toEqual({
       audience: 'conditions',
       conditions: [{ type: 'notInvited' }],
       channels: ['email', 'sms'],
@@ -577,7 +583,7 @@ describe('The invitation in New message (sc-3971)', () => {
       'WhatsApp reaches 1 of 2 · 1 has a US number',
     );
     expect(screen.getByTestId('instead-of-sms').textContent).toBe('1 by WhatsApp instead of SMS');
-    expect(checks(sent)[0]?.body).toMatchObject({
+    expect(checks(sent).at(-1)?.body).toMatchObject({
       channels: ['email', 'sms', 'whatsapp'],
       kind: 'invitation',
     });
@@ -1005,7 +1011,6 @@ describe('The invitation in New message (sc-3971)', () => {
 
   it('sends a note of 10,000 characters, and refuses one more with no check, focus on the note and the text kept', async () => {
     const sent = inviting();
-    const sendChecks = () => checks(sent).filter(({ body }) => 'again' in (body as object));
 
     const box = await screen.findByRole('textbox', { name: /^Note for your guests/u });
     fireEvent.change(box, { target: { value: 'a'.repeat(10001) } });
@@ -1014,14 +1019,14 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(await screen.findByText('Shorten the note to 10,000 characters or fewer.')).toBeTruthy();
     expect(document.activeElement).toBe(note());
     expect(note().value).toHaveLength(10001);
-    expect(sendChecks()).toHaveLength(0);
+    expect(sendChecks(sent)).toHaveLength(0);
 
     fireEvent.change(note(), { target: { value: 'a'.repeat(10000) } });
     expect(screen.queryByText('Shorten the note to 10,000 characters or fewer.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
-    expect(sendChecks()).toHaveLength(1);
+    expect(sendChecks(sent)).toHaveLength(1);
   });
 
   it('names who already has their invitation, Leave them out chosen, and counts again on Send again', async () => {
@@ -1066,7 +1071,7 @@ describe('The invitation in New message (sc-3971)', () => {
     fireEvent.click(within(check).getByRole('radio', { name: 'Send again' }));
 
     expect(await within(check).findByRole('button', { name: 'Send to 3 people' })).toBeTruthy();
-    expect(checks(sent).at(-1)?.body).toMatchObject({ again: true });
+    expect(sendChecks(sent).at(-1)?.body).toMatchObject({ again: true });
   });
 
   it('offers no choice when everyone in it already has their invitation, and Send sends it again', async () => {
@@ -1110,7 +1115,7 @@ describe('The invitation in New message (sc-3971)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() =>
-      expect(checks(sent).at(-1)?.body).toMatchObject({
+      expect(sendChecks(sent).at(-1)?.body).toMatchObject({
         audience: 'chosen',
         guestIds: ['g_ada'],
         kind: 'invitation',
@@ -1359,8 +1364,13 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
   const channel = (name: string) =>
     within(screen.getByRole('alertdialog')).getByRole('checkbox', { name });
 
+  const checkFocused = () =>
+    waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('check'));
+
   async function checkOverHeldPreview() {
     const held = new Map<string, () => void>();
+    let counting: Promise<void> | null = null;
+    let counted!: () => void;
     const answers = Object.fromEntries(
       PEOPLE.map(({ id, name }) => [
         `GET /api/events/ev_1/messages/preview/${id}`,
@@ -1381,12 +1391,23 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
 
         return json({ count: guests.length, conditions, guests });
       },
+      'POST /api/events/ev_1/messages/check': () =>
+        counting?.then(() => json(CHECK)) ?? json(CHECK),
     });
 
     await waitFor(() => expect(held.has('g_ada')).toBe(true));
     fireEvent.change(note(), { target: { value: 'Parking is behind the hall.' } });
+    counting = new Promise((resolve) => {
+      counted = resolve;
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    // The check takes the focus as it counts and again once counted: the second must land here, not in the test.
+    await checkFocused();
+    note().focus();
+    counting = null;
+    counted();
     await screen.findByRole('button', { name: 'Send to 2 people' });
+    await checkFocused();
 
     return { sent, letThrough: (id: string) => act(async () => held.get(id)!()), held };
   }
@@ -1400,12 +1421,12 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
       ['g_chidi', /^Coming/u],
     ] as const) {
       if (to != null) {
-        const before = checks(sent).length;
+        const before = sendChecks(sent).length;
         if (screen.queryByRole('radio', { name: to }) == null)
           fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
         fireEvent.click(await screen.findByRole('radio', { name: to }));
         await waitFor(() => expect(held.has(id)).toBe(true));
-        await waitFor(() => expect(checks(sent).length).toBeGreaterThan(before));
+        await waitFor(() => expect(sendChecks(sent).length).toBeGreaterThan(before));
         await waitFor(() =>
           expect(
             screen.getByRole('button', { name: 'Send to 2 people' }).getAttribute('aria-disabled'),
@@ -1443,7 +1464,6 @@ describe('An invitation’s preview that loads after its send check opens (sc-20
 
   it('leaves the page where it is when nothing in the check has the focus', async () => {
     const { letThrough } = await checkOverHeldPreview();
-    await waitFor(() => expect(document.activeElement?.getAttribute('data-focus')).toBe('check'));
     note().focus();
     scrolled.mockClear();
     await letThrough('g_ada');

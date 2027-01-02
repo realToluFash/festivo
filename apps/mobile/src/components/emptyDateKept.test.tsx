@@ -107,7 +107,7 @@ vi.mock('../demo/enquiries/FromEnquiryParts.tsx', () => ({ useFromEnquiry: () =>
 vi.mock('../demo/enquiries/AssistantDraft.tsx', () => ({ useAssistant: () => null }));
 vi.mock('../demo/coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
 vi.mock('../demo/overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
-vi.mock('../demo/datePicker/CalendarScroll.tsx', () => ({
+vi.mock('./datePicker/CalendarScroll.tsx', () => ({
   Covers: () => null,
   Edges: () => null,
   useScrolled: () => ({ moveTo: () => undefined }),
@@ -117,7 +117,10 @@ vi.mock('./OfflineScrollHold.tsx', () => ({}));
 vi.mock('./EventMesh.tsx', () => ({ EventMesh: () => null }));
 vi.mock('./focusedFieldInSight.ts', () => ({ useFocusedFieldInSight: () => undefined }));
 vi.mock('./keyboardWatch.ts', () => ({}));
-vi.mock('../zoneCities.ts', () => ({ useZoneTitle: () => () => '' }));
+vi.mock('../zoneCities.ts', () => ({
+  useDateTitle: () => (title: string) => ({ title }),
+  useZoneTitle: () => () => '',
+}));
 vi.mock('./PhoneCountryRow.tsx', () => ({ PhoneCountryRow: () => null }));
 vi.mock('./ReadOnlyRefusal.tsx', () => ({ ReadOnlyRefusalLayer: () => null }));
 vi.mock('../motion.ts', () => ({}));

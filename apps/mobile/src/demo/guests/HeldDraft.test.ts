@@ -39,6 +39,6 @@ describe('Add guest’s draft while the matched guest’s details are open (sc-2
       screen.indexOf('const band ='),
     );
     expect(overlays).not.toMatch(/<AddGuest\b/u);
-    expect(screen.match(/<\/EventFrame>\s*\{addForm\}/gu)).toHaveLength(2);
+    expect(screen.match(/<\/EventFrame>\s*\{forms\}/gu)).toHaveLength(2);
   });
 });

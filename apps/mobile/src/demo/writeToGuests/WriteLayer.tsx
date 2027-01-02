@@ -25,6 +25,7 @@ import { useKeysUp, useWindowKeysCover } from '../../components/keyboardWatch.ts
 import { fullWindow } from '../../components/messages/conversationScrollRules.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import { StayingBar } from '../../components/StayingBar.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
@@ -36,6 +37,8 @@ import { popoverLeft } from './popoverLeft.ts';
 import { START_CLEAR, stepInto } from './stepInto.ts';
 import { type Rests, useRest } from './useRest.ts';
 import { NUDGE } from './wholeRows.ts';
+
+export { StayingBar };
 
 export const SHEET_TOP = 6;
 
@@ -101,7 +104,6 @@ export function useKeysAtFoot(short = 0): number {
   return Math.max(0, useWindowKeysCover(useWholeWindow().height, useKeysUp()) - short);
 }
 
-const BAR_ENDS = 6;
 /** Of the blank a body ends on, nobody misses what is over this. */
 const FOOT_KEPT = 25;
 
@@ -120,35 +122,6 @@ export interface BodyHandle {
   showRefused: (field: ViewInstance | null, form: ViewInstance | null) => void;
   keepPlace: () => void;
   backToPlace: () => void;
-}
-
-/** iOS's own scroll bar goes a second after it shows, and here the way on may be out of sight with nothing cut off above it. */
-export function StayingBar({
-  at: { top, room, content },
-  blank,
-  down,
-}: {
-  at: { top: number; room: number; content: number };
-  blank: number;
-  down: Animated.Value;
-}) {
-  const hidden = content - room;
-  if (room <= 0 || hidden <= blank) return null;
-  const track = room - 2 * BAR_ENDS;
-  const long = Math.max(36, (track * room) / content);
-  const translateY = down.interpolate({
-    inputRange: [0, hidden],
-    outputRange: [0, track - long],
-    extrapolate: 'clamp',
-  });
-
-  return (
-    <Animated.View
-      style={[styles.bar, { top: top + BAR_ENDS, height: long, transform: [{ translateY }] }]}
-      pointerEvents="none"
-      accessibilityElementsHidden
-    />
-  );
 }
 
 export function LayerBody({
@@ -354,6 +327,7 @@ function useStand(
   most: number,
   tall: boolean,
   dialog: number,
+  docks: number | null,
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
@@ -368,14 +342,14 @@ function useStand(
     return [styles.sheet, { maxHeight: room }, tall && { height: high }];
   }
   if (form === 'panel' || form === 'middle')
-    return layout === 'landscape' && form === 'panel'
-      ? [styles.dock, { width: DOCK, paddingTop: insets.top }]
+    return form === 'panel' && (layout === 'landscape' || docks != null)
+      ? [styles.dock, { width: docks ?? DOCK, paddingTop: insets.top }]
       : [
           styles.dialog,
           {
             width: dialog,
             marginHorizontal: (width - dialog) / 2,
-            maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
+            maxHeight: Math.min(most, height - keys - insets.top - insets.bottom - 2 * EDGE),
           },
         ];
   if (at == null) return [styles.gone];
@@ -419,9 +393,11 @@ export function Over({
   most = Infinity,
   tall = false,
   dialog = DIALOG,
+  docks = null,
   white = false,
   grabbed = true,
   covered = false,
+  beside = 'dimmed',
   onClose,
   head,
   children,
@@ -434,23 +410,29 @@ export function Over({
   tall?: boolean;
   /** How wide a panel is on an upright iPad. */
   dialog?: number;
+  /** How wide a panel is that docks at the side of an upright iPad too. */
+  docks?: number | null;
   white?: boolean;
   /** False where a phone's sheet is drawn with no handle over its title. */
   grabbed?: boolean;
   covered?: boolean;
+  /** How the page looks beside a panel docked on an iPad on its side. */
+  beside?: 'dimmed' | 'clear';
   onClose: () => void;
   head?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
   const layout = useShellLayout();
+  const clear = beside === 'clear' && form === 'panel' && layout === 'landscape';
   const phone = layout === 'phone';
   const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
-  const box = useStand(form, at, drop, keys, most, tall, dialog);
+  const box = useStand(form, at, drop, keys, most, tall, dialog, docks);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, phone, onClose);
-  const inMiddle = !phone && (form === 'middle' || (form === 'panel' && layout === 'portrait'));
+  const inMiddle =
+    !phone && (form === 'middle' || (form === 'panel' && layout === 'portrait' && docks == null));
   const lifted = form !== 'page' && (phone || inMiddle);
 
   return (
@@ -458,7 +440,7 @@ export function Over({
       covered={covered}
       style={[
         StyleSheet.absoluteFill,
-        (phone || form === 'panel' || form === 'middle') && styles.scrim,
+        (phone || form === 'panel' || form === 'middle') && !clear && styles.scrim,
       ]}
       testID={testID}
     >
@@ -527,13 +509,6 @@ const styles = StyleSheet.create({
     borderColor: LOOK.hair,
     borderRadius: 16,
     boxShadow: LOOK.layer,
-  },
-  bar: {
-    position: 'absolute',
-    right: 4,
-    width: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(60, 60, 67, 0.45)',
   },
   handle: {
     alignSelf: 'center',

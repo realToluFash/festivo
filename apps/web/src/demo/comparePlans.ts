@@ -11,10 +11,13 @@ import { freeMoveDate } from '../routes/app/settings/planChange.ts';
 import { browserZone, renewalCutoffText } from '../routes/app/settings/renewal.ts';
 import { type Currency, money } from './billing.ts';
 import { NOW_WORDS } from './cancelNow.ts';
+import { catalogueCompareWords } from './catalogueCompareWords.ts';
 import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
+import type { LegalLang } from './legal.ts';
+import { CEILING } from './eventCeiling.ts';
 import { size } from './planBillingA.ts';
 
 export type PlanKey = 'free' | 'solo' | 'agency' | 'enterprise';
@@ -225,6 +228,13 @@ export const ENTERPRISE_METER: Meter = {
   seats: 6,
   settings: ['email_domains'],
 };
+
+/** How many of the events, each given by its people, are over Free's 100. */
+export function overFree(people: readonly number[]): number {
+  const most = limitOf(CATALOGUE.free, 'peoplePerEvent') ?? Infinity;
+
+  return people.filter((one) => one > most).length;
+}
 
 /** On Solo (sc-181851): four live events and one over Free's 100 people, so Downgrade has something to say. */
 export const SOLO_METER: Meter = { liveEvents: 4, overPeople: 1, seats: 3, settings: [] };
@@ -456,11 +466,12 @@ export function answerTalk(lastAt: number | null, at: number): TalkAnswer {
   return lastAt != null && at - lastAt < TALK_WINDOW_MS ? { already: lastAt } : { sent: at };
 }
 
-export function sentWhen(sentAt: number, now: number, locale: string, lang: Lang): string {
+export function sentWhen(sentAt: number, now: number, locale: string, lang: LegalLang): string {
   const day = (at: number) => new Date(at).toDateString();
   const time = writtenTime(new Date(sentAt), locale);
   const today = day(sentAt) === day(now);
   if (lang === 'fr') return `${today ? 'aujourd’hui' : 'hier'} à ${time}`;
+  if (lang !== 'en') return time;
 
   return `${today ? 'today' : 'yesterday'} at ${time}`;
 }
@@ -472,6 +483,17 @@ export function seesPlans(as: string | null, state: string | null): boolean {
 
 type Words = (typeof COMPARE_WORDS)[Lang];
 
+const fromCatalogue = new Map<LegalLang, Words>();
+
+/** English and French as the demo words them; Spanish and Portuguese from the product's catalogue (sc-223490). */
+export function compareWords(lang: LegalLang): Words {
+  if (lang === 'en' || lang === 'fr') return COMPARE_WORDS[lang];
+  const words = fromCatalogue.get(lang) ?? catalogueCompareWords(lang, COMPARE_WORDS.en);
+  fromCatalogue.set(lang, words);
+
+  return words;
+}
+
 function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): string {
   if (amount === 'unlimited') return w.unlimited;
   if (key === 'storageGb') return size(amount * 1e9, locale);
@@ -479,8 +501,15 @@ function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): s
   return count(amount, locale);
 }
 
-export function limitCell(plan: PlanTerms, key: LimitKey, locale: string, lang: Lang): string {
-  return amountWords(plan.limits[key], key, locale, COMPARE_WORDS[lang]);
+/** What a buyer is told a plan allows: where the catalogue has no people limit, the most any event holds (sc-223959). */
+export function shownAmount(plan: PlanTerms, key: LimitKey): Amount {
+  const own = plan.limits[key];
+
+  return key === 'peoplePerEvent' && own === 'unlimited' ? CEILING : own;
+}
+
+export function limitCell(plan: PlanTerms, key: LimitKey, locale: string, lang: LegalLang): string {
+  return amountWords(shownAmount(plan, key), key, locale, compareWords(lang));
 }
 
 export function includes(plan: PlanTerms, feature: Feature): boolean {
@@ -513,9 +542,9 @@ export function priceText(
   currency: Currency,
   buyer: Buyer,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
 ): string {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   if (amount === 0) return money(0, currency, locale);
   if (buyer.withTax) return money(taxed(amount, buyer), currency, locale);
 
@@ -523,8 +552,8 @@ export function priceText(
 }
 
 /** The line under Compare plans' table: only where its prices are with tax, since a price before tax already says so. */
-export function taxLine(buyer: Buyer, lang: Lang): string | null {
-  return buyer.withTax ? COMPARE_WORDS[lang].taxIncluded[buyer.tax] : null;
+export function taxLine(buyer: Buyer, lang: LegalLang): string | null {
+  return buyer.withTax ? compareWords(lang).taxIncluded[buyer.tax] : null;
 }
 
 export interface PriceLines {
@@ -536,10 +565,10 @@ export function priceLines(
   plan: PlanTerms,
   currency: Currency,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
   buyer: Buyer = buyerOf(currency, false),
 ): PriceLines {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const month = priceText(plan.prices[currency].month, currency, buyer, locale, lang);
   if (plan.sales === 'contract') {
     return plan.fromLine
@@ -560,14 +589,14 @@ export function periodLines(
   period: Period,
   currency: Currency,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
   buyer: Buyer = buyerOf(currency, false),
 ): PriceLines {
   const price = plan.prices[currency];
   if (plan.sales === 'contract' || price.year === 0) {
     return priceLines(plan, currency, locale, lang, buyer);
   }
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   const text = priceText(price[period], currency, buyer, locale, lang);
 
   return { main: period === 'month' ? w.perMonth(text) : w.perYear(text), under: null };
@@ -588,9 +617,9 @@ export function changesFor(
   current: PlanTerms,
   meter: Meter,
   locale: string,
-  lang: Lang,
+  lang: LegalLang,
 ): string[] {
-  const w = COMPARE_WORDS[lang];
+  const w = compareWords(lang);
   if (target.key === current.key) return [w.nothing];
   const n = (value: number) => count(value, locale);
   const amount = (plan: PlanTerms, key: LimitKey) => amountWords(plan.limits[key], key, locale, w);
@@ -605,7 +634,7 @@ export function changesFor(
 
   if (down) {
     if (events != null && meter.liveEvents > events) {
-      lines.push(w.eventsOver(n(meter.liveEvents), n(events)));
+      lines.push(w.eventsOver(meter.liveEvents, n(meter.liveEvents), n(events)));
     }
     if (people != null && meter.overPeople > 0) {
       lines.push(w.peopleOver(meter.overPeople, n(meter.overPeople), n(people)));
@@ -627,7 +656,7 @@ export function changesFor(
       );
     }
     if (people == null && limitOf(current, 'peoplePerEvent') != null && meter.overPeople > 0) {
-      lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople)));
+      lines.push(w.peopleFreed(meter.overPeople, n(meter.overPeople), n(CEILING)));
     }
     const seatsWas = limitOf(current, 'seats');
     if (raised(seats, seatsWas, meter.seats)) {
@@ -723,8 +752,10 @@ export const COMPARE_WORDS = {
     } as Readonly<Record<Feature, string>>,
     changes: `What changes for ${ORG}`,
     nothing: `Nothing. This is the plan ${ORG} is on.`,
-    eventsOver: (have: string, allows: string) =>
-      `You have ${have} live events; this plan allows ${allows}. All ${have} stay live; you can’t publish another until you’re under ${allows}.`,
+    eventsOver: (n: number, have: string, allows: string) =>
+      n === 1
+        ? `You have ${have} live event; this plan allows ${allows}. It stays live; you cannot make another event live until you’re under ${allows}.`
+        : `You have ${have} live events; this plan allows ${allows}. All ${have} stay live; you cannot make another event live until you’re under ${allows}.`,
     peopleOver: (n: number, shown: string, limit: string) =>
       n === 1
         ? `1 of your events has more than ${limit} people. It keeps every guest; you can’t add more to it.`
@@ -735,10 +766,10 @@ export const COMPARE_WORDS = {
       now == null
         ? `You have ${have} live events; ${plan} allows ${allowed}. This plan has no limit.`
         : `You have ${have} live events. ${plan} allows up to ${allowed}. This plan allows up to ${now}.`,
-    peopleFreed: (n: number, shown: string) =>
+    peopleFreed: (n: number, shown: string, most: string) =>
       n === 1
-        ? '1 of your events has more than 100 people. This plan has no limit, so you can add to it again.'
-        : `${shown} of your events have more than 100 people. This plan has no limit, so you can add to them again.`,
+        ? `1 of your events has more than 100 people. Each event on this plan can have up to ${most} people, including companion places.`
+        : `${shown} of your events have more than 100 people. Each event on this plan can have up to ${most} people, including companion places.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
       `You use ${have} team seats. ${plan} allows up to ${allowed}. ${now == null ? 'This plan has no seat limit.' : `This plan allows up to ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
@@ -768,7 +799,7 @@ export const COMPARE_WORDS = {
     priceFor: 'The price for your billing address',
     priceForLine: (billing: string, shown: string) =>
       `${billing} is the country of your billing address. The prices you were looking at were for another country: ${shown}.`,
-    youPay: 'You pay',
+    youPay: (plan: string) => `You pay: ${plan}`,
     backToPlans: 'Back to plans',
     buy: (plan: string) => `Buy ${plan}`,
     buyLine: (price: string) =>
@@ -908,8 +939,10 @@ export const COMPARE_WORDS = {
     } as Readonly<Record<Feature, string>>,
     changes: `Ce qui change pour ${ORG}`,
     nothing: `Rien. ${ORG} est déjà sur ce forfait.`,
-    eventsOver: (have: string, allows: string) =>
-      `Vous avez ${have} événements actifs ; ce forfait en permet ${allows}. Les ${have} restent actifs ; vous ne pourrez pas en publier d’autre avant d’être sous ${allows}.`,
+    eventsOver: (n: number, have: string, allows: string) =>
+      n === 1
+        ? `Vous avez ${have} événement actif ; ce forfait en permet ${allows}. Il reste actif ; vous ne pourrez pas en publier d’autre avant d’être sous ${allows}.`
+        : `Vous avez ${have} événements actifs ; ce forfait en permet ${allows}. Les ${have} restent actifs ; vous ne pourrez pas en publier d’autre avant d’être sous ${allows}.`,
     peopleOver: (n: number, shown: string, limit: string) =>
       n === 1
         ? `1 de vos événements compte plus de ${limit} personnes. Il garde tous ses invités ; vous ne pourrez pas en ajouter.`
@@ -920,10 +953,10 @@ export const COMPARE_WORDS = {
       now == null
         ? `Vous avez ${have} événements actifs ; ${plan} en permet ${allowed}. Ce forfait n’a pas de limite.`
         : `Vous avez ${have} événements actifs. Le forfait ${plan} en autorise jusqu’à ${allowed}. Celui-ci en autorise jusqu’à ${now}.`,
-    peopleFreed: (n: number, shown: string) =>
+    peopleFreed: (n: number, shown: string, most: string) =>
       n === 1
-        ? '1 de vos événements compte plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.'
-        : `${shown} de vos événements comptent plus de 100 personnes. Ce forfait n’a pas de limite : vous pourrez de nouveau y ajouter des invités.`,
+        ? `1 de vos événements compte plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à ${most} personnes, places d’accompagnants comprises.`
+        : `${shown} de vos événements comptent plus de 100 personnes. Avec ce forfait, chaque événement peut compter jusqu’à ${most} personnes, places d’accompagnants comprises.`,
     seatsFreed: (have: string, allowed: string, plan: string, now: string | null) =>
       `Vous utilisez ${have} places d’équipe. Le forfait ${plan} en autorise jusqu’à ${allowed}. ${now == null ? 'Les places sont illimitées avec ce forfait.' : `Celui-ci en autorise jusqu’à ${now}.`}`,
     monthly: (now: Monthly, was: string) =>
@@ -954,7 +987,7 @@ export const COMPARE_WORDS = {
     priceFor: 'Le prix pour votre adresse de facturation',
     priceForLine: (billing: string, shown: string) =>
       `Pays de votre adresse de facturation : ${billing}. Les prix que vous regardiez étaient ceux d’un autre pays : ${shown}.`,
-    youPay: 'Vous payez',
+    youPay: (plan: string) => `Vous payez: ${plan}`,
     backToPlans: 'Retour aux forfaits',
     buy: (plan: string) => `Acheter ${plan}`,
     buyLine: (price: string) =>

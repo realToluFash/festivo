@@ -4,11 +4,10 @@ import { pickerRows } from '../zoneRow/zoneRows.ts';
 import { ListSheet } from './ListSheet.tsx';
 import { zonesIn } from './partLines.ts';
 
-/** The event's Time zone, over the part it belongs to. */
+/** The event's Time zone, over the part it belongs to: the whole list with no search, which Account and the organisation's General have (sc-190508). */
 export function ZoneSheet({
   value,
   start,
-  typed,
   speech,
   onPick,
   onClose,
@@ -16,7 +15,6 @@ export function ZoneSheet({
   value: string;
   /** Every zone says how far from UTC it is as the event starts. */
   start: Wall;
-  typed?: string | undefined;
   speech: Speech;
   onPick: (zone: string) => void;
   onClose: () => void;
@@ -27,18 +25,16 @@ export function ZoneSheet({
   return (
     <ListSheet
       title={t('eventForm.timeZone')}
-      search={t('orgGeneral.searchTimezone')}
-      found={(sought) => {
-        const rows = pickerRows(zones, value, sought, language);
-
-        return {
-          rows: rows.map(({ id, title, line }) => ({ key: id, title, line })),
-          none: rows.length === 0 ? t('timeZone.noneMatch', { typed: sought.trim() }) : null,
-        };
-      }}
+      found={() => ({
+        rows: pickerRows(zones, value, '', language).map(({ id, title, line }) => ({
+          key: id,
+          title,
+          line,
+        })),
+        none: null,
+      })}
       value={value}
       least={64}
-      typed={typed}
       speech={speech}
       onPick={onPick}
       onClose={onClose}

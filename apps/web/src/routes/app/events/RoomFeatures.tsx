@@ -8,7 +8,13 @@ import {
   type SeatingPlan,
   SEATING_LIMITS,
 } from '@soirely/api-client';
-import { FEATURE_MINIMUM_CM, keyStep, readFeatureSide, visibleLength } from '@soirely/domain';
+import {
+  FEATURE_MINIMUM_CM,
+  type FloorBox,
+  keyStep,
+  readFeatureSide,
+  visibleLength,
+} from '@soirely/domain';
 import { type TFunction } from 'i18next';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -24,7 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { CHIP_EDGE, CHIP_LINE, type Walls, chipLayout } from './featureChip.ts';
+import { CHIP_EDGE, CHIP_LINE, type Walls, chipLayout, exitChip } from './featureChip.ts';
 import { ExitGlyph } from './roomFeatureGlyphs.tsx';
 import {
   FEATURE_KIND_WORDS,
@@ -43,11 +49,11 @@ import {
 } from './roomFeatures.ts';
 import { f, rotations } from './seatingDraw.ts';
 import { type Placement } from './seatingItems.ts';
+import { featureNamesAt } from './seatingPlacing.ts';
 import { Added, Line, type PlanApi } from './SeatingParts.tsx';
 import { centimetreUnit, lengthWords, tableSizeField, tableSideWords } from './seatingUnits.ts';
 import './roomFeatures.css';
 
-const EXIT_H = 22;
 const HANDLE = 24;
 
 type Point = [number, number];
@@ -83,13 +89,11 @@ function sizeWords(
 
 function ExitChip({ t, x, y, walls }: { t: TFunction; x: number; y: number; walls: Walls }) {
   const words = t('seating.featureExit');
-  const w = visibleLength(words) * 7.2 + 40;
-  const cx = Math.min(Math.max(x, walls.x0 + w / 2 + 4), walls.x1 - w / 2 - 4);
-  const cy = Math.min(Math.max(y, walls.y0 + EXIT_H / 2 + 4), walls.y1 - EXIT_H / 2 - 4);
+  const { cx, cy, w, h } = exitChip(words, x, y, walls);
 
   return (
     <g className="rf-chip" aria-hidden="true">
-      <rect x={f(cx - w / 2)} y={f(cy - EXIT_H / 2)} width={f(w)} height={EXIT_H} rx="6" />
+      <rect x={f(cx - w / 2)} y={f(cy - h / 2)} width={f(w)} height={h} rx="6" />
       <ExitGlyph x={cx - w / 2 + 5} y={cy - 8} size={16} />
       <text x={f(cx + 12)} y={f(cy)} textAnchor="middle" dominantBaseline="central">
         {words}
@@ -154,6 +158,8 @@ export function FeatureLayer({
   chosen,
   readOnly,
   picking,
+  placing,
+  over,
   toCm,
   onChoose,
   onArrange,
@@ -168,6 +174,10 @@ export function FeatureLayer({
   readOnly: boolean;
   /** A guest is being seated: choosing a feature only says it is not a seat. */
   picking: boolean;
+  /** A new item is being placed: a press here places it, as on the floor. */
+  placing: boolean;
+  /** What stands over the features, in cm: a name it covers moves to a clear spot. */
+  over: readonly FloorBox[];
   toCm: (clientX: number, clientY: number) => Point | null;
   onChoose: (feature: RoomFeature) => void;
   onArrange: (placement: Placement) => void;
@@ -183,10 +193,14 @@ export function FeatureLayer({
   if (plan.features.length === 0) return null;
   const room = { widthCm: plan.widthCm, lengthCm: plan.lengthCm };
   const walls = { x0: ox, y0: oy, x1: ox + plan.widthCm * s, y1: oy + plan.lengthCm * s };
-  const movable = !readOnly && !picking;
+  const movable = !readOnly && !picking && !placing;
+  const features = plan.features.map((saved) =>
+    shown?.id === saved.id ? { ...saved, ...shown.at } : saved,
+  );
+  const names = featureNamesAt(t, features, over, s, room);
 
   function down(event: ReactPointerEvent<SVGElement>, feature: RoomFeature, mode: Drag['mode']) {
-    if (event.button !== 0) return;
+    if (placing || event.button !== 0) return;
     event.stopPropagation();
     dragged.current = false;
     const at = toCm(event.clientX, event.clientY);
@@ -310,8 +324,9 @@ export function FeatureLayer({
           <line className="rf-hatch-line" x1="0" y1="0" x2="0" y2="8" />
         </pattern>
       </defs>
-      {plan.features.map((saved) => {
-        const feature = shown?.id === saved.id ? { ...saved, ...shown.at } : saved;
+      {plan.features.map((saved, index) => {
+        const feature = features[index] ?? saved;
+        const [nameX, nameY] = names.get(saved.id) ?? [feature.xCm, feature.yCm];
         const cx = ox + feature.xCm * s;
         const cy = oy + feature.yCm * s;
         const w = feature.widthCm * s;
@@ -383,7 +398,7 @@ export function FeatureLayer({
                   />
                 )}
               </g>
-              <Chip t={t} feature={feature} x={cx} y={cy} walls={walls} />
+              <Chip t={t} feature={feature} x={ox + nameX * s} y={oy + nameY * s} walls={walls} />
             </g>
             {isChosen && movable && (
               <rect

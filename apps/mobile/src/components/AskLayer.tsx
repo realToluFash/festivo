@@ -117,18 +117,19 @@ export function AskLayer({
     setWidths((now) => (now[part] === width ? now : { ...now, [part]: width }));
   };
   const keepAction = (
-    <View key="keep" onLayout={laid('keep')}>
+    <View key="keep" style={stacked && styles.stacked} onLayout={laid('keep')}>
       <TextAction
         label={keep.label}
         onPress={keepAsk}
         off={keep.off ?? false}
+        ends={stacked}
         maxFontSizeMultiplier={actionScale}
         testID={keep.testID}
       />
     </View>
   );
   const confirmAction = confirm != null && (
-    <View key="confirm" onLayout={laid('confirm')}>
+    <View key="confirm" style={stacked && styles.stacked} onLayout={laid('confirm')}>
       {confirm.busy == null ? (
         <TextAction
           label={confirm.label}
@@ -137,6 +138,7 @@ export function AskLayer({
             onConfirm?.(sendingSaid);
           }}
           removes={confirm.removes ?? false}
+          ends={stacked}
           maxFontSizeMultiplier={actionScale}
           testID={confirm.testID}
         />
@@ -323,6 +325,7 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceXs,
   },
   askStack: { alignItems: 'flex-end', paddingTop: tokens.spaceXs },
+  stacked: { maxWidth: '100%' },
   busy: {
     minHeight: tokens.sizeHit,
     minWidth: tokens.sizeHit,

@@ -187,6 +187,11 @@ export function goingSectionOf(read: HowItsGoingRead, table: string): GoingSecti
   return read.sections.find((one) => one.id === id) ?? null;
 }
 
+/** Whether the Sections card counts a section: not while nobody is due there on the current course (sc-223966). */
+export function countsSection(section: Pick<GoingSection, 'due'>): boolean {
+  return section.due > 0;
+}
+
 export type ServiceView = 'going' | 'plan' | 'list' | 'team';
 
 /** With service.manage the page opens on How it's going, then on the view last chosen on this device; without it, as sc-4026 has it. */

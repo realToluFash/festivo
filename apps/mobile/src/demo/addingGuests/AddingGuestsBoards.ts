@@ -28,9 +28,17 @@ const BOARDS: Readonly<Record<Undated, readonly [title: string, what: string]>> 
     'Add guest on Android 16 or earlier',
     'What Soirely reads and what it is sent, said before the phone asks and just the same once access is given; From contacts then opens Choose people (no board)',
   ],
+  'older-android-empty': [
+    'No guests yet, on Android 16 or earlier',
+    'The same words in place of the note under From contacts, which opens Choose people without Add guest (no board)',
+  ],
   refused: [
     'Without access to contacts',
     'Android 16 or earlier: the line over it is the same, a notice says why, and the picker gives one person at a time (board 9)',
+  ],
+  'refused-empty': [
+    'No guests yet, without access to contacts',
+    'Android 16 or earlier: the same words, and From contacts opens the picker for one person (no board)',
   ],
   picker: ['The phone’s own picker', 'A place-holder: Done picks six people (board 10)'],
   'choose-people': [

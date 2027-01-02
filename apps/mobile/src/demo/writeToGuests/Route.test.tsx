@@ -30,6 +30,7 @@ import { writtenTo } from './writeFlow.ts';
 import { ASKS_MORE } from './writeSample.ts';
 import type { StateKey } from './writeStates.ts';
 import { NOT_REPLIED, writeHref } from './writeForEvent.ts';
+import { useFrameBack } from './backForTests.ts';
 
 interface Page {
   key: number;
@@ -136,6 +137,7 @@ vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteLayer.tsx', () => ({ LayerBody: Whole, Over: Whole, useSpot: () => null }));
+vi.mock('./WriteNoAccess.tsx', () => ({ NoAccess: () => null }));
 vi.mock('./WriteMessage.tsx', () => ({ MessagePage: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
 vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
@@ -149,6 +151,7 @@ vi.mock('./WriteFrame.tsx', () => ({
   useGutter: () => 0,
   WriteFrame: ({ children, ...frame }: ComponentProps<typeof WriteFrame>) => {
     seen(useContext(Here), { frame });
+    useFrameBack(frame);
 
     return children;
   },
@@ -252,8 +255,11 @@ it('Guests closes a guest’s page left open on the list, each time it is presse
   vi.useRealTimers();
 });
 
-it('Back leaves for the page the box was opened from', () => {
+it('Back is the event’s own on Messages, and leaves a reminder for the page it was opened from (sc-190507)', () => {
   at(LIST, OVERVIEW, BOX);
+  expect(box().frame.leave).toBeUndefined();
+
+  at(LIST, OVERVIEW, REMINDER);
   act(() => box().frame.leave?.());
 
   expect(names()).toEqual(['guest-list', 'overview-stages']);

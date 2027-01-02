@@ -1,6 +1,8 @@
+import type { Meter, PlanKey } from './comparePlans.ts';
 import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
+import { EVENTS } from './today.ts';
 import { BA_STATES, ORGS, baStartOf } from './billingAccount.ts';
 import { CEILING } from './eventCeiling.ts';
 import { RATES_STATES } from './messageRates.ts';
@@ -79,7 +81,7 @@ export interface Usage {
 }
 
 export interface Sample {
-  plan: 'free' | 'enterprise';
+  plan: PlanKey;
   sold: boolean;
   /** On a staff-given Enterprise trial, the day it ends (sc-147457); null otherwise. */
   trialEnds: string | null;
@@ -127,6 +129,13 @@ const FREE_USE: Usage = {
   drafts: 3,
   bytes: 1.6 * GB,
 };
+
+const ENDED_USE: Usage = { ...FREE_USE, largest: { people: 64, event: EVENTS.ireti.name } };
+
+/** sc-222725: on Free and read-only for the ended Enterprise contract's invoice. */
+export function isEnded(state: AState): boolean {
+  return state === 'invoices-contract-ended' || state === 'invoices-contract-ended-unsold';
+}
 
 const FREE_FULL: Usage = {
   liveEvents: 2,
@@ -201,6 +210,12 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, trialEnds: '2027-01-10', method: null, usage: FREE_USE, balance: 50 };
     case 'trial-13-dec':
       return { ...BASE, trialEnds: DAY_BOUNDARY, method: null, usage: FREE_USE, balance: 50 };
+    case 'invoices-contract-ended':
+      return { ...BASE, ...free, usage: ENDED_USE, standing: 'read_only' };
+    case 'invoices-contract-settled':
+      return { ...BASE, ...free, usage: ENDED_USE };
+    case 'invoices-contract-ended-unsold':
+      return { ...BASE, ...free, usage: ENDED_USE, standing: 'read_only', sold: false };
     case 'a-not-sold':
       return { ...BASE, ...free, sold: false };
     case 'a-failed':
@@ -287,9 +302,26 @@ export function sampleOf(state: AState): Sample {
   }
 }
 
+/** The page moved to a plan: a paid one always has a payment method. */
+export function movedTo(sample: Sample, plan: PlanKey): Sample {
+  return { ...sample, plan, method: plan === 'free' ? sample.method : (sample.method ?? CARD) };
+}
+
+/** The page on a plan and the counts its comparison and its questions use, so Usage never disagrees with them (sc-190495). */
+export function sampleOn(sample: Sample, plan: PlanKey, meter: Meter): Sample {
+  const { largest } = meter.overPeople > 0 ? ENTERPRISE_USE : FREE_USE;
+
+  return {
+    ...movedTo(sample, plan),
+    usage: { ...sample.usage, liveEvents: meter.liveEvents, seats: meter.seats, largest },
+  };
+}
+
 /** sc-3928's catalogue and sc-3930's ceiling. */
 export const ALLOWANCE = {
   free: { liveEvents: 2, seats: 3, people: 100, drafts: 5, storageGb: 2, credits: 50 },
+  solo: { liveEvents: 10, seats: 3, people: CEILING, drafts: 25, storageGb: 20, credits: 500 },
+  agency: { liveEvents: 30, seats: 10, people: CEILING, drafts: 50, storageGb: 50, credits: 1500 },
   enterprise: {
     liveEvents: null,
     seats: null,

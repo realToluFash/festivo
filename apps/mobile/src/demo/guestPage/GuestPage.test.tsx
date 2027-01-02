@@ -27,6 +27,7 @@ const aloud = vi.hoisted<(string | null)[]>(() => []);
 const caps = vi.hoisted(() => new Map<string | undefined, number | null>());
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
+vi.mock('../focusSettled.ts', () => ({ useFocusSettled: () => () => undefined }));
 vi.mock('../../components/Text.tsx', async () => {
   const { createContext } = await import('react');
 

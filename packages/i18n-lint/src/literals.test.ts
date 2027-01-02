@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { findLiterals } from './literals.ts';
 import { sourcesOf } from './sources.ts';
-import { exempted, LITERAL_EXEMPT, ROOT, SURFACES } from './surfaces.ts';
+import { exempted, LITERAL_EXEMPT, ROOT, SURFACES, UNTRANSLATED } from './surfaces.ts';
 
 /**
  * No user-facing text written as a literal.
@@ -14,23 +14,24 @@ import { exempted, LITERAL_EXEMPT, ROOT, SURFACES } from './surfaces.ts';
  * perfectly in English, has no key, and is simply absent in the other three
  * languages. No type error, no failing request, no log line.
  */
-describe.each(SURFACES.filter((s) => s.sources.length > 0).map((s) => [s.name, s] as const))(
-  '%s',
-  (_name, surface) => {
-    it('has no user-facing string literals', () => {
-      const offenders = sourcesOf(surface.sources)
-        .filter(({ path }) => !exempted(path))
-        .flatMap(({ path, text }) =>
-          findLiterals(path, text).map((f) => `${path}:${f.line} ${f.reason}: ${f.text}`),
-        );
+describe.each(
+  [...SURFACES, ...UNTRANSLATED]
+    .filter((s) => s.sources.length > 0)
+    .map((s) => [s.name, s] as const),
+)('%s', (_name, surface) => {
+  it('has no user-facing string literals', () => {
+    const offenders = sourcesOf(surface.sources)
+      .filter(({ path }) => !exempted(path))
+      .flatMap(({ path, text }) =>
+        findLiterals(path, text).map((f) => `${path}:${f.line} ${f.reason}: ${f.text}`),
+      );
 
-      expect(
-        offenders,
-        'Route it through t() and add the key to all four locales. If it genuinely cannot be translated, add it to LITERAL_EXEMPT in surfaces.ts with a reason.',
-      ).toEqual([]);
-    });
-  },
-);
+    expect(
+      offenders,
+      'Route it through t() and add the key to all four locales. If it genuinely cannot be translated, add it to LITERAL_EXEMPT in surfaces.ts with a reason.',
+    ).toEqual([]);
+  });
+});
 
 /**
  * An exemption that suppresses nothing is deleted.

@@ -11,6 +11,7 @@ const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx')
 
 vi.mock('react-native', async () => (await drawn()).REACT_NATIVE);
 vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('react-native-svg', () => ({ default: () => null, Path: () => null }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/Summary.tsx', () => ({}));
 vi.mock('../../components/Buttons.tsx', () => ({}));
@@ -18,6 +19,7 @@ vi.mock('../../components/Field.tsx', () => ({}));
 vi.mock('../../components/StatusMark.tsx', () => ({}));
 vi.mock('../../components/Title.tsx', async () => ({
   BodyTitle: (await drawn()).REACT_NATIVE.View,
+  GrownWords: (await drawn()).REACT_NATIVE.View,
 }));
 vi.mock('../../components/Text.tsx', async () => ({ Text: (await drawn()).REACT_NATIVE.View }));
 vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'phone' }) }));
@@ -91,4 +93,12 @@ it('lists three hosts as one sentence (sc-190515)', () => {
   );
 
   expect(host.textContent).toContain('Tunde Bakare, Adaeze Obi and Chief Obi');
+});
+
+it('draws the currency row in its form’s language, name and value (sc-190508)', () => {
+  act(() =>
+    root.render(<OverviewPageScreen page="about" shown={pageShownOf(TOLD.planning, 'fr')} />),
+  );
+
+  expect(at('currency')?.textContent).toBe('Deviselivre sterling (GBP)');
 });

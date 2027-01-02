@@ -27,6 +27,7 @@ import { type AreaBadge, type Behind, EventFrame, backToEvents } from '../events
 import { backName } from '../events/opener.ts';
 import { PinHost, PinProvider, useHoldsRow, usePinStore } from '../events/PanePin.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
+import { WindowWide } from '../events/WindowWide.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { useShell } from '../../components/settingsShell.ts';
@@ -772,7 +773,6 @@ export function GuestsScreen({
     overlay === 'android' ||
     overlay === 'review' ||
     overlay === 'pasted';
-  // Beside the frame, which is a new one each way round: inside it, turning the iPad would empty the form.
   const addForm = (adding || round > 0 || held != null) && (
     <AddGuest
       key={`add:${addRound}`}
@@ -803,9 +803,10 @@ export function GuestsScreen({
       onPickClose={() => setOverlay('add')}
     />
   );
-  const overlays = (
+  // Beside the frame, which is a new one each way round: inside it, turning the iPad would empty a form.
+  const forms = (
     <>
-      {tell?.sheet}
+      {addForm}
       {paste != null && pasteGuest != null && (
         <RecordReply
           locale={locale}
@@ -907,22 +908,6 @@ export function GuestsScreen({
           />
         </>
       )}
-      <Ask
-        open={leaving != null}
-        opener={opener}
-        title={W.discardTitle}
-        line={say.discardLine(held?.name ?? '')}
-        keep={{ label: W.keepEditing, testID: 'guests.held.keep' }}
-        confirm={{ label: W.discardChanges, removes: true, testID: 'guests.held.discard' }}
-        onKeep={backToForm}
-        onConfirm={() => {
-          setLeaving(null);
-          setHeld(null);
-          setAddRound((count) => count + 1);
-          leaving?.go();
-        }}
-        width={340}
-      />
       {(adding || round > 0 || held != null) && (
         <>
           <ChoosePeople
@@ -968,6 +953,27 @@ export function GuestsScreen({
           />
         </>
       )}
+    </>
+  );
+  const overlays = (
+    <>
+      {tell?.sheet}
+      <Ask
+        open={leaving != null}
+        opener={opener}
+        title={W.discardTitle}
+        line={say.discardLine(held?.name ?? '')}
+        keep={{ label: W.keepEditing, testID: 'guests.held.keep' }}
+        confirm={{ label: W.discardChanges, removes: true, testID: 'guests.held.discard' }}
+        onKeep={backToForm}
+        onConfirm={() => {
+          setLeaving(null);
+          setHeld(null);
+          setAddRound((count) => count + 1);
+          leaving?.go();
+        }}
+        width={340}
+      />
       {layout !== 'landscape' && (
         <ExportSheet
           key={`export:${exportRound}`}
@@ -1030,7 +1036,7 @@ export function GuestsScreen({
             )}
           </View>
         </EventFrame>
-        {addForm}
+        {forms}
       </>
     );
 
@@ -1078,7 +1084,9 @@ export function GuestsScreen({
         {whose != null ? (
           <>
             {band && (
-              <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>{band}</View>
+              <WindowWide side={layout === 'phone' ? tokens.spaceXxl : tokens.space5xl}>
+                {band}
+              </WindowWide>
             )}
             {whose}
           </>
@@ -1090,9 +1098,9 @@ export function GuestsScreen({
             {page ?? (
               <>
                 {band && (
-                  <View style={layout === 'phone' ? styles.bandPhone : styles.bandWide}>
+                  <WindowWide side={layout === 'phone' ? tokens.spaceXxl : tokens.space5xl}>
                     {band}
-                  </View>
+                  </WindowWide>
                 )}
                 {list}
               </>
@@ -1100,7 +1108,7 @@ export function GuestsScreen({
           </>
         )}
       </EventFrame>
-      {addForm}
+      {forms}
     </>
   );
 }
@@ -1124,8 +1132,6 @@ const styles = StyleSheet.create({
   listTop: { paddingTop: 22, paddingHorizontal: 20, paddingBottom: 18 },
   listUnder: { paddingTop: 0 },
   guestBody: { paddingTop: 22, paddingHorizontal: 32, paddingBottom: tokens.space6xl * 2, gap: 18 },
-  bandPhone: { marginHorizontal: -tokens.spaceXxl },
-  bandWide: { marginHorizontal: -tokens.space5xl },
   backToForm: { alignItems: 'flex-start' },
   nobody: { paddingTop: 120, alignItems: 'center' },
   pasteBelow: { gap: tokens.spaceSm },

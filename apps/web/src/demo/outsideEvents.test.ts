@@ -9,6 +9,7 @@ import {
   OUTSIDE_API,
   OUTSIDE_MEMBER_PAGE,
   OUTSIDE_PAGE,
+  OUTSIDE_SERVICE_PAGE,
   OUTSIDE_STATES,
   areasAt,
   inOrder,
@@ -84,6 +85,11 @@ describe('events from outside (sc-68438)', () => {
     ]);
   });
 
+  it.each(['Can work the floor', 'Can work the pass', 'Can run the floor'] as const)(
+    'opens Overview and Service at %s (sc-225256)',
+    (level) => expect(areasAt(level)).toEqual(['overview', 'service']),
+  );
+
   it('holds each state’s list, and opens a gone grant on the not-found page', () => {
     expect(names(outsideOf('outside-one').held)).toEqual([E2.id]);
     expect(names(outsideOf('outside-two').held)).toEqual([E2.id, E3.id]);
@@ -100,7 +106,9 @@ describe('events from outside (sc-68438)', () => {
   });
 
   it('links every state from the demo’s home', () => {
-    const linked = [...OUTSIDE_PAGE.states, ...OUTSIDE_MEMBER_PAGE.states].map((one) => one.to);
+    const linked = [OUTSIDE_PAGE, OUTSIDE_MEMBER_PAGE, OUTSIDE_SERVICE_PAGE].flatMap((page) =>
+      page.states.map((one) => one.to),
+    );
 
     expect([...linked].sort()).toEqual(
       [

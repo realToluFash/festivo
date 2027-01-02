@@ -30,6 +30,7 @@ import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import type { Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { type Guidance, useGuidance } from './AddingGuestsTip.tsx';
 
 export const QUIET = '#D7D7DF';
 
@@ -310,6 +311,7 @@ export function Labelled({
   error = null,
   typed,
   help,
+  guidance,
   counter,
   under,
   raised = false,
@@ -326,6 +328,8 @@ export function Labelled({
   /** What the field holds: its line is read out once the typing stops. */
   typed?: string;
   help?: string | null;
+  /** In place of `help`: a line where it fits on one, and otherwise behind a mark at the label. */
+  guidance?: Guidance;
   counter?: string | null;
   /** Against the box's lower edge, with room of its own to touch. */
   under?: ReactNode;
@@ -338,6 +342,8 @@ export function Labelled({
   const field = blockRef ?? own;
   const stacked = useStacked();
   const watch = useFocusedFieldWatch(field);
+  const guided = useGuidance(guidance ?? null);
+  const line = guided.help ?? help;
   useReadOut(error, { quietAtMount: true, afterTyping: typed });
 
   return (
@@ -351,6 +357,7 @@ export function Labelled({
         <Wording size={15} weight="semibold" style={stacked ? styles.growsWhole : styles.shrink}>
           {label + place}
         </Wording>
+        {guided.mark != null && <View style={styles.markRoom}>{guided.mark}</View>}
         {required && (
           <View style={styles.required}>
             <PillWords size={12.5} line={1.2} weight="semibold" ink={tokens.colorInkSecondary}>
@@ -361,14 +368,15 @@ export function Labelled({
       </View>
       {children}
       {error != null && <ErrorLine words={error} />}
-      {(help != null || counter != null) && (
+      {(line != null || counter != null) && (
         <View style={styles.helpRow}>
           <View style={stacked ? styles.growsWhole : styles.shrink}>
-            {help != null && <Helper whole>{help}</Helper>}
+            {line != null && <Helper whole>{line}</Helper>}
           </View>
           {counter != null && <Counter words={counter} />}
         </View>
       )}
+      {guided.tip}
       {under}
     </View>
   );
@@ -414,6 +422,7 @@ export function Box({
   | 'autoCapitalize'
   | 'autoCorrect'
   | 'multiline'
+  | 'accessibilityLabelledBy'
 > & {
   label: string;
   required?: boolean;
@@ -654,6 +663,8 @@ const styles = StyleSheet.create({
   },
   growsWhole: { flexGrow: 1, flexShrink: 0, maxWidth: '100%' },
   counter: { marginLeft: 'auto' },
+  /** Takes up what the label row has to spare, so the mark stands by its label. */
+  markRoom: { flexGrow: 1, alignItems: 'flex-start' },
   labelRow: {
     minHeight: 20,
     flexDirection: 'row',

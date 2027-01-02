@@ -29,7 +29,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
-import { tabBarFit } from '../../components/bodyEdges.ts';
+import { sideInsets, sidePadding, tabBarFit } from '../../components/bodyEdges.ts';
 import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { BADGE_FIGURE } from '../../layout/tabLabel.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
@@ -57,6 +57,8 @@ import { type Shown, rowLine } from './EventsModel.ts';
 import { AREAS, type AreaKey, MORE_AREAS, PHONE_TABS } from './EventsSample.ts';
 import { AREA_WORDS, COMING, W } from './EventsWords.ts';
 import { openedFrom } from '../openedFrom.ts';
+import { RootBack } from '../overviewStages/RootBack.tsx';
+import { FrameLanguage } from './frameLanguage.ts';
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
@@ -88,7 +90,8 @@ const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
 /** The frame's navigation words in its locale (sc-3983, qa3's #187391). */
 export function useFrameWord(): (key: FrameKey) => string {
   const { i18n } = useTranslation();
-  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+  const own = useContext(FrameLanguage);
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? own;
 
   return frameWordOf(frameIn, frameIn === 'en' ? String : i18n.getFixedT(frameIn));
 }
@@ -96,7 +99,8 @@ export function useFrameWord(): (key: FrameKey) => string {
 /** The frame's language as an i18n instance, for the kit's parts that word themselves, as the sidebar's card and the bell (qa3's #193484, sc-199588). */
 function useFrameI18n() {
   const { i18n } = useTranslation();
-  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+  const own = useContext(FrameLanguage);
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? own;
 
   return useMemo(() => i18n.cloneInstance({ lng: frameIn, initAsync: false }), [i18n, frameIn]);
 }
@@ -151,6 +155,7 @@ export const EventBellAt = createContext<{
   onBell?: (() => void) | undefined;
   bellRef?: Ref<ViewInstance> | undefined;
   place: ReactNode;
+  covered?: (() => void) | null;
 } | null>(null);
 
 /** Messages' count, on its tab, its pill and its place in the sidebar, named in words (sc-3976). */
@@ -193,6 +198,7 @@ export function EventFrame({
   behind: given,
   besideBack,
   without,
+  covered = null,
   loading = false,
   onDates = () => router.push(`/demo/all-dates?event=${event.id}` as Href),
   children,
@@ -214,7 +220,7 @@ export function EventFrame({
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
   back?: { label: string; onPress: () => void; plain?: boolean } | null;
-  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. The swipe and Android's Back go by it on an iPad too, where the page draws it itself. */
   phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
   /** At every tab root, ‹ and the screen the event was opened over, in place of Events (sc-83008, sc-190507): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). Lent by the event page where not given. */
   behind?: Behind | undefined;
@@ -222,6 +228,8 @@ export function EventFrame({
   besideBack?: BesideBackStatus | undefined;
   /** An area this viewer has no part in, as Budget for Can edit: gone from More, the pills and the sidebar. */
   without?: AreaKey | undefined;
+  /** A page of the area's own stands over the frame: the swipe and Android's Back close that. */
+  covered?: (() => void) | null;
   /** While the event loads its top is already the loaded page's; only its card in the sidebar waits. */
   loading?: boolean;
   children: ReactNode;
@@ -237,6 +245,13 @@ export function EventFrame({
   const bellAt = ownBell ? bellRef : lent?.bellRef;
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
+  const onBack =
+    (ownBell ? null : lent?.covered) ??
+    covered ??
+    pushed?.onPress ??
+    phoneBack?.onPress ??
+    behind?.onPress ??
+    backToEvents;
   const assistant = useAssistant();
   const frameWord = useFrameWord();
   const frameI18n = useFrameI18n();
@@ -334,6 +349,7 @@ export function EventFrame({
             {overlay}
             {bellPlace}
             {told}
+            <RootBack onBack={onBack} />
           </>
         }
       >
@@ -462,33 +478,35 @@ export function EventFrame({
 
   return (
     <View style={styles.page}>
-      {assistant == null ? (
-        top(bell)
-      ) : (
-        <AssistantRows
-          under={assistantUnder}
-          top={top}
-          bell={bell}
-          assistant={
-            <AssistantButton
-              assistant={assistant}
-              fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
-            />
-          }
-          measureAssistant={<AssistantButton assistant={assistant} measure />}
-          inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
-          onAssistantWidth={widthOf(setAssistantWidth)}
-        />
-      )}
-      {assistant != null && (
-        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
-          <UnavailableLine assistant={assistant} />
-        </View>
-      )}
+      <View style={phone && sideInsets('phone', insets)}>
+        {assistant == null ? (
+          top(bell)
+        ) : (
+          <AssistantRows
+            under={assistantUnder}
+            top={top}
+            bell={bell}
+            assistant={
+              <AssistantButton
+                assistant={assistant}
+                fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
+              />
+            }
+            measureAssistant={<AssistantButton assistant={assistant} measure />}
+            inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
+            onAssistantWidth={widthOf(setAssistantWidth)}
+          />
+        )}
+        {assistant != null && (
+          <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+            <UnavailableLine assistant={assistant} />
+          </View>
+        )}
+      </View>
       {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
       {capped(
         fill ? (
-          <View style={styles.grow}>{children}</View>
+          <View style={[styles.grow, phone && sideInsets('phone', insets)]}>{children}</View>
         ) : (
           <ScrollView
             ref={scrollRef}
@@ -497,7 +515,7 @@ export function EventFrame({
               styles.blocks,
               phone
                 ? {
-                    paddingHorizontal: tokens.spaceXxl,
+                    ...sidePadding(tokens.spaceXxl, insets),
                     paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2,
                   }
                 : {
@@ -534,6 +552,7 @@ export function EventFrame({
       {overlay}
       {bellPlace}
       {told}
+      <RootBack onBack={onBack} />
       {assistant != null && form === 'sheet' && !phone && (
         <RunBar open={assistant.open} onReview={() => assistant.setOpen(true)} />
       )}
@@ -1038,10 +1057,13 @@ export function AreaPage({
   event,
   locale,
   children,
+  onRun = () => router.push('/demo/run-view'),
 }: {
   area: Exclude<AreaKey, 'overview' | 'people'>;
   event: Shown;
   locale: string;
+  /** Opens the Run view for an event that has one, in place of the one its sample is under way in. */
+  onRun?: () => void;
   /** The area's own content in place of the card that says it is coming. */
   children?: ReactNode;
 }) {
@@ -1080,7 +1102,7 @@ export function AreaPage({
               <SecondaryButton
                 label={RUN_WORDS.openRun}
                 link
-                onPress={() => router.push('/demo/run-view')}
+                onPress={onRun}
                 testID="event.schedule.run"
               />
             </View>

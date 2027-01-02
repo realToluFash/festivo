@@ -4,6 +4,7 @@ import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 import { attemptChannels } from './attemptChannels.ts';
 import type { Draft } from './MessagesModel.ts';
+import { LEFT_AFTER_SLOW_CHECK, slowSettled } from './SlowCountdown.ts';
 import type { Language } from './Unconfirmed.ts';
 import { UNSURE_SCHEDULE_WORDS, type UnsureSchedule, scheduleLost } from './UnsureSchedule.ts';
 
@@ -37,6 +38,8 @@ export interface UnsureLook {
 
 export interface UnsureSend extends UnsureLook {
   finds: SendFinds;
+  /** sc-224837: Soirely said the time to cancel had passed, so it has the message. */
+  closed?: true;
   at?: undefined;
 }
 
@@ -75,6 +78,9 @@ export const UNSURE_SEND_WORDS: Record<
     checking: 'A verificar o estado da mensagem…',
   },
 };
+
+export const CLOSED_UNREAD =
+  'Your message can no longer be cancelled. We could not load its status.';
 
 export const REFUSED_WORDS: Record<Language, string> = {
   en: en.eventMessages.failRefused,
@@ -146,7 +152,7 @@ export const UNSURE_SEND_BOARDS: Record<UnsureSendState, readonly [string, strin
   ],
 };
 
-interface Opens {
+export interface Opens {
   opens: 'check' | 'waiting' | 'unsure';
   finds: SendFinds;
   tries?: number;
@@ -177,7 +183,14 @@ export function isUnsureSendState(state: string | null): state is UnsureSendStat
 }
 
 export function unsureSendDraft(state: UnsureSendState, check: Draft, answerIn: number): Draft {
-  const { opens, finds, tries = 0, language = 'en' } = OPENS[state];
+  return unsureDraft(OPENS[state], check, answerIn);
+}
+
+export function unsureDraft(
+  { opens, finds, tries = 0, language = 'en' }: Opens,
+  check: Draft,
+  answerIn: number,
+): Draft {
   if (opens === 'unsure') return { ...check, unsure: { finds, tries, language } };
 
   return {
@@ -200,12 +213,20 @@ export function looking(draft: Draft): boolean {
   return sendUnsure(draft) && draft.unsure?.lookIn != null;
 }
 
-/** The line in the check and its row; it claims neither that Soirely has the message nor that it does not. */
+/** The line in the check and its row; unless Soirely said it was too late to cancel, it claims neither that Soirely has the message nor that it does not. */
 export function unsureLine(unsure: Unsure): string {
   if (unsure.lookIn != null) return UNSURE_SEND_WORDS[unsure.language].checking;
+  if (unsure.at == null && unsure.closed === true) return CLOSED_UNREAD;
   const words = (unsure.at == null ? UNSURE_SEND_WORDS : UNSURE_SCHEDULE_WORDS)[unsure.language];
 
   return unsure.tries > 0 ? words.still : words.status;
+}
+
+/** sc-224837: too late to cancel, and what became of the message could not be read. */
+export function closedUnread(draft: Draft): Draft {
+  const { slow: _slow, ...rest } = draft;
+
+  return { ...rest, unsure: { finds: 'sent', tries: 0, language: 'en', closed: true } };
 }
 
 export function answerLost(draft: Draft, finds: SendFinds): Draft {
@@ -231,7 +252,7 @@ export function afterReopen(draft: Draft): Draft {
 export function lookedUp(draft: Draft): Draft {
   return draft.unsure == null || looking(draft)
     ? draft
-    : { ...draft, unsure: { ...draft.unsure, lookIn: LOOK_SECONDS } };
+    : { ...draft, unsure: { ...draft.unsure, lookIn: draft.slow?.seconds ?? LOOK_SECONDS } };
 }
 
 export function accessGone(draft: Draft): boolean {
@@ -239,13 +260,22 @@ export function accessGone(draft: Draft): boolean {
 }
 
 /** A second of a Check status, then what it found of the original attempt; it never makes another. */
-export function lookTicked(draft: Draft, today: string): Draft {
+export function lookTicked(draft: Draft, today: string, sendingSeconds: number): Draft {
   const { unsure, ...rest } = draft;
   if (unsure?.lookIn == null || unsure.at != null) return draft;
   if (unsure.lookIn > 1) return { ...rest, unsure: { ...unsure, lookIn: unsure.lookIn - 1 } };
   const { without: _without, ...kept } = rest;
   const { lookIn: _lookIn, ...stopped } = unsure;
   const attempt: Draft = { ...kept, channels: attemptChannels(draft), cancelled: false };
+
+  if (draft.slow?.finds === 'unread')
+    return {
+      ...rest,
+      slow: undefined,
+      unsure: { ...stopped, finds: 'sent', tries: unsure.tries + 1, closed: true },
+    };
+  if (draft.slow != null)
+    return slowSettled(attempt, { seconds: LEFT_AFTER_SLOW_CHECK, sendingSeconds });
 
   switch (unsure.finds) {
     case 'countdown':

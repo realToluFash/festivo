@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { FIT_PAD } from './seatingCamera.ts';
-import { type CaptionWords, roomCaption } from './seatingCaption.ts';
+import { type CaptionWords, edgeName, roomCaption } from './seatingCaption.ts';
 
 const LONG = 'Grand Ballroom, Eko Hotel and Suites, Victoria Island, Lagos';
 const seven = (text: string) => Array.from(text).length * 7;
@@ -112,5 +112,23 @@ describe("The banner at the top sits on the room's top margin (sc-114994)", () =
     expect(rule).toContain('right: var(--spaceLg);');
     expect(rule).toContain('left: auto;');
     expect(rule).toContain('transform: none;');
+  });
+});
+
+describe('A single seat’s name at the canvas’s edge (sc-224520)', () => {
+  it('breaks a name at the canvas edge and brings it inside, and leaves one that fits', () => {
+    const seven = (words: string) => words.length * 7;
+
+    expect(edgeName('By the door', 16.5, 288, seven)).toEqual({
+      x: 25,
+      half: 21,
+      lines: ['By the', 'door'],
+    });
+    expect(edgeName('By the door', 60, 288, seven).lines).toEqual(['By the door']);
+    expect(edgeName('Interpreter', 280, 288, seven)).toEqual({
+      x: 245.5,
+      half: 38.5,
+      lines: ['Interpreter'],
+    });
   });
 });

@@ -1,14 +1,15 @@
 import { formattingLocale } from '@soirely/domain';
 import { useSyncExternalStore } from 'react';
 
-import { SIDE_AREAS, type SideArea } from '../components/eventSideAreas.ts';
+import { type NavArea, SIDE_AREAS, type SideArea } from '../components/eventSideAreas.ts';
 import { meshFor } from '../mesh.ts';
 
 import { DESK_NOW, DOOR_EVENT, DOOR_EVENT_ID, DOOR_VENUE } from './doorCode.ts';
 import { noOrgStart } from './noOrg.ts';
+import { type ServiceLevel, isServiceLevel } from './people.ts';
 import type { DemoLink } from './settings.ts';
 
-export type Level = 'Can view' | 'Can check guests in' | 'Can edit';
+export type Level = 'Can view' | 'Can check guests in' | 'Can edit' | ServiceLevel;
 
 /** One of `/me`'s `outsideEvents` (sc-71): its start and end are written in the event's own zone, with its offset. */
 export interface OutsideEvent {
@@ -139,7 +140,7 @@ export function rowLabel(event: OutsideEvent, marks: { now: boolean; here: boole
     .join('. ');
 }
 
-export type OutsideArea = Exclude<SideArea, 'budget'>;
+export type OutsideArea = Exclude<NavArea, 'budget'>;
 
 const READS: readonly OutsideArea[] = ['overview', 'guests', 'schedule', 'seating', 'people'];
 
@@ -147,7 +148,11 @@ const EDITS: readonly OutsideArea[] = SIDE_AREAS.filter(
   (area): area is Exclude<SideArea, 'budget'> => area !== 'budget',
 );
 
+const SERVES: readonly OutsideArea[] = ['overview', 'service'];
+
 export function areasAt(level: Level): readonly OutsideArea[] {
+  if (isServiceLevel(level)) return SERVES;
+
   return level === 'Can edit' ? EDITS : READS;
 }
 
@@ -171,6 +176,9 @@ export const OUTSIDE_STATES = [
   'inside-member',
   'inside-member-one',
   'inside-member-gone',
+  'service-floor',
+  'service-pass',
+  'service-run',
 ] as const;
 export type OutsideState = (typeof OUTSIDE_STATES)[number];
 
@@ -191,6 +199,11 @@ export function outsideEvent(id: string | undefined): OutsideEvent {
   return OUTSIDE_API.find((event) => event.id === id) ?? E2;
 }
 
+/** The grant as the list holds it: a service state holds the wedding at its own level. */
+export function heldEvent(now: Outside, id: string | undefined): OutsideEvent {
+  return now.held.find((event) => event.id === id) ?? outsideEvent(id);
+}
+
 export interface Outside {
   member: boolean;
   /** The list as the last request answered it, in the API's order. */
@@ -198,6 +211,12 @@ export interface Outside {
   /** Grants that ended or were revoked since: still listed until the next request. */
   gone: readonly string[];
 }
+
+const serving = (role: ServiceLevel): Outside => ({
+  member: false,
+  held: [{ ...E2, role, jobLabel: null }],
+  gone: [],
+});
 
 export function outsideOf(state: OutsideState): Outside {
   switch (state) {
@@ -219,6 +238,12 @@ export function outsideOf(state: OutsideState): Outside {
       return { member: true, held: [E2], gone: [] };
     case 'inside-member-gone':
       return { member: true, held: [E1, E2, E3], gone: [E3.id] };
+    case 'service-floor':
+      return serving('Can work the floor');
+    case 'service-pass':
+      return serving('Can work the pass');
+    case 'service-run':
+      return serving('Can run the floor');
   }
 }
 
@@ -320,5 +345,14 @@ export const OUTSIDE_MEMBER_PAGE: { name: string; states: readonly DemoLink[] } 
     at('inside-member', 'Your organisations and Your events'),
     at('inside-member-one', 'One event from outside: Your organisations only'),
     at('inside-member-gone', 'The gala revoked while the menu was open: the Events crumb'),
+  ],
+};
+
+export const OUTSIDE_SERVICE_PAGE: { name: string; states: readonly DemoLink[] } = {
+  name: 'Overview at a service level: the event’s card, and no Guests or People (sc-225256)',
+  states: [
+    at('service-floor', 'Can work the floor'),
+    at('service-pass', 'Can work the pass'),
+    at('service-run', 'Can run the floor'),
   ],
 };

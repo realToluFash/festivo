@@ -12,7 +12,6 @@ import {
   useShellLayout,
 } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -25,10 +24,12 @@ import { FOOT_FADE } from '../guestList/footFade.ts';
 import { Band } from '../guestList/GuestListFrame.tsx';
 import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { listWords } from '../guestList/guestListWords.ts';
-import { Measured } from '../Measured.tsx';
+import { Measured } from '../../components/Measured.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
+import { RootBack } from '../overviewStages/RootBack.tsx';
 import { useBehind } from '../overviewStages/useBehind.ts';
+import { useStageBell } from '../overviewStages/useStageBell.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
@@ -70,6 +71,10 @@ interface FrameProps {
   now: Date;
   /** A page opened over the list on a phone: the bar's way back names the list. */
   backToList: (() => void) | null;
+  /** What is open beside the list or over it, which the swipe and Android's Back close before they leave the event. */
+  closes?: (() => void) | null;
+  /** A sheet or a question over that, which they close before it. */
+  closesFirst?: (() => void) | null;
   /** That way back in other words, for a page that was not opened from the list. */
   backWords?: { name: string; said: string } | undefined;
   /** The page has a phone to itself: its way back over it, and no tabs. */
@@ -109,6 +114,8 @@ function Framed({
   shown,
   now,
   backToList,
+  closes = null,
+  closesFirst = null,
   backWords,
   alone = false,
   over = null,
@@ -164,7 +171,7 @@ function Framed({
           ...backWords,
           go: backToList,
         };
-  useSystemBack(true, behind.go);
+  const { bellRef, onBell, place: bellPlace, covered: bellOver } = useStageBell(shown.id);
   useReadOut(offlineAsOf == null ? null : listWords(language).offlineWords(offlineAsOf));
   const { band, steps, measured } = useSteps(
     offlineAsOf == null
@@ -238,7 +245,8 @@ function Framed({
               <Dots />
             </Pressable>
             <Pressable
-              onPress={() => onElse(t('notifications.heading'))}
+              ref={bellRef}
+              onPress={onBell}
               style={({ pressed }) => [styles.round, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={t('notifications.heading')}
@@ -281,39 +289,53 @@ function Framed({
           />
         </>
       )}
+      {bellPlace}
     </View>
   );
   const page = (
     <PhoneFoot tall={!phone ? null : (over?.tall ?? (bare ? 0 : FOOT_FADE))}>{drawn}</PhoneFoot>
   );
 
-  if (phone) return page;
+  const rootBack = (
+    <RootBack onBack={bellOver ?? closesFirst ?? backToList ?? closes ?? behind.go} />
+  );
+
+  if (phone)
+    return (
+      <>
+        {page}
+        {rootBack}
+      </>
+    );
 
   return (
-    <Landscape
-      column={null}
-      uprightTop={
-        layout === 'landscape' ? undefined : (
-          <View style={[styles.statusRoom, { height: insets.top }]} />
-        )
-      }
-      sidebar={
-        <ShellContext.Provider value={held}>
-          <EventSidebar
-            event={shown}
-            now={now}
-            area={area}
-            onArea={toArea}
-            badge={null}
-            without={undefined}
-            loading={false}
-            behind={{ ...opener, onPress: () => ask(opener.onPress) }}
-          />
-        </ShellContext.Provider>
-      }
-    >
-      {page}
-    </Landscape>
+    <>
+      <Landscape
+        column={null}
+        uprightTop={
+          layout === 'landscape' ? undefined : (
+            <View style={[styles.statusRoom, { height: insets.top }]} />
+          )
+        }
+        sidebar={
+          <ShellContext.Provider value={held}>
+            <EventSidebar
+              event={shown}
+              now={now}
+              area={area}
+              onArea={toArea}
+              badge={null}
+              without={undefined}
+              loading={false}
+              behind={{ ...opener, onPress: () => ask(opener.onPress) }}
+            />
+          </ShellContext.Provider>
+        }
+      >
+        {page}
+      </Landscape>
+      {rootBack}
+    </>
   );
 }
 

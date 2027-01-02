@@ -56,25 +56,62 @@
     flex-basis: 100%;
   }
 
+  /* sc-218861: the save line, Undo, Redo and Print step down under the views, onto two rows when one is too narrow, and what stands below follows. */
+  .today.desk:not(.dp-fit) .st-top-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 8px;
+  }
+
+  .today.desk:not(.dp-fit) .st-save {
+    white-space: normal;
+  }
+
+  /* Saved and Saving… each hold the width of the wider, so an edit never moves the tools between one row and two. */
+  .today.desk:not(.dp-fit) .st-save[data-other] {
+    display: grid;
+    grid-template-columns: 1fr 15px auto;
+    row-gap: 0;
+    white-space: nowrap;
+  }
+
+  .today.desk:not(.dp-fit) .st-save[data-other] > :first-child {
+    grid-column: 2;
+    justify-self: center;
+  }
+
+  .today.desk:not(.dp-fit) .st-save[data-other]::after {
+    grid-column: 1 / -1;
+    height: 0;
+    padding-left: 29px;
+    overflow: hidden;
+    visibility: hidden;
+    content: attr(data-other);
+  }
+
+  .today.desk:not(.dp-fit) .st-canvas {
+    --stUnderTools: 118px;
+  }
+
+  .today.desk:not(.dp-fit) .st-canvas.is-row-down {
+    --stUnderTools: 178px;
+  }
+
+  .today.desk:not(.dp-fit) .st-canvas.is-row-down.is-tools-wrapped {
+    --stUnderTools: 238px;
+  }
+
   /* sc-92210: the first-table banner keeps the room's middle, so it is the one floating bar that does not step down. */
   .today.desk:not(.dp-fit) :is(.st-float.st-bar:not(.is-floor), .st-under-views, .st-view-wrap) {
-    top: 118px;
+    top: var(--stUnderTools);
   }
 
   .today.desk:not(.dp-fit) .st-print {
-    top: 116px;
+    --stPrintTop: calc(var(--stUnderTools) - 2px);
   }
 
   .today.desk:not(.dp-fit) .is-row-down .st-top-right {
     top: 118px;
-  }
-
-  .today.desk:not(.dp-fit) .is-row-down .st-print {
-    top: 176px;
-  }
-
-  .today.desk:not(.dp-fit) .is-row-down :is(.st-under-views, .st-view-wrap) {
-    top: 178px;
   }
 
   .today.desk:not(.dp-fit) :is(.ev-crumb ol, .desk-row) {
@@ -103,7 +140,11 @@
 
   /* The Floor plan's room holds the tallest stack from the top (the views, Print, the select bar on three rows) and from the floor (Add, the stepped-up zoom bar, the small map), 12 px apart, with one 46 px row to spare for a longer locale. */
   .today.desk:not(.dp-fit) .st-main:not(.is-none) .st-canvas.is-plan {
-    height: 704px;
+    height: calc(704px + var(--stToolRow, 0px) + var(--stAddStep, 0px));
+  }
+
+  .today.desk:not(.dp-fit) .st-canvas.is-tools-wrapped {
+    --stToolRow: 60px;
   }
 
   .today.desk:not(.dp-fit) :is(.st-minimap, .st-another) {
@@ -120,6 +161,29 @@
 
   .today.desk:not(.dp-fit) .is-zoom-up .st-keys {
     bottom: 188px;
+  }
+
+  /* sc-218861: where Add to the room would come within 12 px of the zoom bar, it stands 12 px above it instead; the zoom bar keeps its place, the room gains the height they take, and the small map and the keys stand above both. */
+  .today.desk:not(.dp-fit) .st-canvas.is-room-add-up {
+    --stAddStep: 56px;
+    --stRoomAdd: 122px;
+  }
+
+  .today.desk:not(.dp-fit) .st-canvas.is-room-add-up.is-zoom-up {
+    --stAddStep: 140px;
+    --stRoomAdd: 190px;
+  }
+
+  .today.desk:not(.dp-fit) .is-room-add-up .rf-add {
+    bottom: var(--stRoomAdd);
+  }
+
+  .today.desk:not(.dp-fit) .is-room-add-up :is(.rf-menu, .rf-name) {
+    bottom: calc(var(--stRoomAdd) + 60px);
+  }
+
+  .today.desk:not(.dp-fit) .st-canvas.is-room-add-up :is(.st-minimap, .st-keys) {
+    bottom: calc(var(--stRoomAdd) + 56px);
   }
 
   /* Messages: the conversations above the open one. */

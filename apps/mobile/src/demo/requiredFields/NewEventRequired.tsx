@@ -67,6 +67,8 @@ import {
   type Refusal,
   Ringed,
   Shown,
+  TypedBox,
+  useTypedStaysInSight,
 } from './RequiredParts.tsx';
 
 type Sheet = 'type' | 'zone' | 'currency';
@@ -129,6 +131,7 @@ export function NewEventRequired({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const staysInSight = useTypedStaysInSight();
   const [typed, setTyped] = useState<NewTyped>(() => eventStart(start));
   const refusedStart = start === 'refused' || start === 'oneFixed';
   const [errors, setErrors] = useState<ShownErrors>(() =>
@@ -199,7 +202,7 @@ export function NewEventRequired({
   function focusFirst(key: string, told: string) {
     if (!PICKERS.has(key)) {
       focusChecked({ current: views.inputs.get(key) ?? null });
-      setRefusal({ shown: shownOf(key), keep: summaryView, settled: () => {} });
+      setRefusal({ shown: shownOf(key), summary: summaryView, settled: () => {} });
       return;
     }
     const closing = Keyboard.isVisible();
@@ -217,7 +220,8 @@ export function NewEventRequired({
     setRing(box);
     setRefusal({
       shown: shownOf(key),
-      keep: summaryView,
+      summary: summaryView,
+      closing,
       settled: () => {
         clearTimeout(toPicker.current);
         toPicker.current = setTimeout(
@@ -304,6 +308,7 @@ export function NewEventRequired({
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        onContentSizeChange={staysInSight}
       >
         <BringRefused refusal={refusal} />
         {summary != null && (
@@ -318,17 +323,19 @@ export function NewEventRequired({
               errorAttempt={attempt}
               help={say.nameCount(eventNameLength(typed.name))}
             >
-              <BoxField
-                ref={input('name')}
-                value={typed.name}
-                wrong={shown.name != null}
-                onChangeText={(name) => change({ name })}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('name')}
-                autoCorrect={false}
-                accessibilityLabel={W.eventName}
-                testID="required.newEvent.name"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('name')}
+                  value={typed.name}
+                  wrong={shown.name != null}
+                  onChangeText={(name) => change({ name })}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('name')}
+                  autoCorrect={false}
+                  accessibilityLabel={W.eventName}
+                  testID="required.newEvent.name"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
           <Shown shown={field('type')}>
@@ -369,24 +376,26 @@ export function NewEventRequired({
                 >
                   <View style={styles.row}>
                     <View style={styles.grow}>
-                      <BoxField
-                        ref={input(key)}
-                        onFocus={() => setRing(null)}
-                        onBlur={() => leave(key)}
-                        value={host.name}
-                        wrong={error != null}
-                        onChangeText={(name) =>
-                          change({
-                            hosts: typed.hosts.map((one) =>
-                              one.key === host.key ? { ...one, name } : one,
-                            ),
-                          })
-                        }
-                        autoCapitalize="words"
-                        autoCorrect={false}
-                        accessibilityLabel={label}
-                        testID={`required.newEvent.host.${at}`}
-                      />
+                      <TypedBox>
+                        <BoxField
+                          ref={input(key)}
+                          onFocus={() => setRing(null)}
+                          onBlur={() => leave(key)}
+                          value={host.name}
+                          wrong={error != null}
+                          onChangeText={(name) =>
+                            change({
+                              hosts: typed.hosts.map((one) =>
+                                one.key === host.key ? { ...one, name } : one,
+                              ),
+                            })
+                          }
+                          autoCapitalize="words"
+                          autoCorrect={false}
+                          accessibilityLabel={label}
+                          testID={`required.newEvent.host.${at}`}
+                        />
+                      </TypedBox>
                     </View>
                     {typed.hosts.length > 1 && (
                       <TextAction
@@ -468,17 +477,19 @@ export function NewEventRequired({
               error={lineOf('venueName')}
               errorAttempt={attempt}
             >
-              <BoxField
-                ref={input('venueName')}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('venueName')}
-                value={typed.venueName}
-                wrong={shown.venueName != null}
-                onChangeText={(venueName) => change({ venueName })}
-                autoCorrect={false}
-                accessibilityLabel={W.venueName}
-                testID="required.newEvent.venueName"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('venueName')}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('venueName')}
+                  value={typed.venueName}
+                  wrong={shown.venueName != null}
+                  onChangeText={(venueName) => change({ venueName })}
+                  autoCorrect={false}
+                  accessibilityLabel={W.venueName}
+                  testID="required.newEvent.venueName"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
           <Shown shown={field('venueAddress')}>
@@ -488,17 +499,19 @@ export function NewEventRequired({
               error={lineOf('venueAddress')}
               errorAttempt={attempt}
             >
-              <BoxField
-                ref={input('venueAddress')}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('venueAddress')}
-                value={typed.venueAddress}
-                wrong={shown.venueAddress != null}
-                onChangeText={(venueAddress) => change({ venueAddress })}
-                autoCorrect={false}
-                accessibilityLabel="Address"
-                testID="required.newEvent.venueAddress"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('venueAddress')}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('venueAddress')}
+                  value={typed.venueAddress}
+                  wrong={shown.venueAddress != null}
+                  onChangeText={(venueAddress) => change({ venueAddress })}
+                  autoCorrect={false}
+                  accessibilityLabel="Address"
+                  testID="required.newEvent.venueAddress"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
           <Shown shown={field('arrivalNote')}>
@@ -509,17 +522,19 @@ export function NewEventRequired({
               errorAttempt={attempt}
               help="Guests read this before they arrive."
             >
-              <BoxField
-                ref={input('arrivalNote')}
-                onFocus={() => setRing(null)}
-                onBlur={() => leave('arrivalNote')}
-                value={typed.note}
-                wrong={shown.arrivalNote != null}
-                onChangeText={(note) => change({ note })}
-                multiline
-                accessibilityLabel="Arrival note"
-                testID="required.newEvent.note"
-              />
+              <TypedBox>
+                <BoxField
+                  ref={input('arrivalNote')}
+                  onFocus={() => setRing(null)}
+                  onBlur={() => leave('arrivalNote')}
+                  value={typed.note}
+                  wrong={shown.arrivalNote != null}
+                  onChangeText={(note) => change({ note })}
+                  multiline
+                  accessibilityLabel="Arrival note"
+                  testID="required.newEvent.note"
+                />
+              </TypedBox>
             </EventField>
           </Shown>
         </Part>
@@ -575,7 +590,7 @@ export function NewEventRequired({
           </ReadOut>
         )}
         {created && <DoneLine text="Created. The demo stays on the form." size={14.5} />}
-        <Pill label={W.create} onPress={create} testID="required.newEvent.create" />
+        <Pill label={W.create} grows onPress={create} testID="required.newEvent.create" />
       </View>
     </FocusedScreen>
   );

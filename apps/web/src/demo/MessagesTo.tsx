@@ -22,6 +22,7 @@ import {
   countOf,
   countWords,
   deletedIn,
+  mealLost,
   nameCount,
   nameRefusal,
   pickOf,
@@ -29,11 +30,14 @@ import {
   saveRefusal,
   savedInOrder,
   savedOf,
+  usable,
   withName,
   withSaved,
   without,
 } from './messagesTo.ts';
+import { useSeatWords } from './messagesSeats.ts';
 import { type Counted, COUNTING_MS } from './messagesCount.ts';
+import { useMealWords } from './useMealWords.ts';
 import './messagesTo.css';
 
 const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
@@ -90,7 +94,11 @@ export function ToPopover({
   counted?: Counted;
 }) {
   const { say, to: event } = useInbox();
-  const { book, setBook, viewed } = event;
+  const { everySaved, setBook, viewed, seats } = event;
+  const meals = event.meals && !invite;
+  const book = usable(event.book, meals);
+  const meal = useMealWords();
+  const seatWords = useSeatWords();
   const [first] = useState(event.view);
   const [adding, setAdding] = useState(first.adding);
   const [seeing, setSeeing] = useState(first.seeing);
@@ -117,7 +125,9 @@ export function ToPopover({
   const who = to.kind === 'who' && to.pick !== 'chosen' ? to.conditions : null;
   const pick = pickOf(to, book);
   const from = savedOf(book, pick);
-  const count = who == null ? null : counted == null ? countIn(who, groups, world) : counted.count;
+  const lost = mealLost(to, event.meals);
+  const count =
+    who == null || lost ? null : counted == null ? countIn(who, groups, world) : counted.count;
   const live = groups
     .filter((group) => group.deleted !== true)
     .sort((a, b) => BY_NAME.compare(a.name, b.name));
@@ -125,10 +135,17 @@ export function ToPopover({
     ...live.map((group) => ({ condition: `group:${group.id}` as const, word: group.name })),
     { condition: `group:${NO_GROUP}` as const, word: TW.noGroup },
   ].filter((option) => who?.includes(option.condition) !== true);
-  const left = ADDABLE.filter((kind) =>
-    kind === 'group' ? options.length > 0 : who?.includes(kind) !== true,
-  );
-  const shown = !counting && counted?.unnamed !== true && count != null && count > 0;
+  const left = ADDABLE.filter((kind) => {
+    if (kind === 'group') return options.length > 0;
+    if (kind === 'mealPending' && !meals) return false;
+    if (kind === 'needsSeat' && (invite || seats === 'none')) return false;
+
+    return who?.includes(kind) !== true;
+  });
+  const seatsLost = !counting && event.seatsLost(to);
+  const refusal = lost ? meal.refusal : seatsLost ? seatWords.refused : null;
+  const shown =
+    refusal == null && !counting && counted?.unnamed !== true && count != null && count > 0;
 
   useEffect(() => {
     const target =
@@ -219,6 +236,10 @@ export function ToPopover({
     };
   }, [menu, adding, renaming, deleting, saving, choosing, chip, onClose]);
 
+  const wordOf = (condition: Condition) => conditionWord(condition, groups, seatWords.lang);
+  const langOf = (condition: Condition | 'group') =>
+    condition === 'mealPending' || condition === 'needsSeat' ? seatWords.lang : undefined;
+
   function recount(): void {
     if (timer.current != null) window.clearTimeout(timer.current);
     setCounting(true);
@@ -249,16 +270,27 @@ export function ToPopover({
   }
 
   function startSave(): void {
+    if (lost) {
+      say(meal.refusal);
+      return;
+    }
     if (who == null || who.length === 0) {
       setSaveRefused(true);
       return;
     }
+    if (event.checkSeats(to)) return;
     setSaving({ name: '', wrong: null });
     later.current = '[data-to="name"]';
   }
 
   function save(typed: string): void {
-    const wrong = saveRefusal(typed, book);
+    if (event.checkSeats(to)) {
+      setSaving(null);
+      later.current = '[data-to="save"]';
+      return;
+    }
+
+    const wrong = saveRefusal(typed, everySaved);
 
     if (wrong != null || who == null) {
       setSaving({ name: typed, wrong });
@@ -266,7 +298,7 @@ export function ToPopover({
       return;
     }
 
-    const made = withSaved(book, typed, who);
+    const made = withSaved(everySaved, typed, who);
 
     setBook(() => made.book);
     onPick({ kind: 'who', conditions: who, pick: `saved:${made.id}` });
@@ -284,7 +316,7 @@ export function ToPopover({
       return;
     }
 
-    const wrong = nameRefusal(typed, book.saved, id);
+    const wrong = nameRefusal(typed, everySaved.saved, id);
 
     if (wrong != null) {
       setRenaming({ id, name: typed, wrong });
@@ -390,9 +422,7 @@ export function ToPopover({
                         {one.name}
                       </span>
                       <span id={`${ids}-line-${one.id}`} className="mgt-saved-line">
-                        {one.conditions
-                          .map((condition) => conditionWord(condition, groups))
-                          .join(' · ')}
+                        {one.conditions.map(wordOf).join(' · ')}
                       </span>
                     </span>
                   </label>
@@ -538,14 +568,19 @@ export function ToPopover({
                 <li
                   key={condition}
                   className={
-                    deletedIn([condition], groups).length > 0 ? 'mg-cond is-gone' : 'mg-cond'
+                    deletedIn([condition], groups).length > 0 ||
+                    (lost && condition === 'mealPending') ||
+                    (seatsLost && condition === 'needsSeat')
+                      ? 'mg-cond is-gone'
+                      : 'mg-cond'
                   }
+                  lang={langOf(condition)}
                 >
-                  {conditionWord(condition, groups)}
+                  <span className="mg-cond-words">{wordOf(condition)}</span>
                   <button
                     type="button"
                     aria-label={filled(MW.removeCondition, {
-                      condition: conditionWord(condition, groups),
+                      condition: wordOf(condition),
                     })}
                     onClick={() => {
                       conditions(who.filter((one) => one !== condition));
@@ -579,9 +614,10 @@ export function ToPopover({
                     <button
                       type="button"
                       className="mgt-add-item"
-                      aria-label={addWord(kind)}
-                      aria-describedby={`${ids}-add-${kind}`}
-                      data-to={kind === 'group' ? 'add-group' : undefined}
+                      aria-label={addWord(kind, seatWords.lang)}
+                      aria-describedby={addLine(kind) == null ? undefined : `${ids}-add-${kind}`}
+                      lang={langOf(kind)}
+                      data-to={kind === 'needsSeat' ? 'add-seats' : `add-${kind}`}
                       onClick={() => {
                         if (kind !== 'group') add(kind);
                         else {
@@ -590,10 +626,12 @@ export function ToPopover({
                         }
                       }}
                     >
-                      <span className="mgt-add-word">{addWord(kind)}</span>
-                      <span id={`${ids}-add-${kind}`} className="mgt-add-line">
-                        {addLine(kind)}
-                      </span>
+                      <span className="mgt-add-word">{addWord(kind, seatWords.lang)}</span>
+                      {addLine(kind) != null && (
+                        <span id={`${ids}-add-${kind}`} className="mgt-add-line">
+                          {addLine(kind)}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -629,7 +667,23 @@ export function ToPopover({
             <p className="mg-pop-line">{MW.matchEvery}</p>
             {changedFrom(to, book) && <p className="mg-pop-line">{TW.thisMessageOnly}</p>}
             <div className="mg-pop-count">
-              <p role="status">{counting ? TW.counting : countWords(count)}</p>
+              <p
+                id={`${ids}-count`}
+                role="status"
+                className={refusal == null ? undefined : 'mgt-refused'}
+                lang={refusal == null ? undefined : seatWords.lang}
+              >
+                {refusal != null ? (
+                  <>
+                    <Glyph name="alert" size={15} weight={2.2} />
+                    {refusal}
+                  </>
+                ) : counting ? (
+                  TW.counting
+                ) : (
+                  countWords(count)
+                )}
+              </p>
               {shown && (
                 <button
                   type="button"
@@ -659,7 +713,9 @@ export function ToPopover({
                 <button
                   type="button"
                   className="desk-text"
-                  aria-describedby={saveRefused ? `${ids}-refused` : undefined}
+                  aria-describedby={
+                    saveRefused ? `${ids}-refused` : refusal != null ? `${ids}-count` : undefined
+                  }
                   data-to="save"
                   onClick={startSave}
                 >

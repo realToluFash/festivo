@@ -30,6 +30,7 @@ import { useRowMarked } from './creditsWarningState.ts';
 import { MESSAGES_AT } from './messages.ts';
 import { BellRow } from './MessagesBell.tsx';
 import { AutoRowBones } from './MessagesBones.tsx';
+import { NotLoaded } from './MessagesNotLoaded.tsx';
 import '../routes/app/events/automaticMessages.css';
 import './automaticMessages.css';
 
@@ -38,7 +39,10 @@ export function AutomaticMessagesPage() {
   const [params] = useSearchParams();
   const name = autoStateOf(params.get('state'));
 
-  return <Navigate to={`${MESSAGES_AT}/automatic?state=${name}`} replace />;
+  const locale = params.get('locale');
+  const spoken = locale == null ? '' : `&locale=${encodeURIComponent(locale)}`;
+
+  return <Navigate to={`${MESSAGES_AT}/automatic?state=${name}${spoken}`} replace />;
 }
 
 /** The Automatic messages card in Messages' right-hand pane, or on its own screen in the app. Without messages.manage the switches show On or Off and cannot be pressed. */
@@ -93,20 +97,20 @@ export function AutomaticPane({
           would take by SMS, as things stand.
         </p>
         <p>
-          Reminders to answer’s Also by SMS is AC, not yet built (sc-163997): off for an event
-          published after it ships, on for one published before, and refused while a draft.
+          Reminders to answer’s Also by SMS is AC, not yet built (sc-163997): off for an event made
+          live after it ships, on for one made live before, and refused while a draft.
         </p>
         {!manage && <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>}
         {draft != null && manage && (
           <>
-            <p>Demo only: the event’s own Make live publishes it.</p>
+            <p>Demo only: stands for the event’s own Make live.</p>
             <button
               type="button"
               className="button"
               data-am="publish"
               onClick={() => act(publish(s), '[data-am="switch-reminders"]')}
             >
-              Publish the event
+              Make live
             </button>
           </>
         )}
@@ -139,6 +143,16 @@ function Card({
           {AW.loading}
         </p>
         <AutoRowBones />
+      </section>
+    );
+
+  if (s.notLoaded === true)
+    return (
+      <section className="am-card" aria-labelledby="am-auto">
+        <NotLoaded
+          focus="automatic-again"
+          onAgain={() => act({ ...s, notLoaded: false }, '#am-auto')}
+        />
       </section>
     );
 
@@ -209,9 +223,10 @@ function Row({
         </button>
       </div>
       <div id={told} className="am-words">
+        {row.who != null && <p className="am-line">{row.who}</p>}
         <p className="am-line">{row.when}</p>
         {row.limit != null && <p className="am-line">{row.limit}</p>}
-        <p className="am-line">{row.time}</p>
+        {row.time != null && <p className="am-line">{row.time}</p>}
       </div>
       {row.paid != null && <Paid s={s} k={k} paid={row.paid} act={act} manage={manage} />}
       {row.whatsApp != null && (

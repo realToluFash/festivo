@@ -19,7 +19,7 @@ import {
 } from '@soirely/domain';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../src/api.ts';
@@ -658,11 +658,7 @@ export default function MembersScreen() {
       top="scrolls"
       listUnderTabs
       offline={stale}
-      anchorOfflineRows={anchorsUnderBand(
-        Platform.OS,
-        kind,
-        page != null && (landscape || listBehind),
-      )}
+      anchorOfflineRows={anchorsUnderBand(kind, page != null && (landscape || listBehind))}
       besideTitle={alone ? refreshingWords : undefined}
       untitled={listBehind}
       shownTitle={member?.user.name ?? null}

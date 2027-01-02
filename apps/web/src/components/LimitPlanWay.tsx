@@ -36,14 +36,12 @@ export function ChangePlanWay({
   line: string | null;
   onWay: () => void;
 }) {
-  const { t } = useTranslation();
-
   return (
     <PlanWallAction
       organisation={organisation}
       target={planWay.lift?.plan}
       met={planWay.limit}
-      line={line ?? (planWay.enterpriseKey == null ? null : t(planWay.enterpriseKey))}
+      line={line}
       onBilling={onWay}
     />
   );

@@ -125,6 +125,7 @@ vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null }))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
+vi.mock('../focusSettled.ts', () => ({ useFocusSettled: () => () => undefined }));
 vi.mock('../../components/Screen.tsx', async () => ({
   SETTLED_MS: 0,
   ScreenScroll: (await import('react')).createContext(null),
@@ -398,15 +399,38 @@ describe('a card says which paid option did not save (boards 49, 50 and 56 to 59
     ]);
   });
 
-  it('says the API’s reason in the option’s own row alone', () => {
+  it('asks for permission, and no other try, where a role may not change it (AM-25)', async () => {
+    const [sms, whatsApp] = [option('remindersSms'), option('remindersWhatsApp')];
+    const needsPermission = 'WhatsApp is still off. You need permission to turn it on.';
+    const bothNeedIt = 'SMS and WhatsApp are still on. You need permission to turn them off.';
+    device.places = {
+      [CARDS.reminders]: { y: 200, height: 300 },
+      [CHANNELS.reminders]: { y: 330, height: 44 },
+      [LINE.remindersWhatsApp]: { y: 380, height: 36 },
+    };
     open('channels-not-allowed');
-
-    expect(words(`${option('remindersWhatsApp')}.trouble`)).toBe(
+    expect([words(`${whatsApp}.trouble`), words(LINE.remindersWhatsApp)]).toEqual([
       'Your role does not include the permission this needs.',
-    );
-    expect(words(LINE.remindersWhatsApp)).toBe(
-      'Not saved. Also by WhatsApp is still off. Try again in Channels.',
-    );
+      needsPermission,
+    ]);
+
+    press(whatsApp);
+    press('close');
+    await wait(SAVED_MS);
+    expect([words(LINE.remindersWhatsApp), device.said.at(-1)]).toEqual([
+      needsPermission,
+      needsPermission,
+    ]);
+
+    open('not-allowed-and-not-saved');
+    expect(lines()).toEqual([
+      'Not saved. Also by SMS is still on. Try again in Channels.',
+      needsPermission,
+      bothNeedIt,
+    ]);
+    press(CHANNELS.reminders, sms);
+    await wait(SAVED_MS);
+    expect(lines()).toEqual([null, needsPermission, bothNeedIt]);
   });
 
   it('takes no press that starts before the retry has saved, and the next one after', async () => {

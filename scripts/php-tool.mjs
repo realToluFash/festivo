@@ -41,7 +41,7 @@ const API_DIR = 'services/api';
  * rather than the working directory. CI found it.
  */
 const TOOLS = {
-  'php-cs-fixer': { image: 'ghcr.io/php-cs-fixer/php-cs-fixer:3-php8.4', workdir: '.' },
+  'php-cs-fixer': { image: 'ghcr.io/php-cs-fixer/php-cs-fixer:3.96.2-php8.4', workdir: '.' },
   composer: { image: 'composer:2', workdir: API_DIR },
 };
 

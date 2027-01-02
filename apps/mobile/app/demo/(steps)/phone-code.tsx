@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { QuietButton } from '../../../src/components/Buttons.tsx';
@@ -32,6 +33,7 @@ export default function PhoneCode() {
 
 /** WhatsApp first, and by text on asking; the right code ends the flow on Home. */
 function Code({ params }: { params: Given }) {
+  const { t } = useTranslation();
   const finish = () => router.replace(signUpLanding(signUpEndOf(params.end)));
   const short = params.via === 'google' || params.via === 'apple';
   const sample = codeCase(params.state ?? '', params.phone ?? SAMPLE.phoneShown);
@@ -96,7 +98,7 @@ function Code({ params }: { params: Given }) {
       nav={
         <NavBar
           step={short ? [done ? 2.4 : 2, 2] : [done ? 4.4 : 4, 4]}
-          right={{ label: 'Skip', onPress: () => finish() }}
+          right={{ label: t('steps.skip'), onPress: () => finish() }}
         />
       }
     >

@@ -1,3 +1,5 @@
+import { FACE_LINE } from '../../components/grownField.ts';
+
 export type GrowingState = 'empty' | 'one' | 'focused' | 'wrapping' | 'cleared' | 'tall';
 
 export const STATES: readonly { key: GrowingState; label: string }[] = [
@@ -76,9 +78,32 @@ export function focusedIn(state: GrowingState): GrowingFieldKey | null {
   return null;
 }
 
+/** The box a one-line field is drawn in, in points. */
+export interface OneLineBox {
+  minHeight: number;
+  borderWidth: number;
+  paddingVertical: number;
+  fontSize: number;
+}
+
+/** What iOS pads above and below a growing field's line so that, at one line, the box is exactly its `minHeight`. iOS draws a line in whole pixels, rounded up, so padding worked out from the line's own height leaves the box up to a point too tall at two pixels to a point. */
+export function padForOneLine(box: OneLineBox, scale: number, pixels: number): number {
+  const line = Math.ceil(FACE_LINE * box.fontSize * scale * pixels);
+  const inside = Math.round((box.minHeight - 2 * box.borderWidth) * pixels);
+
+  return Math.max(box.paddingVertical, Math.floor((inside - line) / 2) / pixels);
+}
+
+const points = (height: number) => String(Math.round(height * 10) / 10);
+
 /** What the readout says of a box: at its starting height, or grown past it. Within half a point counts as back. */
 export function heightWord(height: number, start: number | undefined): string {
   if (start == null || height === 0) return 'not measured yet';
-  if (Math.abs(height - start) <= 0.5) return `${Math.round(height)} tall, its starting height`;
-  return `${Math.round(height)} tall, grown from ${Math.round(start)}`;
+  if (Math.abs(height - start) <= 0.5) return `${points(height)} tall, its starting height`;
+  return `${points(height)} tall, grown from ${points(start)}`;
+}
+
+/** What the readout says of Event name, which the growing boxes are measured against. */
+export function oneLineWord(height: number | undefined): string {
+  return height == null ? 'not measured yet' : `${points(height)} tall, the one-line height`;
 }

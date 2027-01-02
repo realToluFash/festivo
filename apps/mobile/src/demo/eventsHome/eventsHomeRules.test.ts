@@ -152,7 +152,7 @@ describe('the list, as each drawing has it', () => {
     expect(read('pausedViewed').card.slice(0, 1)).toEqual([
       'Guests cannot reply or change anything until the event resumes.',
     ]);
-    expect(read('pausedLead').card).toContain('Resume');
+    expect(read('pausedLead').card).toContain('Review pause');
   });
 
   it('keeps Past in the order things ended in, and says a called-off event’s two dates', () => {
@@ -215,7 +215,7 @@ describe('the list, as each drawing has it', () => {
       counts: [2, 1, 15],
       totals: { invited: 135, coming: 71, replied: 78, waiting: 57 },
       tags: ['Happening now'],
-      card: ['37 arrived'],
+      card: ['37 checked in at the door'],
       rows: [
         [
           'Next up: Give final numbers to the kitchen · Sat 21 Nov',
@@ -286,6 +286,18 @@ describe('the list, as each drawing has it', () => {
       'Arrivals as of 19:10',
     ]);
     expect(read('countKeptOvernight').card).toContain('Arrivals as of Thursday 5 Nov at 23:50');
+  });
+
+  it.each([
+    ['en', 'Arrivals as of 01:00', 'Arrivals as of Wednesday 30 Sept at 01:00'],
+    ['es', 'Llegadas hasta 01:00', 'Llegadas hasta el miércoles, 30 sept, 01:00'],
+    ['fr', 'Arrivées jusqu’à 01:00', 'Arrivées jusqu’au mercredi 30 sept. à 01:00'],
+    ['pt', 'Chegadas até 01:00', 'Chegadas até quarta-feira, 30/09, 01:00'],
+  ] as const)('says 01:00 on a row, the same day and the day before, in %s', (of, same, before) => {
+    const speech = speechIn(of);
+
+    expect(read('countKeptAtOne', speech).rows[0]?.at(-1)).toBe(same);
+    expect(read('countKeptSinceWednesday', speech).rows[0]?.at(-1)).toBe(before);
   });
 
   it('has the replies back with nobody down as coming, and no line where the figures were never read', () => {
@@ -468,6 +480,36 @@ describe('the words in each language', () => {
     expect(read('cueKeptOvernight', speechIn('pt')).card[1]).toBe(
       'Sem ligação · atualizado: quinta-feira, 5/11, 23:52',
     );
+  });
+
+  it('names the press that only looks at a pause, and who came where nobody was asked', () => {
+    const came = (arrived: number) =>
+      LANGUAGES.map((language) => arrivedWords({ kind: 'arrived', arrived }, speechIn(language)));
+
+    expect(
+      LANGUAGES.map(
+        (language) => guideWords({ kind: 'paused', acts: true }, speechIn(language)).action,
+      ),
+    ).toEqual(['Review pause', 'Ver la pausa', 'Voir la pause', 'Ver a pausa']);
+    expect(guideWords({ kind: 'paused', acts: false }, speechIn('en')).action).toBeNull();
+    expect(came(1)).toEqual([
+      '1 checked in at the door',
+      '1 persona registrada en la entrada',
+      '1 personne enregistrée à l’entrée',
+      '1 pessoa com entrada registada à porta',
+    ]);
+    expect(came(37)).toEqual([
+      '37 checked in at the door',
+      '37 personas registradas en la entrada',
+      '37 personnes enregistrées à l’entrée',
+      '37 pessoas com entrada registada à porta',
+    ]);
+    expect(came(1_000_000)).toEqual([
+      '1,000,000 checked in at the door',
+      '1.000.000 de personas registradas en la entrada',
+      '1\u202f000\u202f000 de personnes enregistrées à l’entrée',
+      '1\u00a0000\u00a0000 de pessoas com entrada registada à porta',
+    ]);
   });
 
   it('counts what a search or a filter finds, and its past ones apart', () => {

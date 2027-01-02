@@ -6,9 +6,9 @@ import { recorded } from '../guestPage/guestPageRules.ts';
 import { HOST } from '../guestPage/guestPageSample.ts';
 import { seatWords, speechIn } from '../guestPage/guestPageWords.ts';
 import { changedIn, detailsIn, seatIn } from '../guestPage/guestsKept.ts';
-import { STAGE_STATES, type StageState, hrefOf } from '../overviewStages/overviewStagesRules.ts';
+import { STAGE_STATES, type StageState } from '../overviewStages/overviewStagesRules.ts';
 import { TOLD, staged } from '../overviewStages/overviewStagesSample.ts';
-import { wayTo } from '../overviewStages/overviewStagesLinks.ts';
+import { areaHref, wayTo } from '../overviewStages/overviewStagesLinks.ts';
 import {
   type Visit,
   begun,
@@ -193,7 +193,7 @@ describe('a change saved in Seating (sc-190524)', () => {
     expect([figureIn(without), waitingIn(without)]).toEqual(['48', 48]);
     expect(pageOf(without, SEATED)).toBe('Not seated yet');
     expect(figureIn(gone)).toBeUndefined();
-    expect(wayTo('seating', toldIn(gone))).toBe(hrefOf('seating', null));
+    expect(wayTo('seating', toldIn(gone))).toBe(areaHref(ID, 'seating'));
     expect([eventFloor(gone, ID), seatIn(gone, ID, SEATED)]).toEqual([null, null]);
   });
 });
@@ -252,9 +252,9 @@ describe('a change to the guest list (sc-190524)', () => {
 
 describe('who can open it, and for which event (sc-190524)', () => {
   const opens = (state: StageState) =>
-    wayTo('seating', TOLD[state]) !== hrefOf('seating', TOLD[state].serviceDemo);
+    wayTo('seating', TOLD[state]) !== areaHref(TOLD[state].event.id, 'seating');
 
-  it('is the wedding while it is planned, and every other stage and event keeps the notice', () => {
+  it('is the wedding while it is planned, and every other stage and event has no plan to open', () => {
     expect(STAGE_STATES.filter(opens)).toEqual([
       'planning',
       'planningInOrder',
@@ -267,7 +267,7 @@ describe('who can open it, and for which event (sc-190524)', () => {
     for (const state of STAGE_STATES)
       expect(eventFloor(begun(state), eventOf(state)) != null, state).toBe(opens(state));
     for (const { told } of listedIn(begun('day')))
-      expect(wayTo('seating', told)).toBe(hrefOf('seating', null));
+      expect(wayTo('seating', told)).toBe(areaHref(told.event.id, 'seating'));
   });
 
   it('is only looked at by a reader who cannot edit the event', () => {
@@ -288,7 +288,7 @@ describe('who can open it, and for which event (sc-190524)', () => {
     const told = { ...seen.told, reader: { ...seen.told.reader, seating: false } };
 
     expect(eventFloor({ ...OPEN, events: { [ID]: { ...seen, told } } }, ID)).toBeNull();
-    expect(wayTo('seating', told)).toBe(hrefOf('seating', null));
+    expect(wayTo('seating', told)).toBe(areaHref(ID, 'seating'));
   });
 
   it('cues only the access needs the guests’ own pages have', () => {

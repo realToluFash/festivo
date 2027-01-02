@@ -6,6 +6,7 @@ import {
   agendaOf,
   alsoLiveOf,
   endingBy,
+  endsAlsoLive,
   cardsOf,
   daysOff,
   groupsOf,
@@ -414,9 +415,36 @@ describe('what is live beside the event that leads (sc-203809)', () => {
     expect(between('20:59:40', '21:00:00')).toEqual(['open']);
     expect(between('21:00:00', '21:01:00')).toEqual([]);
 
+    const takes = (state: StateName, from: string, to: string) =>
+      endsAlsoLive(STATES[state].events, new Date(from), new Date(to))?.id.split('-')[1];
+    expect(takes('twoLive', '2026-11-05T20:59:40Z', '2026-11-05T20:59:59Z')).toBeUndefined();
+    expect(takes('twoLive', '2026-11-05T20:59:40Z', '2026-11-05T21:00:00Z')).toBe('open');
+    expect(takes('live', '2026-11-05T20:59:40Z', '2026-11-05T21:00:00Z')).toBeUndefined();
+
     const held = { startsAt: '2026-11-05T17:00:00Z', endsAt: '2026-11-05T21:00:00Z' };
     const tied = [openEvening(held), wedding()];
     expect(alsoLiveOf(tied, new Date('2026-11-05T18:12:00Z')).map(shortName)).toEqual(['open']);
+  });
+
+  it('loses Also live with the last other event, or with the lead whose place it takes', () => {
+    const [before, after] = ['2026-11-05T20:59:40Z', '2026-11-05T21:00:00Z'].map(
+      (time) => new Date(time),
+    ) as [Date, Date];
+    const until = (id: string, startsAt: string, endsAt: string) => ({
+      ...openEvening({ startsAt, endsAt }),
+      id,
+    });
+    const lead = until('lead', '2026-11-05T16:00:00Z', '2026-11-05T23:00:00Z');
+    const ends = until('ends', '2026-11-05T17:00:00Z', '2026-11-05T21:00:00Z');
+    const stays = until('stays', '2026-11-05T18:00:00Z', '2026-11-05T23:00:00Z');
+
+    expect(endsAlsoLive([lead, ends], before, after)).toBe(ends);
+    expect(endsAlsoLive([lead, ends, stays], before, after)).toBeNull();
+    expect(endsAlsoLive([ends, stays], before, after)).toBe(ends);
+
+    const draft = { ...ends, id: 'draft', draft: true };
+    const brief = until('brief', '2026-11-05T20:59:45Z', '2026-11-05T20:59:55Z');
+    expect(endsAlsoLive([draft, brief, ends, stays], before, after)).toBe(ends);
   });
 });
 

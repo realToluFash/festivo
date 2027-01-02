@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Link, MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LayersContext } from '../../../layers.ts';
@@ -86,15 +87,21 @@ function answering(answers: Partial<Record<'tax-id' | 'invoices' | 'pdf' | 'pay'
   return sent;
 }
 
-function show(manages = true) {
+function show(manages = true, at = '/', cardsLoading = false) {
   const host = document.createElement('div');
   document.body.append(host);
 
-  return render(
-    <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
-      <TaxInvoices organisationId="o1" manages={manages} locale="en" />
-    </LayersContext.Provider>,
+  const tree = (loading: boolean) => (
+    <MemoryRouter initialEntries={[at]}>
+      <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
+        <Link to="#invoices-and-payments">To the list</Link>
+        <TaxInvoices organisationId="o1" manages={manages} locale="en" cardsLoading={loading} />
+      </LayersContext.Provider>
+    </MemoryRouter>
   );
+  const shown = render(tree(cardsLoading));
+
+  return { ...shown, cardsLoaded: () => shown.rerender(tree(false)) };
 }
 
 async function openForm() {
@@ -111,6 +118,25 @@ afterEach(() => {
 });
 
 describe('Tax and invoices (sc-3940)', () => {
+  it('lands a link on the list once the cards above have loaded, and again when pressed on the page (sc-222725)', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    answering();
+    const { cardsLoaded } = show(true, '/#invoices-and-payments', true);
+    const list = await screen.findByRole('heading', { name: 'Invoices and payments' });
+    expect(scrolled).not.toHaveBeenCalled();
+
+    cardsLoaded();
+    expect(document.activeElement).toBe(list);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+
+    const link = screen.getByRole('link', { name: 'To the list' });
+    link.focus();
+    fireEvent.click(link);
+    expect(document.activeElement).toBe(list);
+    expect(scrolled).toHaveBeenCalledTimes(2);
+  });
+
   it('names the organisation on a subscription invoice of an account that pays for several (sc-3944)', async () => {
     answering({
       invoices: () =>

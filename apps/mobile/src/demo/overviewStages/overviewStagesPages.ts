@@ -1,11 +1,12 @@
 import { calledOff, eventPhase, wallDay } from '@soirely/domain';
 
 import { manageOf } from '../../kit/eventOverview.ts';
-import { TYPE_WORDS, currencyRows } from '../events/EventsSample.ts';
+import { currencyShown } from '../editPart/partLines.ts';
+import { TYPE_WORDS } from '../events/EventsSample.ts';
 import type { PageShown } from '../overviewHome/overviewHomeRules.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
-import { speechIn } from '../replyBy/replyByWords.ts';
-import { isOver } from './overviewStagesLinks.ts';
+import { type Language, speechIn } from '../replyBy/replyByWords.ts';
+import { datesHref, isOver } from './overviewStagesLinks.ts';
 import { dayWords, hrefOf, timeWords, whenWords } from './overviewStagesRules.ts';
 import { type Told, isTheWedding } from './overviewStagesSample.ts';
 
@@ -35,7 +36,8 @@ function replyByShown({ event, replyBy, reader }: Told, locked: string | null): 
 }
 
 /** The three pages behind This event, from what the Overview is told: the same name, dates, venue, reply date, hosts and guest counts, and only what this reader may do. */
-export function pageShownOf(told: Told): PageShown {
+export function pageShownOf(told: Told, language: Language = 'en'): PageShown {
+  const speech = speechIn(language);
   const { event, guests, reader } = told;
   const zone = event.timeZone;
   const draft = event.status === 'draft';
@@ -43,7 +45,6 @@ export function pageShownOf(told: Told): PageShown {
   const [dates = '', starts = ''] = whenWords({ ...event, zone }).split(' · ');
   const momentOf = (at: string) => `${dayWords(wallDay(at, zone))}, ${timeWords(at, zone)}`;
   const oneDay = wallDay(event.startsAt, zone) === wallDay(event.endsAt, zone);
-  const [currency] = currencyRows(event.currency);
   const manage = manageOf(event, eventPhase(event, new Date(told.now)), new Date(told.now));
 
   return {
@@ -61,7 +62,8 @@ export function pageShownOf(told: Told): PageShown {
       description: null,
       replyBy: replyByShown(told, locked),
       type: TYPE_WORDS[event.type],
-      currency: currency == null ? null : `${currency.name} (${currency.code})`,
+      currency: currencyShown(speech, event.currency) || null,
+      currencyLabel: speech.t('eventForm.currency'),
       hosts: event.hosts,
       team: teamOf(told),
       guests:
@@ -73,6 +75,9 @@ export function pageShownOf(told: Told): PageShown {
     locked,
     edits: reader.edits,
     manage: manage.filter((key) => (key === 'duplicate' ? reader.creates : reader.edits)),
-    flows: { allDates: hrefOf('allDates', null), duplicate: hrefOf('duplicate', null) },
+    flows: {
+      allDates: datesHref(event.id),
+      duplicate: hrefOf('duplicate', null, event.id),
+    },
   };
 }

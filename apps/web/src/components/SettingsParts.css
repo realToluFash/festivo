@@ -349,6 +349,11 @@
   gap: 9px;
 }
 
+/* Empty, the box stays to take focus after a change, so only its gap goes (sc-225807). */
+.desk-card.is-person .desk-said-lines:empty {
+  margin-top: calc(-1 * var(--spaceLg));
+}
+
 .desk-card :is(.desk-says, .desk-said-lines):focus {
   outline: none;
   box-shadow: none;

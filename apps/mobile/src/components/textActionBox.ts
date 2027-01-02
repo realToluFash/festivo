@@ -11,6 +11,8 @@ export const actionBoxes = {
   },
   wraps: { maxWidth: '100%', paddingVertical: 11 },
   checking: { gap: tokens.spaceSm },
+  ends: { maxWidth: '100%' },
+  endsLabel: { minWidth: 0, textAlign: 'right' },
   wrapsLabel: { flexShrink: 1, lineHeight: 22 },
 } as const;
 

@@ -141,20 +141,25 @@ describe('who a message reached', () => {
     expect(first('who-view-only')).toEqual([['Abiodun Salako', neither, 0, []]]);
   });
 
-  it('offers a resend only where somebody could be told', () => {
-    const offers = WHO_STATES.filter((key) => STARTS[key]().who?.resend == null).filter(
-      (key) => pageOf(key).foot === 'resend',
-    );
+  const OFFERS: readonly StateKey[] = [
+    'who-address-added',
+    'who-not-now',
+    'who-not-sent',
+    'who-several',
+    'who-long-name',
+    'who-refuses',
+  ];
 
-    expect(offers).toEqual([
-      'who-address-added',
-      'who-not-now',
-      'who-not-sent',
-      'who-several',
-      'who-long-name',
-      'who-refuses',
-    ]);
-    expect(WHO_STATES.filter((key) => pageOf(key).foot === 'readOnly')).toEqual(['who-view-only']);
+  it('has a page for each state that offers a resend, and for the one only read', () => {
+    expect(WHO_STATES).toEqual(expect.arrayContaining([...OFFERS, 'who-view-only']));
+  });
+
+  it.each(WHO_STATES)('offers a resend in %s only where somebody could be told', (key) => {
+    const { foot } = pageOf(key);
+    const reviewing = STARTS[key]().who?.resend != null;
+
+    expect(!reviewing && foot === 'resend').toBe(OFFERS.includes(key));
+    expect(foot === 'readOnly').toBe(key === 'who-view-only');
   });
 
   it.each(WHO_STATES)('counts %s as the timeline and the Messages tab do', (key) => {
@@ -449,25 +454,25 @@ const SETTLED: Readonly<Record<Language, readonly string[]>> = {
 /** The notice, then the card's heading, its guidance and the channels. */
 const NOBODY: Readonly<Record<Language, readonly string[]>> = {
   en: [
-    'No guests can receive this message. Nothing was sent.',
+    'Nothing was sent. No guests can receive this message.',
     'None of the 2 can be told yet',
     'Add an email address or a phone number first, or mark them as told in person. Use ‘Change it’ to return to ‘Who it reached’.',
     'Selected channels: Email and SMS',
   ],
   es: [
-    'Ningún invitado puede recibir este mensaje. No se ha enviado nada.',
+    'No se ha enviado nada. Ningún invitado puede recibir este mensaje.',
     'Aún no se puede avisar a nadie de este grupo (2)',
     'Añada primero una dirección de correo o un número de teléfono, o indique que ha avisado en persona. Pulse «Cambiarlo» para volver a «A quién ha llegado».',
     'Canales elegidos: Correo electrónico y SMS',
   ],
   fr: [
-    'Aucun invité ne peut recevoir ce message. Rien n’a été envoyé.',
+    'Rien n’a été envoyé. Aucun invité ne peut recevoir ce message.',
     'Impossible de prévenir qui que ce soit dans ce groupe (2)',
     'Ajoutez d’abord une adresse e-mail ou un numéro de téléphone, ou indiquez que vous avez prévenu la personne de vive voix. Appuyez sur «\u00a0Modifier\u00a0» pour revenir à «\u00a0Qui l’a reçu\u00a0».',
     'Canaux choisis\u00a0: E-mail et SMS',
   ],
   pt: [
-    'Nenhum convidado pode receber esta mensagem. Nada foi enviado.',
+    'Nada foi enviado. Nenhum convidado pode receber a mensagem.',
     'Ainda não é possível avisar ninguém deste grupo (2)',
     'Adicione primeiro um endereço de e-mail ou um número de telefone, ou indique que avisou pessoalmente. Toque em «Alterar» para voltar a «A quem chegou».',
     'Canais selecionados: E-mail e SMS',

@@ -74,9 +74,9 @@
   cursor: default;
 }
 
-.mg-title {
-  flex: 1;
-  margin: 0;
+.mg .mg-title {
+  flex: 0 1 auto;
+  margin: 0 auto 0 0;
   font: 700 26px/1.12 var(--fontFamily);
   letter-spacing: -0.02em;
 }
@@ -246,6 +246,10 @@
 .mg-idle-line {
   color: var(--colorInkSecondary);
   font: 500 14.5px/1.45 var(--fontFamily);
+}
+
+.mg-empty .desk-text {
+  align-self: center;
 }
 
 .mg-loading > p {
@@ -1125,6 +1129,10 @@
   display: contents;
 }
 
+.mg .mg-title ~ .ap-top {
+  margin-left: 0;
+}
+
 /* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
 .mg-to-row .ap-button-line {
   flex-basis: 100%;
@@ -1418,16 +1426,24 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  height: var(--sizeHit);
+  max-width: 100%;
+  min-height: var(--sizeHit);
   padding-left: var(--spaceLg);
   border-radius: 22px;
   background: var(--colorAccentTint);
   color: var(--colorAccent);
-  font: 600 14px/1 var(--fontFamily);
+  font: 600 14px/1.3 var(--fontFamily);
+}
+
+.mg-cond-words {
+  min-width: 0;
+  padding-block: var(--spaceXs);
+  overflow-wrap: anywhere;
 }
 
 .mg-cond button {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: var(--sizeHit);
@@ -2106,6 +2122,12 @@
 .mg h1:focus,
 .mg [tabindex='-1']:focus {
   outline: none;
+}
+
+.mg :is(.mg-title, .am-heading):focus-visible {
+  border-radius: var(--radiusField);
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 4px;
 }
 
 .mg .mg-bubble[tabindex='-1']:focus-visible {

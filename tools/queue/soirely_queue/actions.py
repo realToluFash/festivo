@@ -85,6 +85,24 @@ def void_passes(c):
     return moved
 
 
+def hand_over_demos(c):
+    """A demo its reviewer passed goes to the developers once it has merged: nothing about
+    that is a judgment, so sq makes the move, which wakes a developer like any other."""
+    moved = []
+    prs = store.prs(c.db)
+    for story in store.stories(c.db):
+        if story["state"] != R.DEMO_PASSED or story.get("archived") \
+                or W.demo_open(dict(story, state="Ready For Dev"), prs) or demo_missing(story):
+            continue
+        story = c.story(story["id"])
+        if story["state"] != R.DEMO_PASSED or demo_missing(story):
+            continue
+        c.shortcut.update(story["id"], workflow_state_id=c.state_id("Ready For Dev")[0])
+        c.story(story["id"])
+        moved.append(story["id"])
+    return moved
+
+
 def story_number(ref):
     match = re.fullmatch(r"(?:sc-)?(\d+)", str(ref).strip())
     if not match:
@@ -248,6 +266,10 @@ def to_draw(c, a):
     the owner, who pastes the prompt into a `/soirely-designer` session."""
     guard(c, "to-draw")
     story = c.story(a.story, fresh=False)
+    if R.owner_draws(story):
+        raise Refused(f"sc-{story['id']} is in an epic the owner's design session draws "
+                      f"({story['epic'] or story['epic_id']}): sq starts nothing there. "
+                      "Leave it to that session")
     prompt = a.text.strip()
     if not prompt.startswith("/soirely-designer"):
         prompt = f"/soirely-designer Draw sc-{story['id']} ({story['name']}). {prompt}"
@@ -261,6 +283,21 @@ def drawn(c, a):
     if not store.drop_drawing(c.db, story_id):
         return f"sc-{story_id} was not on the list to draw"
     return f"sc-{story_id} is off the list to draw"
+
+
+def not_drawn(c, a):
+    """A drawing that cannot be made ends here, rather than on a question nobody answers."""
+    guard(c, "not-drawn")
+    story_id = story_number(a.story)
+    why = " ".join((a.text or "").split())
+    if not why:
+        raise Refused("say what stopped it, and what would let it be drawn, with --text")
+    if story_id not in {d["story_id"] for d in store.drawings(c.db)}:
+        return f"sc-{story_id} was not on the list to draw"
+    store.hold_drawing(c.db, story_id, why)
+    store.add_note(c.db, c.role, story_id, f"Not drawn: {why}")
+    return (f"sc-{story_id} stays on the list, not drawn again until `sq ux to-draw` gives it "
+            "a new prompt")
 
 
 # Moving and labelling
@@ -320,9 +357,22 @@ def drawn_before_its_demo(c, story, state):
                       "Demo: line has merged")
 
 
+def demo_not_begun(c, story, state):
+    """A drawing is reviewed before its demo is built. A story whose demo has a pull request
+    already, drawn before there was a review or sent back for a state, goes straight to it."""
+    if c.role != "ux" or c.state_id(state)[1] != "In Demo" or story["state"] != "Needs Design":
+        return
+    begun = any(W.design_pr(pr) for pr in store.prs_for_story(c.db, story["id"])) \
+        or W.demo_line(story) and not demo_missing(story)
+    if not begun:
+        raise Refused(f"sc-{story['id']} has no demo pull request yet: move it to In Design, "
+                      f"draw it, and send it to {R.DESIGN_REVIEW} first")
+
+
 def move(c, a):
     guard(c, "move")
     story = c.story(a.story)
+    demo_not_begun(c, story, a.state)
     ops_only(c, story)
     linguists_own(c, story, a.state)
     drawn_before_its_demo(c, story, a.state)

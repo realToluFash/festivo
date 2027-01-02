@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
@@ -39,6 +40,7 @@ export default function Mobile() {
 
 /** The last step, which Skip at the top right passes. */
 function MobileNumber({ params }: { params: Given }) {
+  const { t } = useTranslation();
   const { via, region, end, state, phone } = params;
   const ending = signUpEndOf(end);
   const short = via === 'google' || via === 'apple';
@@ -77,9 +79,9 @@ function MobileNumber({ params }: { params: Given }) {
     <DemoScreen
       nav={
         <NavBar
-          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
+          left={{ label: t('steps.signOut'), onPress: () => closeFlow('/demo/welcome') }}
           step={short ? [2, 2] : [4, 4]}
-          right={{ label: 'Skip', onPress: skip }}
+          right={{ label: t('steps.skip'), onPress: skip }}
         />
       }
       foot={<PrimaryButton label="Send code" onPress={send} testID="demo.sendCode" />}

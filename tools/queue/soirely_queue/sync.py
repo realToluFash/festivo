@@ -25,6 +25,8 @@ EPICS_EVERY_SECONDS = 60
 BUDGET_SECONDS = 25
 # Shortcut stops this long before the budget ends, so GitHub always gets a turn.
 GITHUB_SECONDS = 5
+# How many of main's runs ops is shown; the self-update looks further back for a pass.
+LATEST_RUNS = 5
 # A demo-only story's demo that merged before the sync's window of 15 merges is found by
 # search, and searched for again this often while the story waits on it.
 DEMO_SEARCH_SECONDS = 24 * 60 * 60
@@ -97,9 +99,10 @@ def sync_shortcut(db, shortcut, now, full=False):
     asks += [{"workflow_state_id": ids[state]}
              for state in (roles.QUEUE_STATES if full else ["Ready For Dev"] if ready else [])
              if state in ids]
+    before = {s["id"]: (s["state"], s.get("updated_at") is not None) for s in store.stories(db)}
     try:
         raws, read = _search_and_read(db, shortcut, asks, states, epics, full)
-        undo_design_branch_moves(db, shortcut, raws, states, epics)
+        undo_design_branch_moves(db, shortcut, raws, states, epics, before)
         fetched = read + sync_blockers(db, shortcut, states, epics)
     except OutOfTime:
         store.set_meta(db, "full_cut", full or bool(store.get_meta(db, "full_cut")))
@@ -162,32 +165,36 @@ def read_stories(db, shortcut, pool, stale, states, epics):
     for raw in raws:
         story = slim(raw, states, epics)
         if cut and states.get(str(raw.get("workflow_state_id"))) == "Ready For Dev" \
-                and demo_unmerged(design_pull_requests(raw, prs)):
+                and design_pull_requests(raw, prs):
             story = dict(story, updated_at=None)
         store.put_story(db, story)
     return raws, cut
 
 
 UNKNOWN_PULL_REQUEST = object()
+DESIGN_STATES = ("Needs Design", *roles.IN_DESIGN)
+# Where the integration's own move to Ready For Dev is right, once the demo has merged. From
+# any other design state the drawing or the demo still has its review to pass.
+MERGE_STANDS = ("Needs Design", roles.DEMO_PASSED)
 
 
 def design_branch_move(history, states, branches):
-    """The ux/ branch or pull request whose push moved a story from Needs Design to Ready For
-    Dev, if its last move was that one; UNKNOWN_PULL_REQUEST if that move names a pull
+    """The design state a ux/ branch or pull request moved a story out of, to Ready For Dev, if
+    its last move was that one; UNKNOWN_PULL_REQUEST if that move names a pull
     request `branches` does not hold yet; otherwise None. `branches` names each pull request's branch, by number."""
     for entry in reversed(history):
         moves = history_moves(entry)
         if not moves:
             continue
-        if (states.get(str(moves[0].get("old"))), states.get(str(moves[0].get("new")))) \
-                != ("Needs Design", "Ready For Dev"):
+        old = states.get(str(moves[0].get("old")))
+        if old not in DESIGN_STATES or states.get(str(moves[0].get("new"))) != "Ready For Dev":
             return None
         for thing in history_vcs(entry):
             kind = thing["entity_type"]
             name = thing.get("name") if kind == "branch" else \
                 branches.get(thing.get("number")) if kind == "pull-request" else None
             if roles.is_design_branch(name):
-                return name
+                return old
         if any(thing["entity_type"] == "pull-request" and thing.get("number") not in branches
                for thing in history_vcs(entry)):
             return UNKNOWN_PULL_REQUEST
@@ -240,30 +247,35 @@ def demo_unmerged(pulls):
     return any(not numbers or not all(numbers.values()) for numbers in pulls.values())
 
 
-def undo_design_branch_moves(db, shortcut, raws, states, epics):
+def undo_design_branch_moves(db, shortcut, raws, states, epics, before=None):
     """Shortcut's GitHub integration moves a story to Ready For Dev when a branch naming it is
     pushed, a designer's ux/ branch too, while its demo is still under review. Ready For Dev
     means a merged demo, so the move is undone while a ux/ branch naming the story has not
-    merged, and stands once every one has: the integration makes the same move on the merge.
+    merged, or while its review is still to pass (`MERGE_STANDS`). `before` is each story's
+    state and `updated_at` as last stored: a merged demo is looked into only where the story
+    left a design state, or a sync before this one could not settle it.
     A story Shortcut fails on, or whose move names a pull request neither sq's GitHub view nor
     the story's record holds yet, is stored without its `updated_at`, so the next sync tries again."""
     ids = {name: int(state_id) for state_id, name in states.items()}
     if "Needs Design" not in ids:
         return
+    before = before or {}
     prs = store.prs(db)
     for raw in raws:
         if states.get(str(raw.get("workflow_state_id"))) != "Ready For Dev":
             continue
         pulls = design_pull_requests(raw, prs)
-        if not demo_unmerged(pulls):
+        unmerged = demo_unmerged(pulls)
+        state, settled = before.get(raw["id"], (None, True))
+        if not pulls or not unmerged and settled and state not in roles.IN_DESIGN:
             continue
         branches = pull_request_branches(raw, prs)
         try:
             found = design_branch_move(shortcut.history(raw["id"]), states, branches)
             if found is UNKNOWN_PULL_REQUEST:
                 store.put_story(db, dict(slim(raw, states, epics), updated_at=None))
-            elif found:
-                moved = shortcut.update(raw["id"], workflow_state_id=ids["Needs Design"])
+            elif found and (unmerged or found not in MERGE_STANDS):
+                moved = shortcut.update(raw["id"], workflow_state_id=ids[found])
                 store.put_story(db, slim(moved or shortcut.story(raw["id"]), states, epics))
         except ShortcutError:
             store.put_story(db, dict(slim(raw, states, epics), updated_at=None))
@@ -354,7 +366,8 @@ def sync_github(db):
     hold_red(prs, store.get_meta(db, "reran_red") or {}, time.time())
     store.put_prs(db, prs)
     runs = github.main_runs()
-    store.set_meta(db, "main_runs", runs)
+    store.set_meta(db, "main_history", runs)
+    store.set_meta(db, "main_runs", runs[:LATEST_RUNS])
     store.set_meta(db, "main_run", runs[0] if runs else None)
 
 
