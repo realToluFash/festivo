@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,7 +7,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { Sheet } from '../../components/Sheet.tsx';
+import { Sheet, SHEET_GRABBER_STRIP } from '../../components/Sheet.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { WideButton } from '../addingGuests/AddingGuestsParts.tsx';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
@@ -40,6 +40,8 @@ const SECONDARY = tokens.colorInkSecondary;
 const OVER_TELL = 51;
 /** Less than this and the heading and the credits scroll with the rest: kept in place they would leave the note no room. */
 const LEAST_KEPT = 440;
+/** A link closes whatever sheet is open as it arrives, this one's own included. */
+const AFTER_LINK_MS = 600;
 
 export function TellNewDatesScreen({ state, language }: { state: TellState; language: Language }) {
   const [event] = useState(() => {
@@ -79,7 +81,12 @@ function TellSheet({
   const info = useMarkSize(15);
   const { top, bottom } = useSafeAreaInsets();
   const keys = useKeysAtFoot();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const wait = setTimeout(() => setOpen(true), AFTER_LINK_MS);
+
+    return () => clearTimeout(wait);
+  }, []);
   const [who, setWho] = useState(false);
   const [under, setUnder] = useState(false);
   const [note, setNote] = useState('');
@@ -97,6 +104,7 @@ function TellSheet({
         styles.head,
         phone && styles.headUnderHandle,
         together && styles.flush,
+        phone && together && styles.headBelowHandle,
         !together && under && styles.headRuled,
       ]}
     >
@@ -170,7 +178,9 @@ function TellSheet({
       scrimLabel={t('tellGuests.notNow')}
       testID="demo.tellNewDates"
     >
-      <View style={[styles.shrinks, phone && { height: tall }]}>
+      <View
+        style={[styles.shrinks, phone && { height: tall }, phone && together && styles.belowHandle]}
+      >
         {!together && head}
         <LayerBody
           foot={14}
@@ -178,7 +188,7 @@ function TellSheet({
           onScrolled={(y) => setUnder(y > 1)}
           testID="demo.tellNewDates.body"
         >
-          <View style={styles.body}>
+          <View style={[styles.body, !phone && styles.bodyInCard]}>
             {together && head}
             <Words size={15} ink={SECONDARY} accessible>
               {t('tellGuests.whoChange')}
@@ -317,7 +327,10 @@ const styles = StyleSheet.create({
   headUnderHandle: { paddingHorizontal: tokens.spaceXxl },
   headRuled: { borderBottomColor: tokens.colorBorder },
   flush: { paddingHorizontal: 0, paddingBottom: 0 },
+  belowHandle: { paddingTop: SHEET_GRABBER_STRIP },
+  headBelowHandle: { paddingTop: tokens.spaceXxs },
   body: { gap: tokens.spaceXl, paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceXxs },
+  bodyInCard: { paddingHorizontal: tokens.space3xl },
   block: { gap: tokens.spaceSm },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   pill: {

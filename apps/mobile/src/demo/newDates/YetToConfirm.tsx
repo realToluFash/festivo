@@ -148,7 +148,7 @@ export function YetToConfirm({
         <Words size={18} line={1.25} weight="bold" tracking={-0.01}>
           {title}
           <Words size={16} line={1.25} ink={SECONDARY} figures>
-            {`\u00a0· ${large ? count : count.replaceAll(' ', '\u00a0')}`}
+            {large ? `\u00a0· ${count}` : ` · ${count}`.replaceAll(' ', '\u00a0')}
           </Words>
         </Words>
         <Words size={15} ink={SECONDARY} figures>
