@@ -124,8 +124,19 @@ A worker's memory ends with it, so what matters is written where the next one re
 | What was asked, and the decisions   | the Shortcut story                            |
 | Questions and answers between roles | tagged comment threads (`role-comments`)      |
 | Code and review                     | the branch, its commits, the pull request     |
+| What the role knows about a story   | its checkpoint, `sq <role> checkpoint`        |
 | What the last run learned           | `sq <role> done --note`, and `sq <role> note` |
 | Lasting lessons                     | the memory files                              |
+
+**Checkpoints.** A new run on a story used to read again what the last one read. Now each role
+keeps one page per story, `checkpoints/<role>/sc-<n>.md` in the queue's home: where the story
+stands, what is checked, what is open, and what worked. `sq <role> next` prints it with the notes
+written since, and the run opens only what changed or what the page leaves out. Each save replaces
+the last. `sq <role> done` says so when a run leaves no page. A page is the machine's own, like
+the notes, and goes after 60 days without a save.
+
+A Codex worker also has its conversation summarised at 80,000 tokens, since every call sends all
+of it again.
 
 **Milestone notes.** A worker stopped part way, by its time or memory limit or a crash,
 never writes its closing note. So a worker writes a short `sq <role> note` at each
