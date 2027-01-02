@@ -25,14 +25,9 @@ interface ScrollProps {
   children?: ReactNode;
   ref?: Ref<unknown>;
   testID?: string;
-  onContentSizeChange?: (width: number, height: number) => void;
-  onTouchStart?: () => void;
 }
 
-const DETAIL = 'demo.write.detail';
 const seen = vi.hoisted(() => ({
-  toEnd: 0,
-  detail: null as ScrollProps | null,
   box: null as ComponentProps<typeof Composer> | null,
   paneLaid: undefined as ((event: LayoutChangeEvent) => void) | undefined,
   layout: 'phone',
@@ -59,13 +54,8 @@ const { Drawn, Scroller } = vi.hoisted(() => {
     return <div data-testid={testID}>{children}</div>;
   }
   function Scroller({ ref, ...props }: ScrollProps) {
-    useLayoutEffect(() => {
-      if (props.testID === 'demo.write.detail') seen.detail = props;
-    });
     useImperativeHandle(ref, () => ({
-      scrollToEnd: () => {
-        seen.toEnd += 1;
-      },
+      scrollToEnd: () => undefined,
       scrollTo: () => undefined,
     }));
 
@@ -174,6 +164,7 @@ vi.mock('../overviewStages/overviewStagesSample.ts', () => ({
   shownSample: () => ({}),
 }));
 vi.mock('./WriteFrame.tsx', () => ({
+  useFrameBar: () => null,
   WriteFrame: ({
     onRetry,
     watched,
@@ -212,7 +203,7 @@ vi.mock('./WriteMessage.tsx', () => ({
     <>
       <p data-testid="state">{`${message.state} ${message.waits.length}`}</p>
       <p data-testid="reached">{message.reached}</p>
-      <button data-testid="who" ref={whoRef as Ref<never>} onClick={onWho} />
+      <button data-testid="who" ref={whoRef as Ref<never>} onClick={() => onWho(message)} />
       <button data-testid="sendNow" onClick={() => go({ do: 'sendNow', id: message.id })} />
     </>
   ),
@@ -232,6 +223,8 @@ vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteList.tsx', () => ({ MessagesList: () => null, StartCard: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
 vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
+vi.mock('./WriteTalk.tsx', () => ({ TalkPage: () => null, talkName: () => '' }));
+vi.mock('./WriteFollowUp.tsx', () => ({ FollowPreview: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
@@ -249,19 +242,11 @@ const find = (testID: string) => host.querySelector<HTMLElement>(`[data-testid="
 const press = (testID: string) => act(() => find(testID)?.click());
 const open = (state: StateKey) =>
   act(() => root.render(<WriteScreen key={state} state={state} language="en" />));
-const touch = () => act(() => seen.detail?.onTouchStart?.());
-const laidOutAnew = () => {
-  const before = seen.toEnd;
-  act(() => seen.detail?.onContentSizeChange?.(375, 900));
-
-  return seen.toEnd - before;
-};
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  seen.toEnd = 0;
-  Object.assign(seen, { detail: null, box: null, paneLaid: undefined, layout: 'phone', heard: [] });
+  Object.assign(seen, { box: null, paneLaid: undefined, layout: 'phone', heard: [] });
   vi.mocked(moveScreenReaderFocus).mockClear();
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -275,32 +260,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('a scheduled message sent with Send now', () => {
-  it('goes to its end as it counts down, and again with its texts waiting', () => {
-    open('scheduled-paid');
-    expect(find(DETAIL)).not.toBeNull();
-    expect([find('state')?.textContent, laidOutAnew(), seen.toEnd]).toEqual(['scheduled 0', 0, 0]);
+it('counts a scheduled message down as it is sent now, then leaves its texts waiting', () => {
+  open('scheduled-paid');
+  expect(find('state')?.textContent).toBe('scheduled 0');
 
-    touch();
-    press('sendNow');
-    press('send');
-    expect(find('state')?.textContent).toBe('counting 0');
-    expect(seen.toEnd).toBe(1);
-    expect(laidOutAnew()).toBe(1);
+  press('sendNow');
+  press('send');
+  expect(find('state')?.textContent).toBe('counting 0');
 
-    for (let second = 0; second < 10; second += 1) act(() => vi.advanceTimersByTime(1000));
-    expect(find('state')?.textContent).toBe('sent 52');
-    expect(laidOutAnew()).toBe(1);
-  });
-
-  it('stays where it has been scrolled to by hand', () => {
-    open('scheduled-paid');
-    press('sendNow');
-    press('send');
-    touch();
-
-    expect(laidOutAnew()).toBe(0);
-  });
+  for (let second = 0; second < 10; second += 1) act(() => vi.advanceTimersByTime(1000));
+  expect(find('state')?.textContent).toBe('sent 52');
 });
 
 describe.each(['phone', 'landscape'])('who a message reached, on %s', (layout) => {

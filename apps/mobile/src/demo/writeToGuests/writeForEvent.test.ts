@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { recorded } from '../guestPage/guestPageRules.ts';
 import { HOST } from '../guestPage/guestPageSample.ts';
 import { changedIn } from '../guestPage/guestsKept.ts';
-import { areaHref } from '../overviewStages/overviewStagesLinks.ts';
 import type { StageState } from '../overviewStages/overviewStagesRules.ts';
 import {
   type Visit,
@@ -130,20 +129,11 @@ describe('a reminder, in the event’s own message box (sc-190522)', () => {
     expect(left(second)).toEqual([['Shuttle times', 'From the house', 'coming']]);
   });
 
-  it('can be found again from Messages, which has the event’s conversations until something is written', () => {
-    const visit = begun('planning');
-    const told = toldOf(visit, WEDDING);
-    const written = reduce(flowIn(visit, WEDDING, NOT_REPLIED), {
-      do: 'write',
-      part: { title: 'Please reply' },
-    });
-    const left = (flow: typeof written) => ({ ...visit, letters: { [WEDDING]: shut(flow) } });
+  it('can be found again from Messages, in the language the event is read in', () => {
+    const told = toldOf(begun('planning'), WEDDING);
 
-    expect(messagesWay(visit, told, 'en')).toBe(areaHref(WEDDING, 'messages'));
-    expect(messagesWay(left(flowIn(visit, WEDDING, NOT_REPLIED)), told, 'en')).toBe(
-      areaHref(WEDDING, 'messages'),
-    );
-    expect(messagesWay(left(written), told, 'es')).toBe(writeHref(WEDDING, null, 'es'));
+    expect(messagesWay(told, 'en')).toBe(writeHref(WEDDING, null, 'en'));
+    expect(messagesWay(told, 'es')).toBe(writeHref(WEDDING, null, 'es'));
   });
 
   it('keeps nothing of a box that was opened and left blank', () => {

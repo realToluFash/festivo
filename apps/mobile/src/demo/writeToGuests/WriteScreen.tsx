@@ -518,6 +518,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const waiting = waitingIn(flow.talks);
   const badge =
     load != null || flow.denied || start.stage === 'draft' ? null : badgeOf(speech, waiting);
+  /** The list keeps its height under a page: a taller one would lose its place. */
+  const [listTall, setListTall] = useState(0);
   const overList = phone && (detail != null || timeline);
   const composer = composing && (
     <Composer
@@ -607,7 +609,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                   phone ? styles.fill : { width: listWidth },
                   layout === 'portrait' && styles.listUpright,
                   overList && styles.behind,
+                  overList && listTall > 0 && { bottom: undefined, height: listTall },
                 ]}
+                onLayout={({ nativeEvent }) => {
+                  if (!overList) setListTall(nativeEvent.layout.height);
+                }}
                 pointerEvents={overList ? 'none' : 'auto'}
               >
                 <TitleCap.Provider value={listCap}>

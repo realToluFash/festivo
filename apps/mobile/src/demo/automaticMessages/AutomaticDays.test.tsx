@@ -54,6 +54,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({ children }: { children: ReactNode }) => children,
   useWholeWindow: () => shell.window,
 }));
+vi.mock('../writeToGuests/WriteTalk.tsx', () => ({ talkName: () => '' }));
 vi.mock('../writeToGuests/WritePicture.tsx', () => ({ BubblesPicture: () => null }));
 vi.mock('./AutomaticRail.tsx', () => ({ Rail: () => null }));
 vi.mock('./AutomaticReplyBy.tsx', () => ({ ReplyBySaved: () => null }));

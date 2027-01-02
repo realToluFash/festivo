@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { type ComponentProps, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { MessagePage } from './WriteMessage.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
+import type { StreamPage } from './WriteStream.tsx';
 import { type Flow, reduce } from './writeFlow.ts';
 import { GOES_AT, STARTS } from './writeStates.ts';
 
@@ -30,6 +31,16 @@ vi.mock('./WriteParts.tsx', () => ({
   LinkButton: () => null,
   WideButton: () => null,
 }));
+vi.mock('./WriteFollowUp.tsx', () => ({ FollowUp: () => null, FollowTo: () => null }));
+vi.mock('./WriteStream.tsx', () => ({
+  StreamPage: ({ renderEntries }: ComponentProps<typeof StreamPage>) =>
+    renderEntries({ squeezed: false, side: 20, keysUp: false }),
+  BackPill: () => null,
+  DayRule: () => null,
+  Meta: () => null,
+  SENT_GREEN: '#1E9A64',
+}));
+vi.mock('./WriteTalk.tsx', () => ({ Settle: () => null }));
 vi.mock('./WriteWords.tsx', () => ({ MessageWords: () => null }));
 
 let root: Root;
@@ -48,7 +59,15 @@ const draw = (flow: Flow) =>
           sends
           cancelRef={null}
           whoRef={null}
+          onBack={() => undefined}
           onWho={() => undefined}
+          box={{
+            bodyRef: { current: null },
+            caretRef: { current: { at: 0, next: null } },
+            insertRef: { current: null },
+            sendRef: { current: null },
+            typing: false,
+          }}
         />
       </SpeechProvider>,
     );

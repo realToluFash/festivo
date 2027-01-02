@@ -123,6 +123,7 @@ vi.mock('./WriteComposer.tsx', () => ({
 vi.mock('./WriteEvent.tsx', () => ({ EventLine: () => null }));
 vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteFrame.tsx', () => ({
+  useFrameBar: () => null,
   useFoot: () => 0,
   useGutter: () => 0,
   WriteFrame: ({ children, holds, ask, onArea, ...ways }: ComponentProps<typeof WriteFrame>) => {
@@ -173,6 +174,9 @@ vi.mock('./WriteMessage.tsx', () => ({
 }));
 vi.mock('./WriteParts.tsx', () => ({ LinkButton: Pressed, WideButton: Pressed }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
+vi.mock('./WriteNoAccess.tsx', () => ({ NoAccess: () => null }));
+vi.mock('./WriteTalk.tsx', () => ({ TalkPage: () => null, talkName: () => '' }));
+vi.mock('./WriteFollowUp.tsx', () => ({ FollowPreview: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => <div data-testid="queue" /> }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));

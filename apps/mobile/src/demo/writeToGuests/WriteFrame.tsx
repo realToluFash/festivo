@@ -181,6 +181,8 @@ function Framed({
   const bare = phone && (alone || ownBar);
   const assistant = useAssistant();
   const assistantRef = useAssistantOpener();
+  const panel = layout === 'landscape' ? assistant : null;
+  const sheet = layout === 'portrait' ? assistant : null;
   const large = useStacked();
   const twoRows = large && !worded;
   const named = worded || twoRows;
@@ -409,19 +411,14 @@ function Framed({
       >
         <View style={styles.beside}>
           <View style={styles.grow}>{page}</View>
-          {assistant != null && layout === 'landscape' && (
-            <AssistantPanel
-              assistant={assistant}
-              eventName={shown.name}
-              area={area}
-              areas={asked}
-            />
+          {panel != null && (
+            <AssistantPanel assistant={panel} eventName={shown.name} area={area} areas={asked} />
           )}
         </View>
       </Landscape>
-      {assistant != null && layout === 'portrait' && (
+      {sheet != null && (
         <AssistantSheet
-          assistant={assistant}
+          assistant={sheet}
           layout="portrait"
           eventName={shown.name}
           area={area}

@@ -113,7 +113,15 @@ vi.mock('../phoneFoot.tsx', () => ({
   },
   TabFade: () => <i data-testid="fade" />,
 }));
-vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Drawn }));
+vi.mock('../assistant/AssistantFrame.tsx', () => ({
+  AssistantPanel: () => null,
+  AssistantSheet: () => null,
+}));
+vi.mock('../assistant/AssistantState.tsx', () => ({
+  AssistantProvider: Drawn,
+  useAssistant: () => null,
+  useAssistantOpener: () => null,
+}));
 vi.mock('../assistant/assistantModel.ts', () => ({ startOf: () => ({}) }));
 vi.mock('../events/EventFrame.tsx', () => ({
   EventBar: () => <i data-testid="tabs" />,
@@ -174,6 +182,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   BarWords: Drawn,
   Dots: () => null,
   Mark: () => null,
+  useStacked: () => false,
 }));
 vi.mock('../overviewStages/useAssistantWord.ts', () => ({
   useAssistantWord: () => ({ worded: true, widthOf: () => undefined }),
