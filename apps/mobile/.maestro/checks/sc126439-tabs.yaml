@@ -1,0 +1,15 @@
+# sc-126439: the service tabs of ${EV} at the device's text size: Next, Floor and Service, one tap each. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'service.tab.floor', selected: true }, timeout: 20000 }
+- takeScreenshot: floor
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'service.tab.service', selected: true }, timeout: 20000 }
+- takeScreenshot: service
+- tapOn: { id: 'service.tab.next' }
+- extendedWaitUntil: { visible: { id: 'service.tab.next', selected: true }, timeout: 20000 }
+- takeScreenshot: next

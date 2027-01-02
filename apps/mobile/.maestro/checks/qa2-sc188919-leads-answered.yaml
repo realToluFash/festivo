@@ -1,0 +1,21 @@
+# sc-188919 (qa2) regression: Settings > Organisation as a member, Soirely answering. Leave's leads check answers before the offline timeout, the Ask opens and no Offline band shows. Vars: METRO_URL, HELPER_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/organisation
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: { id: 'organisation.ownership.leave' }
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: { id: 'organisation.ownership.leave' }
+- extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 15000 }
+- assertNotVisible: { id: 'offline.band' }
+- takeScreenshot: leads-answered-ask
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 25000, optional: true }
+- assertNotVisible: { id: 'offline.band' }
+- takeScreenshot: leads-answered-later
+- tapOn: { id: 'organisation.leave.stay' }

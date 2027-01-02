@@ -1,0 +1,46 @@
+# sc-1361: Next of ${EV} at the table: Send back all of ${P3}'s items (Not right), so the Undo line runs long, then wait out its 2 minutes and see the screen under it does not move.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'next.sendBack.${P3}'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.sendBack.${P3}'
+- extendedWaitUntil:
+    visible:
+      id: 'next.reason.${P3}.notRight'
+    timeout: 20000
+- tapOn:
+    id: 'next.reason.${P3}.notRight'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.undo'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'floor.undo'
+    direction: UP
+    timeout: 20000
+- swipe:
+    direction: DOWN
+- swipe:
+    direction: DOWN
+- assertVisible:
+    id: 'floor.undo'
+- waitForAnimationToEnd
+- takeScreenshot: offered
+- extendedWaitUntil:
+    notVisible:
+      id: 'floor.undo'
+    timeout: 200000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: ended

@@ -1,0 +1,5 @@
+servers {
+	timeouts {
+		write_idle 10m
+	}
+}

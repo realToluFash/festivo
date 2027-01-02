@@ -1,0 +1,6 @@
+# sc-206779 on an Android release build: presses Send code, scrolled to if the size hides it.
+appId: com.soirely.app
+---
+- scrollUntilVisible:
+    { element: { id: 'redeem.event.send' }, timeout: 10000, visibilityPercentage: 100 }
+- tapOn: { id: 'redeem.event.send' }
