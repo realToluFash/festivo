@@ -1,0 +1,46 @@
+# sc-82298's demo pairs on a tablet: the product's bell panel, the Design demo's Notifications and its ask state. Vars: METRO_URL, ORIENT, CHANGED.
+# Needs: the account's zone Europe/London; an event "Zone Dinner" whose change is in the bell, its item id as ${CHANGED}; a Guest replies item with 2 coming, its id as ${REPLIES}. Ids from GET /api/notifications as the account. A fresh qa-account.mjs account has none of these, and every wait on them times out.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: frame.bell
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${CHANGED}
+    timeout: 20000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible:
+      id: notifications.item.${CHANGED}
+    timeout: 5000
+- takeScreenshot: product-top
+- openLink: ${METRO_URL}/--/demo/bell
+- extendedWaitUntil:
+    visible: '{{t:notifications.heading}}'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible: '{{t:notifications.heading}}'
+    timeout: 5000
+- takeScreenshot: demo-top
+- openLink: ${METRO_URL}/--/demo/bell?ask=shown
+- extendedWaitUntil:
+    visible: '{{t:notifications.heading}}'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 6000, optional: true }
+- extendedWaitUntil:
+    visible: '{{t:notifications.heading}}'
+    timeout: 5000
+- takeScreenshot: demo-ask

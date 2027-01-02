@@ -1,0 +1,19 @@
+# sc-171229 (ORIENT: PORTRAIT or LANDSCAPE_LEFT): past the hourly ask budget, Ask an owner on a Scheduled message's Send now check shows the limited line. Needs EV and MID as sc114844-app-check.yaml says, signed in without billing.manage and past the budget.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- runFlow: sc114844-app-check.yaml
+- scrollUntilVisible:
+    element:
+      id: 'messages.check.askOwner'
+    timeout: 10000
+- tapOn:
+    id: 'messages.check.askOwner'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.check.askFailed'
+    timeout: 15000
+- assertVisible:
+    id: 'messages.check.askOwner'
+- takeScreenshot: check-limited

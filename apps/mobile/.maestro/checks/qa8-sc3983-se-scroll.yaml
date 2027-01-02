@@ -1,0 +1,73 @@
+# sc-3983: at the largest text, keys down, the sheet scrolled from its top to its end, after an answer. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s0
+- swipe:
+    start: 50%,55%
+    end: 50%,35%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s1
+- swipe:
+    start: 50%,55%
+    end: 50%,35%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s2
+- swipe:
+    start: 50%,55%
+    end: 50%,35%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s3
+- swipe:
+    start: 50%,55%
+    end: 50%,30%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s4
+- swipe:
+    start: 50%,55%
+    end: 50%,30%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s5
+- swipe:
+    start: 50%,50%
+    end: 50%,38%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s6
+- swipe:
+    start: 50%,50%
+    end: 50%,38%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s7
+- swipe:
+    start: 50%,50%
+    end: 50%,38%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s8
+- swipe:
+    start: 50%,50%
+    end: 50%,38%
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: s9

@@ -1,0 +1,33 @@
+# sc-114856: on an iPhone SE the Type menu opens above its trigger; swipe inside it to reach its foot and pick Audit log.
+# Needs: signed in as the owner of an Enterprise organisation.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.all'
+- takeScreenshot: menu-top
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 35%, 40%
+          end: 35%, 8%
+          duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.audit_log'
+- takeScreenshot: menu-foot
+- tapOn:
+    id: 'audit.menu.type.audit_log'
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 15000
+- takeScreenshot: picked-audit-log

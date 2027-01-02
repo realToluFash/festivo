@@ -1,0 +1,55 @@
+/* Terms and Privacy (sc-150305), in the signed-out frame. Measurements are the board's (TermsUnpublished.dc.html, page 27). */
+
+/* The document's reading measure, so the page does not move when sc-28982 sets the document here. */
+.auth-column:has(> .legal-column) {
+  max-width: 680px;
+  min-width: 0;
+}
+
+.legal-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space3xl);
+  min-width: 0;
+}
+
+.legal-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.legal-heading h1 {
+  margin: 0;
+  font: var(--typeTitlePage);
+  letter-spacing: var(--typeTitlePageTracking);
+  overflow-wrap: anywhere;
+}
+
+/* The page's content, not a note about it: the document's body type and ink. */
+.legal-unpublished {
+  margin: 0;
+  font: var(--typeBodyGuest);
+  color: var(--colorInk);
+  overflow-wrap: break-word;
+}
+
+@media (width <= 40rem) {
+  .auth:has(.legal-column) .auth-header {
+    min-height: var(--sizeTopBar);
+    padding: 0 var(--spaceXl);
+  }
+
+  .auth:has(.legal-column) .auth-new > span {
+    display: none;
+  }
+
+  .auth:has(.legal-column) .auth-main {
+    padding: var(--space5xl) var(--spaceXl) var(--space3xl);
+  }
+
+  .legal-heading h1 {
+    font: var(--typeTitlePhone);
+    letter-spacing: var(--typeTitlePhoneTracking);
+  }
+}

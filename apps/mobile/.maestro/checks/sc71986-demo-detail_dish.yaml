@@ -1,0 +1,10 @@
+# sc-71986: the demo's entry screen (detail_dish), for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_dish
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Type and action: Menu · dish.added'
+    timeout: 30000
+- assertVisible: 'On: Jollof rice'
+- takeScreenshot: demo

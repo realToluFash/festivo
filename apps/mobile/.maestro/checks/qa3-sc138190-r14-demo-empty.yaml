@@ -1,0 +1,55 @@
+# sc-138190 (qa3, r9): the demo's Staff area on a phone in shift=SHIFT, top then four scrolls.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&staff=empty&shift=${SHIFT}
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: de-${SHIFT}-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: de-${SHIFT}-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: de-${SHIFT}-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: de-${SHIFT}-4
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: de-${SHIFT}-5
