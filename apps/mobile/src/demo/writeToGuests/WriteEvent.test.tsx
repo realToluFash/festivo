@@ -81,6 +81,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useMarkSize: (size: number) => size,
   useStacked: () => device.stacked,
 }));
+vi.mock('./moveFocus.ts', () => ({ moveFocus: () => undefined }));
 vi.mock('./useAttemptSaid.ts', () => ({ useAttemptSaid: () => undefined }));
 vi.mock('./WriteLayer.tsx', () => ({
   LayerBody: ({ children, foot, onSized, onMore }: ComponentProps<typeof LayerBody>) => {

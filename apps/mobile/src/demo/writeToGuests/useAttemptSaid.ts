@@ -3,9 +3,9 @@ import type { ViewInstance } from 'react-native';
 
 import { moveThenSay, readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { moveFocus } from './moveFocus.ts';
 import { attemptLine, missedLine } from './scheduleAttempt.ts';
 import type { Flow } from './writeFlow.ts';
 
@@ -17,6 +17,7 @@ export function useAttemptSaid(
     status: RefObject<ViewInstance | null>;
     later: RefObject<ViewInstance | null>;
   },
+  lead: (view: ScreenReaderTarget | null) => void,
 ): void {
   const speech = useSpeech();
   const was = useRef<'looking' | 'unsure' | 'waiting' | null>(null);
@@ -25,18 +26,18 @@ export function useAttemptSaid(
 
   const onChange = useEffectEvent((before: typeof was.current) => {
     if (missed != null)
-      return sayThenMove(missedLine(speech, missed), () => moveFocus(refs.later.current));
+      return sayThenMove(missedLine(speech, missed), () => lead(refs.later.current));
     if (attempt == null) return undefined;
     const line = attemptLine(speech.t, attempt);
     if (line == null) {
-      const wait = setTimeout(() => moveFocus(refs.time.current), SETTLED_MS);
+      const wait = setTimeout(() => lead(refs.time.current), SETTLED_MS);
 
       return () => clearTimeout(wait);
     }
 
     return before === 'looking' || state === 'looking'
       ? readOut(line)
-      : moveThenSay(line, () => moveFocus(refs.status.current));
+      : moveThenSay(line, () => lead(refs.status.current));
   });
 
   useEffect(() => {

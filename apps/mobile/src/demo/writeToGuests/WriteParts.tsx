@@ -122,7 +122,7 @@ export function WideButton({
       onPressIn={onPressIn}
       onPressOut={onPressOut}
       onFocus={onFocus}
-      disabled={rests && !busy}
+      disabled={rests || busy}
       style={({ pressed }) => [
         styles.button,
         tall && styles.buttonTall,
@@ -139,7 +139,7 @@ export function WideButton({
       accessibilityRole="button"
       accessibilityLabel={spoken}
       accessibilityState={{ disabled: rests || busy, busy }}
-      {...(busy && { 'aria-busy': true, 'aria-disabled': true })}
+      {...(busy && { 'aria-busy': true })}
       testID={testID}
     >
       {glyph != null &&

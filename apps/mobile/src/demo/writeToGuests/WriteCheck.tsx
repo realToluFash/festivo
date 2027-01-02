@@ -35,6 +35,7 @@ import { NAMED_FIRST } from './writeSample.ts';
 import { MessageWords } from './WriteWords.tsx';
 import { WAITS } from './WriteWhen.tsx';
 import { type Attempt, attemptLine, chosenLine, missedLine } from './scheduleAttempt.ts';
+import { moveFocus } from './moveFocus.ts';
 import { useAttemptSaid } from './useAttemptSaid.ts';
 import { story } from './writeWords.ts';
 
@@ -132,7 +133,16 @@ export function CheckSheet({
     </View>
   );
 
-  useAttemptSaid(flow, { time, status, later });
+  const led = useRef(false);
+  const showFocused = (view: ViewInstance | null) => {
+    if (!led.current) body.current?.show(view);
+  };
+  useAttemptSaid(flow, { time, status, later }, (view) => {
+    led.current = true;
+    moveFocus(view);
+    led.current = false;
+    body.current?.toEnd();
+  });
 
   const ends = flow.refused || missed != null || attempt != null;
   useEffect(() => {
@@ -269,7 +279,7 @@ export function CheckSheet({
             <View style={styles.actions}>
               <WideButton
                 ref={status}
-                onFocus={() => body.current?.show(status.current)}
+                onFocus={() => showFocused(status.current)}
                 label={t('eventMessages.checkStatus')}
                 kind="main"
                 tall
@@ -295,7 +305,7 @@ export function CheckSheet({
                 {at == null && (
                   <WideButton
                     ref={later}
-                    onFocus={() => body.current?.show(later.current)}
+                    onFocus={() => showFocused(later.current)}
                     label={t('eventMessages.later')}
                     kind="tint"
                     shares={!stacked}
