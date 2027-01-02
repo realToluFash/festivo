@@ -31,7 +31,10 @@ class RetryFocusSightTest {
   }
   private val root = FrameLayout(activity).also(activity::setContentView)
   private val outside = stop(root, 450)
-  private val scroll = ScrollView(activity).apply { isFocusable = false }
+  private val scroll = object : ScrollView(activity) {
+    // React Native lays the content out itself.
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) = Unit
+  }.apply { isFocusable = false }
   private val content = FrameLayout(activity)
   private val dates = RetryFocusView(
     activity,
@@ -152,6 +155,68 @@ class RetryFocusSightTest {
     assertEquals(0, scroll.scrollY)
   }
 
+  @Test
+  fun `a line leaving above the control takes back the scroll it added`() {
+    allDates.requestFocus()
+    answer(datesHeight = 450, allDatesTop = 700)
+    layOut(datesHeight = 450, allDatesTop = 670)
+    draw()
+
+    assertEquals(310, scroll.scrollY)
+  }
+
+  @Test
+  fun `a line arriving above the control keeps it whole`() {
+    allDates.requestFocus()
+    answer(datesHeight = 450, allDatesTop = 700)
+    layOut(datesHeight = 450, allDatesTop = 730)
+    draw()
+
+    assertEquals(370, scroll.scrollY)
+  }
+
+  @Test
+  fun `a line leaving never takes the page back past where it was`() {
+    allDates.requestFocus()
+    answer(datesHeight = 230, allDatesTop = 480)
+    layOut(datesHeight = 230, allDatesTop = 450)
+    draw()
+
+    assertEquals(100, scroll.scrollY)
+  }
+
+  @Test
+  fun `the offline band leaving gives its room back to the page`() {
+    allDates.requestFocus()
+    answer(datesHeight = 450, allDatesTop = 700)
+    layOut(datesHeight = 450, allDatesTop = 700, pageHeight = 460)
+    draw()
+
+    assertEquals(280, scroll.scrollY)
+  }
+
+  @Test
+  fun `a page scrolled since is left alone when a line leaves`() {
+    allDates.requestFocus()
+    answer(datesHeight = 450, allDatesTop = 700)
+    scroll.scrollTo(0, 400)
+    layOut(datesHeight = 450, allDatesTop = 670)
+    draw()
+
+    assertEquals(400, scroll.scrollY)
+  }
+
+  @Test
+  fun `focus moved on since lets the page go`() {
+    allDates.requestFocus()
+    answer(datesHeight = 450, allDatesTop = 700)
+    outside.requestFocus()
+    layOut(datesHeight = 450, allDatesTop = 670)
+    draw()
+
+    assertEquals(340, scroll.scrollY)
+  }
+
   private fun answer(datesHeight: Int, allDatesTop: Int) {
     layOut(datesHeight, allDatesTop)
     dates.pending = false
@@ -159,8 +224,8 @@ class RetryFocusSightTest {
   }
 
   /** Places each view itself, as React Native does. */
-  private fun layOut(datesHeight: Int, allDatesTop: Int) {
-    scroll.layout(0, 0, 400, 400)
+  private fun layOut(datesHeight: Int, allDatesTop: Int, pageHeight: Int = 400) {
+    scroll.layout(0, 0, 400, pageHeight)
     content.layout(0, 0, 400, 1200)
     currency.layout(0, 120, 400, 160)
     dates.layout(0, 200, 400, 200 + datesHeight)
