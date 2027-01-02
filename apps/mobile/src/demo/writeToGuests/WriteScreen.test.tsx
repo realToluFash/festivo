@@ -17,6 +17,7 @@ import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
 import { CHECK_MS, REPLY_MS, WriteScreen } from './WriteScreen.tsx';
 import type { MessagePage } from './WriteMessage.tsx';
+import { CLOSED_SECONDS, OPEN_SECONDS } from './sendAttempt.ts';
 import type { Act, Flow } from './writeFlow.ts';
 import type { StateKey } from './writeStates.ts';
 
@@ -481,5 +482,49 @@ describe('a schedule whose reply is lost (sc-219202)', () => {
     waits(CHECK_MS);
 
     expect([find('noAccess') != null, find('attempt')]).toEqual([true, null]);
+  });
+});
+
+describe('a Send whose answer comes late (sc-224837)', () => {
+  const attempt = () => find('attempt')?.textContent;
+  const state = () => find('state')?.textContent;
+  const waits = (seconds: number) => act(() => vi.advanceTimersByTime(seconds * 1000));
+
+  it.each([
+    ['send', 'slow-send', 'waiting'],
+    ['status', 'slow-check', 'looking'],
+  ] as const)('shows nothing to cancel until its window is confirmed: %s', (button, key, is) => {
+    open(key);
+    press(button);
+    waits(OPEN_SECONDS - 1);
+    expect([attempt(), state(), seen.heard]).toEqual([is, undefined, []]);
+    waits(1);
+
+    expect([state(), seen.heard]).toEqual(['counting 0', []]);
+  });
+
+  it.each([
+    ['send', 'slow-send-sending', 'Message queued. Sending to 64 people now.'],
+    ['status', 'slow-check-sending', 'Message queued. Sending to 64 people now.'],
+    ['send', 'slow-send-sent', 'Reached 63 of 64'],
+    ['status', 'slow-check-sent', 'Reached 63 of 64'],
+  ] as const)('says where it is once it is too late: %s, %s', (button, key, words) => {
+    open(key);
+    press(button);
+    waits(CLOSED_SECONDS - 1);
+    expect([state(), seen.heard]).toEqual([undefined, []]);
+    waits(1);
+
+    expect([state(), seen.heard]).toEqual(['sent 0', [words]]);
+  });
+
+  it('keeps the same wait when the check is left, and opens nothing', () => {
+    open('slow-send-sent');
+    press('send');
+    waits(CLOSED_SECONDS - 1);
+    press('leave');
+    waits(1);
+
+    expect([attempt(), state(), seen.heard]).toEqual([undefined, undefined, []]);
   });
 });

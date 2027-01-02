@@ -211,6 +211,42 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Messages, and access is gone',
     'The refusal, with no row and nothing of the message',
   ],
+  'slow-send': [
+    'Send, a slow answer, still open',
+    'Press Send: Waiting for confirmation… for nine seconds, then Sending in 10… with Cancel',
+  ],
+  'slow-send-sending': [
+    'Send, a slow answer, too late to cancel',
+    'Press Send: fourteen seconds, then straight to Sending…, never a number or Cancel',
+  ],
+  'slow-send-sent': [
+    'Send, a slow answer, already sent',
+    'Press Send: fourteen seconds, then the sent message, never a number or Cancel',
+  ],
+  'slow-send-unread': [
+    'Send, a slow answer, outcome not read',
+    'Press Send: fourteen seconds, then it can no longer be cancelled; Check status finds it sent',
+  ],
+  'slow-check': [
+    'A slow Check status, still open',
+    'Press Check status: nine seconds, then Sending in 3… with Cancel until zero',
+  ],
+  'slow-check-sending': [
+    'A slow Check status, too late to cancel',
+    'Press Check status: fourteen seconds, then straight to Sending…',
+  ],
+  'slow-check-sent': [
+    'A slow Check status, already sent',
+    'Press Check status: fourteen seconds, then the sent message',
+  ],
+  'slow-check-unread': [
+    'A slow Check status, outcome not read',
+    'Press Check status: fourteen seconds, then it can no longer be cancelled; the next finds it sent',
+  ],
+  'slow-unread-reopened': [
+    'Messages, too late to cancel and not read',
+    'The app was closed and opened; its row says so and opens the check, which finds it sent',
+  ],
   'walk-in': [
     'An event with a walk-in',
     'Counted in the totals, with no page to write to (not drawn)',

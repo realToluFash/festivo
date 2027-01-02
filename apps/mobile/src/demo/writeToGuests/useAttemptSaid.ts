@@ -7,9 +7,10 @@ import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { attemptLine, missedLine } from './scheduleAttempt.ts';
+import { isSendOwed } from './sendAttempt.ts';
 import type { Flow } from './writeFlow.ts';
 
-/** What a screen reader hears in the check as a schedule waits, is checked and is found not to have gone, and where its focus lands (sc-219202). */
+/** What a screen reader hears in the check as a schedule or a Send waits, is checked and is found not to have gone, and where its focus lands (sc-219202). */
 export function useAttemptSaid(
   { attempt, missed }: Pick<Flow, 'attempt' | 'missed'>,
   refs: {
@@ -20,7 +21,7 @@ export function useAttemptSaid(
   lead: (view: ScreenReaderTarget | null) => void,
 ): void {
   const speech = useSpeech();
-  const was = useRef<'looking' | 'unsure' | 'waiting' | null>(null);
+  const was = useRef<'looking' | 'unsure' | 'waiting' | null | undefined>(undefined);
   const state = attempt?.state ?? null;
   const tries = attempt?.tries ?? 0;
 
@@ -28,6 +29,8 @@ export function useAttemptSaid(
     if (missed != null)
       return sayThenMove(missedLine(speech, missed), () => lead(refs.later.current));
     if (attempt == null) return undefined;
+    const opensOnSend = before === undefined && isSendOwed(attempt);
+    if (opensOnSend) return undefined;
     const line = attemptLine(speech.t, attempt);
     if (line == null) {
       const wait = setTimeout(() => lead(refs.time.current), SETTLED_MS);
@@ -35,7 +38,9 @@ export function useAttemptSaid(
       return () => clearTimeout(wait);
     }
 
-    return before === 'looking' || state === 'looking'
+    return (attempt.goesAt == null && state === 'waiting') ||
+      before === 'looking' ||
+      state === 'looking'
       ? readOut(line)
       : moveThenSay(line, () => lead(refs.status.current));
   });

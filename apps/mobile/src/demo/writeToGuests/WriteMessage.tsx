@@ -10,7 +10,7 @@ import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
-import { Card, LinkButton, WideButton } from './WriteParts.tsx';
+import { Card, HelpLine, LinkButton, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { MessageWords } from './WriteWords.tsx';
 import { endedLines } from './scheduleAttempt.ts';
@@ -102,6 +102,7 @@ function Countdown({ message, onCancel }: { message: Message; onCancel: () => vo
   const words = t('eventMessages.sendingIn', { count: left });
   const cancel = useRef<ViewInstance>(null);
   const [first] = useState(words);
+  const [from] = useState(left);
   const side = useMarkSize(44);
   const round = 2 * Math.PI * 18;
 
@@ -112,8 +113,8 @@ function Countdown({ message, onCancel }: { message: Message; onCancel: () => vo
     return () => clearTimeout(wait);
   }, [first]);
   useEffect(() => {
-    if (left === HEARD_AT) readOut(words);
-  }, [left, words]);
+    if (left === HEARD_AT && from > HEARD_AT) readOut(words);
+  }, [left, words, from]);
 
   return (
     <Card style={[styles.counting, stacked && styles.countingStacked]}>
@@ -266,7 +267,7 @@ function Reached({
   const speech = useSpeech();
   const { t } = speech;
   const mark = useMarkSize(16);
-  const { reached, people, waits, sentAt } = message;
+  const { reached, people, waits, sentAt, sending } = message;
   const where = [
     t('eventMessages.onTheirPage'),
     WRITER,
@@ -303,19 +304,55 @@ function Reached({
             style={[styles.barDone, { width: `${people === 0 ? 0 : (reached / people) * 100}%` }]}
           />
         </View>
-        <Words size={15} line={1.35} weight="bold" figures accessible testID="demo.write.reached">
-          {reachedSaid(t, message)}
-        </Words>
-        <LinkButton
-          ref={whoRef}
-          label={t('eventMessages.whoItReached')}
-          size={15.5}
-          chevron
-          onPress={onWho}
-          style={styles.who}
-          testID="demo.write.whoReached"
-        />
+        {sending == null ? (
+          <>
+            <Words
+              size={15}
+              line={1.35}
+              weight="bold"
+              figures
+              accessible
+              testID="demo.write.reached"
+            >
+              {reachedSaid(t, message)}
+            </Words>
+            <LinkButton
+              ref={whoRef}
+              label={t('eventMessages.whoItReached')}
+              size={15.5}
+              chevron
+              onPress={onWho}
+              style={styles.who}
+              testID="demo.write.whoReached"
+            />
+          </>
+        ) : (
+          <View style={styles.where}>
+            <OnItsWay side={mark} />
+            <Words
+              size={15}
+              line={1.35}
+              weight="bold"
+              figures
+              accessible
+              style={styles.shrink}
+              testID="demo.write.sending"
+            >
+              {`${t('eventMessages.sending')} · ${reachedSaid(t, message)}`}
+            </Words>
+          </View>
+        )}
       </View>
+      {sending != null && (
+        <View style={styles.queued}>
+          <HelpLine
+            glyph="info"
+            size={14}
+            words={t('eventMessages.queued', { count: people })}
+            testID="demo.write.queued"
+          />
+        </View>
+      )}
       {held.length > 0 && (
         <View style={[styles.held, wide && styles.heldWide]}>
           <HeldNotice words={held.join(' ')} fills={wide} />
@@ -330,6 +367,23 @@ function Reached({
         </View>
       )}
     </View>
+  );
+}
+
+function OnItsWay({ side }: { side: number }) {
+  return (
+    <Svg width={side} height={side} viewBox="0 0 16 16">
+      <Circle
+        cx={8}
+        cy={8}
+        r={6.5}
+        stroke={tokens.colorAccent}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeDasharray="31 41"
+        fill="none"
+      />
+    </Svg>
   );
 }
 
@@ -407,6 +461,7 @@ const styles = StyleSheet.create({
   },
   barDone: { height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
   who: { alignSelf: 'flex-end' },
+  queued: { marginTop: 14 },
   held: { gap: 6, marginTop: 14 },
   middle: { alignSelf: 'center' },
   heldWide: { flexDirection: 'row', alignItems: 'center', gap: 18 },

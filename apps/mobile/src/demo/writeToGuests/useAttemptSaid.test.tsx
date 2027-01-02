@@ -5,10 +5,11 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { TextHandle } from '../../components/Text.tsx';
-import type { Attempt } from './scheduleAttempt.ts';
+import type { ScheduleAttempt } from './scheduleAttempt.ts';
+import { type SendAttempt, closedUnread, slow } from './sendAttempt.ts';
 import { useAttemptSaid } from './useAttemptSaid.ts';
 import { SpeechProvider } from './WriteSpeech.tsx';
-import { GOES_AT } from './writeStates.ts';
+import { GOES_AT, STARTS } from './writeStates.ts';
 
 const done = vi.hoisted(() => [] as string[]);
 
@@ -28,7 +29,7 @@ vi.mock('../../components/Screen.tsx', () => ({ SETTLED_MS: 700 }));
 const time = { current: { at: 'time' } as unknown as TextHandle };
 const status = { current: { at: 'status' } as unknown as ViewInstance };
 const later = { current: { at: 'later' } as unknown as ViewInstance };
-const attempt = (part: Partial<Attempt>): Attempt => ({
+const attempt = (part: Partial<ScheduleAttempt>): ScheduleAttempt => ({
   state: 'unsure',
   goesAt: GOES_AT,
   tries: 0,
@@ -100,3 +101,35 @@ it('says it was not scheduled, then goes to Later', () => {
     'to later',
   ]);
 });
+
+it('says once that a Send waits, then goes to Check status where it is too late to cancel (sc-224837)', () => {
+  const pressed = STARTS['slow-check-unread']().flow.attempt as SendAttempt;
+  const waiting: SendAttempt = { ...pressed, ...slow('unread'), state: 'waiting' };
+  draw({});
+  draw({ attempt: waiting });
+  draw({ attempt: { ...waiting } });
+  act(() => vi.advanceTimersByTime(5000));
+  expect(done).toEqual(['Waiting for confirmation…']);
+  draw({ attempt: closedUnread(waiting) });
+
+  expect(done.slice(1)).toEqual([
+    'to status',
+    'Your message can no longer be cancelled. We could not load its status.',
+  ]);
+});
+
+it.each(['waiting', 'looking'] as const)(
+  'leaves what is heard to the heading where the check opens again on a Send still %s (sc-224837)',
+  (state) => {
+    const pressed = STARTS['slow-check-unread']().flow.attempt as SendAttempt;
+    const owed: SendAttempt = { ...pressed, ...slow('unread'), state };
+    draw({ attempt: owed });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(done).toEqual([]);
+    draw({ attempt: closedUnread(owed) });
+
+    expect(done.at(-1)).toBe(
+      'Your message can no longer be cancelled. We could not load its status.',
+    );
+  },
+);
