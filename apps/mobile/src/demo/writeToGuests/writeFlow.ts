@@ -6,7 +6,7 @@ import {
 } from '@soirely/domain';
 
 import type { Outcome } from '../automaticMessages/automaticRules.ts';
-import type { Attempt, Finds, Missed } from './scheduleAttempt.ts';
+import type { Attempt, Finds, Missed, ScheduleAttempt } from './scheduleAttempt.ts';
 import {
   type SendAttempt,
   type SlowAnswer,
@@ -48,6 +48,9 @@ export interface Draft {
   written: Written;
   /** Its Schedule or Send has no answer yet, so it cannot be changed or sent (sc-219202, sc-224837). */
   attempt?: Attempt;
+  /** What a check found once the message had been left: its check says so as it is opened again. */
+  missed?: Missed;
+  denied?: true;
 }
 
 /** How a scheduled message ended without going. `by` is nobody where Soirely did it. */
@@ -236,18 +239,11 @@ export function opensAtEnd({ state, waits }: Message): boolean {
   return state === 'counting' || waits.length > 0;
 }
 
-/** Leaving the check stops a look for a schedule. One for a Send goes on, and its row says so. */
-function left(attempt: Attempt): Attempt {
-  return attempt.goesAt != null && attempt.state === 'looking'
-    ? { ...attempt, state: 'unsure' }
-    : attempt;
-}
-
 /** The open message goes to the list as one row: its own where it came from one, none where it is blank. */
 function put(flow: Flow): Flow {
   if (flow.page.kind !== 'compose') return flow;
   const { written, draft, scheduled } = flow;
-  const attempt = flow.attempt == null ? {} : { attempt: left(flow.attempt) };
+  const attempt = flow.attempt == null ? {} : { attempt: flow.attempt };
   const shut: Flow = {
     ...flow,
     written: FRESH,
@@ -296,7 +292,10 @@ function openSend({ page, attempt }: Flow): SendAttempt | null {
 export function listedDrafts(flow: Flow): readonly Draft[] {
   const attempt = openSend(flow);
   const id = openRow(flow);
-  if (attempt == null || id == null) return flow.drafts;
+  if (attempt == null || id == null)
+    return flow.drafts.map((one) =>
+      one.id === flow.draft ? { id: one.id, written: one.written, ...knownOf(flow) } : one,
+    );
   const row: Draft = { id, written: flow.written, attempt };
 
   return flow.drafts.some((one) => one.id === id)
@@ -309,6 +308,26 @@ export function sendOwed(flow: Flow): SendAttempt | null {
   const sends = [flow.attempt, ...flow.drafts.map((one) => one.attempt)];
 
   return sends.find((one): one is SendAttempt => one?.goesAt === null && isOwed(one)) ?? null;
+}
+
+function knownOf({ attempt, missed, denied }: Flow): Omit<Draft, 'id' | 'written'> {
+  return {
+    ...(attempt && { attempt }),
+    ...(missed && { missed }),
+    ...(denied && { denied: true }),
+  };
+}
+
+const isLooking = (attempt: Attempt | null | undefined): attempt is ScheduleAttempt =>
+  attempt?.goesAt != null && attempt.state === 'looking';
+
+/** The checks under way for a schedule, the first begun first, whether their messages are open or back in the list. */
+export function looksOwed(flow: Flow): readonly number[] {
+  const kept = flow.drafts.filter((one) => one.id !== flow.draft);
+
+  return [flow, ...kept]
+    .flatMap(({ attempt }) => (isLooking(attempt) ? [attempt.look ?? 0] : []))
+    .sort((one, other) => one - other);
 }
 
 function withMessage(flow: Flow, message: Message): readonly Message[] {
@@ -559,10 +578,29 @@ const COLLEAGUE = 'Bisi Okafor';
 const CANCELLED_AT = '2026-10-24T08:38:00Z';
 const FINISHED_AT = '2026-10-24T08:30:00Z';
 
-/** What a check found: the original schedule's own record as it stands now. It never makes another. */
+/** The first check begun has its answer. Away from its message it changes that message's row alone. */
 function checked(flow: Flow): Flow {
+  const [look] = looksOwed(flow);
   const { attempt } = flow;
-  if (attempt?.goesAt == null || attempt.state !== 'looking') return flow;
+  if (look == null) return flow;
+  if (isLooking(attempt) && (attempt.look ?? 0) === look) return lookedUp(flow, attempt);
+  for (const { id, written, attempt: kept } of flow.drafts) {
+    if (id === flow.draft || !isLooking(kept) || (kept.look ?? 0) !== look) continue;
+    const opened = { ...flow, written, draft: id, scheduled: null, attempt: kept, missed: null };
+    const after = lookedUp(opened, kept);
+    const { messages, made, balance } = after;
+    const drafts = after.drafts.map((one) =>
+      one.id === id ? { id, written, ...knownOf(after) } : one,
+    );
+
+    return { ...flow, messages, made, balance, drafts };
+  }
+
+  return flow;
+}
+
+/** What a check found: the original schedule's own record as it stands now. It never makes another. */
+function lookedUp(flow: Flow, attempt: ScheduleAttempt): Flow {
   const { finds, goesAt, tries } = attempt;
   const record: Message = { ...blankMessage(flow), state: 'scheduled', left: 0, goesAt };
   const ended = (ending: Ending): Flow =>
@@ -591,7 +629,12 @@ function checked(flow: Flow): Flow {
     case 'refused':
       return { ...flow, attempt: null, missed: { why: 'refused', goesAt } };
     case 'noAccess':
-      return { ...flow, denied: true, sheet: null };
+      return {
+        ...flow,
+        denied: true,
+        sheet: null,
+        attempt: { state: 'unsure', goesAt, tries, finds },
+      };
   }
 }
 
@@ -624,7 +667,9 @@ export function reduce(flow: Flow, act: Act): Flow {
             written: row.written,
             draft: row.id,
             attempt: row.attempt ?? null,
-            sheet: row.attempt == null ? null : 'check',
+            missed: row.missed ?? null,
+            denied: row.denied ?? false,
+            sheet: row.attempt == null && row.missed == null ? null : 'check',
           };
     }
     case 'close':
@@ -698,10 +743,14 @@ export function reduce(flow: Flow, act: Act): Flow {
       return scheduleAt(flow, act.goesAt);
     case 'unanswered':
       return unanswered(flow);
-    case 'checkStatus':
-      return flow.attempt?.state === 'unsure'
-        ? { ...flow, attempt: { ...flow.attempt, state: 'looking' } }
-        : flow;
+    case 'checkStatus': {
+      const { attempt } = flow;
+      if (attempt?.state !== 'unsure') return flow;
+      if (attempt.goesAt == null) return { ...flow, attempt: { ...attempt, state: 'looking' } };
+      const look = flow.made + 1;
+
+      return { ...flow, made: look, attempt: { ...attempt, state: 'looking', look } };
+    }
     case 'checked':
       return checked(flow);
     case 'answered':

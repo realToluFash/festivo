@@ -154,6 +154,10 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Not known if it was scheduled',
     'Check status cannot tell, and is offered again; the second finds it scheduled',
   ],
+  'schedule-unsure-slow': [
+    'Not known, and a slow check',
+    'Check status takes twelve seconds: leave, and open the row during and after it',
+  ],
   'schedule-unsure-paid': [
     'Not known, all three channels',
     'The longest of these checks, with no credits lines',
