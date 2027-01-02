@@ -178,6 +178,7 @@ import { AutomaticCard } from './AutomaticScreen.tsx';
 import { CopyCut, cutEntryLine } from './CopyCut.ts';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
+import { wholeBarAt } from './heldAt.ts';
 import { HELD_QUEUE_WORDS, eventQueueOf, shortcutShown } from './HeldSent.ts';
 import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
 import type { KeptAsk } from './KeptAsk.ts';
@@ -1721,7 +1722,11 @@ function PhoneConversation({
         y: scrollTopAt({ top: pageView.current.streamAt + pageView.current.head, content, height }),
         animated: false,
       });
-    else if (toFoot) page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });
+    else if (toFoot)
+      page.current?.scrollTo({
+        y: wholeBarAt({ end: footAt - height, bar: pageView.current.streamAt }),
+        animated: false,
+      });
     else if (atHead)
       page.current?.scrollTo({
         y: scrollTopAt({

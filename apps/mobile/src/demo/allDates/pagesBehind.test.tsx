@@ -6,16 +6,27 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Behind } from '../events/EventFrame.tsx';
 import { NightRoute } from '../night/NightScreen.tsx';
 import { openedFrom } from '../openedFrom.ts';
+import { TOLD } from '../overviewStages/overviewStagesSample.ts';
+import { arrive } from '../overviewStages/overviewStagesVisit.ts';
 import { AllDatesRoute } from './AllDatesScreen.tsx';
 
 const page = vi.hoisted(() => ({
-  frame: null as { behind?: Behind; phoneBack?: { label: string } } | null,
+  frame: null as {
+    behind?: Behind;
+    phoneBack?: { label: string };
+    event?: { name: string };
+    now?: Date;
+    onArea?: (area: string) => void;
+  } | null,
+  link: {} as Record<string, string>,
+  toMenu: vi.fn(),
+  goBack: vi.fn(),
 }));
 
 vi.mock('expo-router', () => ({
   useRoute: () => ({ key: 'page' }),
   router: {},
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => page.link,
 }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (of: { ios?: unknown }) => of.ios },
@@ -32,6 +43,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
 vi.mock('../events/EventFrame.tsx', () => ({
   BellRow: () => null,
+  EventBellAt: { Provider: ({ children }: { children: ReactNode }) => children },
   EventFrame: (frame: object) => {
     page.frame = frame;
 
@@ -60,7 +72,12 @@ vi.mock('../../components/cardFrame.ts', () => ({ cardFrame: () => null }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../steps/Lines.tsx', () => ({ DemoOnly: () => null }));
 vi.mock('../../updateRequired.ts', () => ({ useModalOpen: () => undefined }));
-vi.mock('../DemoScreen.tsx', () => ({ goBack: vi.fn() }));
+vi.mock('../DemoScreen.tsx', () => ({ goBack: page.goBack }));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({ useStageBell: () => null }));
+vi.mock('../overviewStages/useEventWays.ts', () => ({
+  useEventWays: () => ({ Menu: page.toMenu }),
+  useToGuests: () => vi.fn(),
+}));
 vi.mock('../night/LockScreenCard.tsx', () => ({ RunCardView: () => null }));
 vi.mock('../night/MoveSheet.tsx', () => ({ MoveSheet: () => null }));
 vi.mock('../queue/QueueParts.tsx', () => ({ Glyph: () => null }));
@@ -73,6 +90,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   back.mockReset();
   page.frame = null;
+  page.link = {};
   letGo = openedFrom.keep({ under: () => ({ screen: 'today', pages: 2 }), back });
   root = createRoot(document.createElement('div'));
 });
@@ -92,4 +110,20 @@ it.each<[string, ComponentType]>([
   expect(page.frame?.behind).toMatchObject({ name: 'today', heard: 'backTo:today' });
   page.frame?.behind?.onPress();
   expect(back).toHaveBeenCalledExactlyOnceWith(2);
+});
+
+it('All dates from an event’s Overview keeps that event, its minute and its areas (sc-190507)', () => {
+  arrive('planning', null);
+  page.link = { event: 'evt-wed-4' };
+  act(() => root.render(<AllDatesRoute />));
+
+  expect(page.frame).toMatchObject({
+    event: { name: TOLD.planning.event.name },
+    now: new Date(TOLD.planning.now),
+    behind: { name: 'today' },
+  });
+  page.frame?.onArea?.('menu');
+  expect(page.toMenu).toHaveBeenCalledOnce();
+  page.frame?.onArea?.('overview');
+  expect(page.goBack).toHaveBeenCalledOnce();
 });

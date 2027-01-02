@@ -73,9 +73,15 @@ export function planHref(told: Told): string | null {
     : null;
 }
 
+/** The event's own dates, in its frame. */
+export function datesHref(id: string): string {
+  return `/demo/all-dates?event=${encodeURIComponent(id)}`;
+}
+
 /** Where a press on an event's page goes. Its guests have a list of their own; a finished event's is not drawn. */
 export function wayTo(to: Destination, told: Told): string {
   const { id } = told.event;
+  if (to === 'allDates') return datesHref(id);
   const own = to === 'people' ? peopleHref(told) : to === 'seating' ? planHref(told) : null;
   if (own != null) return own;
   const filter = GUESTS[to];
