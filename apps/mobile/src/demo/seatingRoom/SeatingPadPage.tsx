@@ -130,6 +130,7 @@ export function SeatingPadPage({ state }: { state: string | undefined }) {
     pad.placing != null ||
     short != null ||
     picked != null ||
+    chair != null ||
     reviewing ||
     tray;
   const back = () => {
