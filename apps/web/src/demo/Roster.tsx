@@ -10,10 +10,10 @@ import { useMatches } from '../phoneWidth.ts';
 import { Dialog, type Tell } from '../components/SettingsParts.tsx';
 import { BriefingRefused, useBriefing } from './Briefing.tsx';
 import { BW, briefingRosterStart } from './briefing.ts';
-import { DemoBell } from './DemoBell.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { clockWords } from './tabKept.ts';
-import { EventsShell, NotBuilt } from './EventParts.tsx';
+import { NotBuilt } from './EventParts.tsx';
+import { StaffShell, StaffTopEnd } from './StaffShell.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { CLOCKS, type SampleEvent, sampleEvent } from './events.ts';
 import { LAYOUT_MEDIA } from './guest.ts';
@@ -142,7 +142,8 @@ function RosterAt({
       area="staff"
       at={clockWords(first.finished ? CLOCKS.finished : clockOfKitchen(), event.timeZone)}
     >
-      <EventsShell
+      <StaffShell
+        event={event}
         renderSide={(tell, covered) => (
           <EventSidebar
             event={event}
@@ -184,7 +185,7 @@ function RosterAt({
             )}
           </RosterWordsContext>
         )}
-      </EventsShell>
+      </StaffShell>
     </KeptArea>
   );
 }
@@ -227,7 +228,7 @@ function RosterHead({
             </li>
           </ol>
         </nav>
-        <DemoBell tell={tell} />
+        <StaffTopEnd tell={tell} />
       </div>
       <header className="gs-top">
         <div className="mn-head">
