@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
+import { ANSWERED } from './assistantPanel.ts';
 import { RW } from './roster.ts';
 
 const tested = config();
@@ -57,12 +58,30 @@ describe('the Staff page’s Assistant (sc-213934 #221015)', () => {
     expect(button.closest('.ev-crumb-row')).toBeNull();
   });
 
-  it.each([
-    ['es-ES', 'Asistente'],
-    ['fr-FR', 'Assistant'],
-    ['pt-BR', 'Assistente'],
-  ])('says the button in the Roster’s own language, %s', async (locale, name) => {
-    await open(`roster?locale=${locale}`, /./);
-    expect(screen.getByRole('button', { name })).toBeTruthy();
+  it('opens with the panel in the state ?assistant= names', async () => {
+    await open('stations?assistant=answered');
+    const panel = screen.getByRole('complementary', { name: 'Assistant' });
+    expect(panel.textContent).toContain(ANSWERED.question);
+    expect(panel.textContent).toContain(ANSWERED.lookedAt[0]);
   });
+
+  it.each([
+    ['roster', 'es-ES', 'Asistente'],
+    ['roster', 'fr-FR', 'Assistant'],
+    ['roster', 'pt-BR', 'Assistente'],
+    ['roster/paste', 'es-ES', 'Asistente'],
+    ['jobs', 'es-ES', 'Asistente'],
+    ['stations', 'es-ES', 'Asistente'],
+    ['hours', 'es-ES', 'Asistente'],
+  ])(
+    'says the button of %s in %s, in the crumb row and the phone bar',
+    async (path, locale, name) => {
+      await open(`${path}?locale=${locale}`, /./);
+      expect(screen.getByRole('button', { name }).closest('.ev-crumb-row')).not.toBeNull();
+      cleanup();
+      atPhoneWidth();
+      await open(`${path}?locale=${locale}`, /./);
+      expect(screen.getByRole('button', { name }).closest('.today-side')).not.toBeNull();
+    },
+  );
 });

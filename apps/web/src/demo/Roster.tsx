@@ -206,7 +206,7 @@ function RosterHead({
   tell: Tell;
   sub?: boolean;
 }) {
-  const { rw: RW, events, crumb, assistant, lang } = useRosterWords();
+  const { rw: RW, events, crumb, lang } = useRosterWords();
 
   return (
     <>
@@ -228,7 +228,7 @@ function RosterHead({
             </li>
           </ol>
         </nav>
-        <StaffTopEnd tell={tell} words={assistant} />
+        <StaffTopEnd tell={tell} />
       </div>
       <header className="gs-top">
         <div className="mn-head">
