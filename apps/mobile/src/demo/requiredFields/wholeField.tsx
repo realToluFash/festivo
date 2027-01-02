@@ -165,17 +165,33 @@ export function BringRefused({ refusal }: { refusal: Refusal | null }) {
       Keyboard.addListener('keyboardDidShow', bring),
     ];
     const first = refusal.closing === true ? null : requestAnimationFrame(bring);
-    const settled = setTimeout(() => {
-      bring();
-      refusal.settled();
-    }, SETTLE_MS);
-    const done = setTimeout(() => keys.forEach((key) => key.remove()), FOLLOW_MS);
+    const stop = () => {
+      keys.forEach((key) => key.remove());
+      scroll.resized.delete(again);
+    };
+    let told = false;
+    const settle = () =>
+      setTimeout(() => {
+        bring();
+        if (!told) refusal.settled();
+        told = true;
+      }, SETTLE_MS);
+    let settled = settle();
+    let done = setTimeout(stop, FOLLOW_MS);
+    // As the keys rise, Android can shrink the page past its size there and back, and the lift made for the short one lands late.
+    const again = () => {
+      clearTimeout(settled);
+      clearTimeout(done);
+      settled = settle();
+      done = setTimeout(stop, FOLLOW_MS);
+    };
+    scroll.resized.add(again);
 
     return () => {
       if (first != null) cancelAnimationFrame(first);
       clearTimeout(settled);
       clearTimeout(done);
-      keys.forEach((key) => key.remove());
+      stop();
     };
   }, [refusal, scroll]);
 

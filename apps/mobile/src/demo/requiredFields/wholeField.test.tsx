@@ -20,6 +20,7 @@ vi.mock('../../components/keyboardWatch.ts', () => ({ keyboardTopNow: () => keys
 const SHOWN = 500;
 const offset = { current: 0 };
 const wentTo: number[] = [];
+const resized = new Set<() => void>();
 const scroll = {
   ref: {
     current: {
@@ -36,6 +37,7 @@ const scroll = {
   },
   origin: { current: 0 },
   offset,
+  resized,
 } as unknown as ScreenScrollView;
 
 const placedAt = (y: number, height: number) => ({
@@ -66,7 +68,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function refuse(refusal: Partial<Refusal>, from: number, lifted = from) {
+function refuse(refusal: Partial<Refusal>, from: number, lifted = from, after = 1000) {
   offset.current = from;
   act(() =>
     root.render(
@@ -84,7 +86,7 @@ function refuse(refusal: Partial<Refusal>, from: number, lifted = from) {
     ),
   );
   offset.current = lifted;
-  act(() => vi.advanceTimersByTime(1000));
+  act(() => vi.advanceTimersByTime(after));
 }
 
 describe('a refused field brought into sight', () => {
@@ -107,5 +109,24 @@ describe('a refused field brought into sight', () => {
   it('goes back to where the form was pressed, when the keys’ lift took it from there', () => {
     refuse({}, 0, 45);
     expect(wentTo).toEqual([0]);
+  });
+
+  it('goes back again once the page stops resizing under the keys', () => {
+    refuse({}, 0, 0, 300);
+    resized.forEach((again) => again());
+    act(() => vi.advanceTimersByTime(300));
+    offset.current = 61;
+    expect(wentTo).toEqual([]);
+
+    act(() => vi.advanceTimersByTime(300));
+    expect(wentTo).toEqual([0]);
+  });
+
+  it('leaves the page alone once it has settled', () => {
+    refuse({}, 0);
+    offset.current = 61;
+    resized.forEach((again) => again());
+    act(() => vi.advanceTimersByTime(1000));
+    expect(wentTo).toEqual([]);
   });
 });
