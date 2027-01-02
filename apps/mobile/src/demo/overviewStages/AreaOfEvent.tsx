@@ -6,11 +6,9 @@ import { Text } from '../../components/Text.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { formattingLocale } from '@soirely/domain';
-import { getLocales } from 'expo-localization';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { type FrameIn, startOf as assistantOf } from '../assistant/assistantModel.ts';
-import { BudgetScreen } from '../budget/BudgetScreen.tsx';
+import { BudgetPageScreen } from '../budgetPage/BudgetPageScreen.tsx';
 import {
   AreaPage,
   AreaTitle,
@@ -46,6 +44,8 @@ export function AreaOfEvent({
   language?: FrameIn;
 }) {
   const [seen] = useState(() => openEvent(id));
+  if (area === 'budget' && isTheWedding(seen.told.event) && seen.told.reader.budget)
+    return <BudgetPageScreen language={language} />;
   const page = (
     <AssistantProvider start={{ ...assistantOf('titleMessages'), area, titleIn: language }}>
       <Within seen={seen} area={area} language={language} />
@@ -88,14 +88,6 @@ function Within({ seen, area, language }: { seen: Seen; area: FrameArea; languag
   let page: ReactNode;
   if (area === 'messages' && wedding && told.reader.messages)
     page = <Messages {...frame} bell={bell} />;
-  else if (area === 'budget' && wedding && told.reader.budget)
-    page = (
-      <BudgetScreen
-        {...frame}
-        state={null}
-        locale={formattingLocale('en', getLocales()[0]?.languageTag)}
-      />
-    );
   else
     page = (
       <EventFrame {...frame} area={area}>

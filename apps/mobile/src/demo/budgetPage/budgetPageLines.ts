@@ -1,7 +1,7 @@
 import { ceilingSentence, minorMoney, numberFormat, wholeMoney } from '@soirely/domain';
 
 import { budgetAsOf } from '../../kit/budgetAge.ts';
-import { dayOf, dayWords } from '../../kit/budgetView.ts';
+import { budgetWords, dayOf, dayWords } from '../../kit/budgetView.ts';
 import {
   type CeilingState,
   amountOf,
@@ -117,7 +117,7 @@ export function headlineOf(speech: Speech, { lines, ceilings }: Book) {
             state,
             row: t('eventBudget.ceiling.row', { amount: whole(speech, ceilings.whole) }),
             sentence: ceilingSentence(
-              (key, values) => t(`eventBudget.${key}`, values),
+              budgetWords(t),
               {
                 state: MARK_STATE[state],
                 amount: decimal(ceilings.whole),

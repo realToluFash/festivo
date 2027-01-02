@@ -90,6 +90,7 @@ import { EVENTS_HOME_BOARDS } from '../../src/demo/eventsHome/EventsHomeBoards.t
 import { TODAY_HOME_BOARDS } from '../../src/demo/todayHome/TodayHomeBoards.ts';
 import { COVER_CHOICE_BOARDS } from '../../src/demo/coverChoice/CoverChoiceBoards.ts';
 import { COVER_EDITOR_BOARDS } from '../../src/demo/coverEditor/CoverEditorBoards.ts';
+import { BUDGET_PAGE_BOARDS } from '../../src/demo/budgetPage/BudgetPageBoards.ts';
 import { GUEST_LIST_BOARDS } from '../../src/demo/guestList/GuestListBoards.ts';
 import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBoards.ts';
 import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
@@ -3720,6 +3721,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '190493 · App presentation uplift · The event overview by stage (sc-190512) · phone, tablet portrait and landscape',
     boards: OVERVIEW_STAGES_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '190493 · App presentation uplift · The event’s Budget (sc-213301) · phone, tablet portrait and landscape',
+    boards: BUDGET_PAGE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
