@@ -23,6 +23,8 @@ export interface ScheduleAttempt {
   /** How many checks could not tell. */
   tries: number;
   finds: Finds;
+  /** Which check is under way, so that it goes on wherever the host is. */
+  look?: number;
 }
 
 /** A Schedule (sc-219202), or with no time of its own a Send (sc-224837). */

@@ -262,6 +262,20 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(rowOf(answered, 'ines', GROUPS).line).not.toContain('You:');
   });
 
+  it.each([
+    ['at 80 characters, whole', `${'a'.repeat(39)} ${'b'.repeat(40)}`, null],
+    ['over it, at a word', `${'a'.repeat(39)}, ${'b'.repeat(40)}`, `${'a'.repeat(39)}…`],
+    ['over it, where a word ends', `${'a'.repeat(80)} b`, `${'a'.repeat(80)}…`],
+    ['one long word', 'é'.repeat(10000), `${'é'.repeat(80)}…`],
+    ['a family emoji, never split', '👨‍👩‍👧'.repeat(81), `${'👨‍👩‍👧'.repeat(80)}…`],
+  ])('keeps a long answer’s preview short: %s (sc-224271)', (_, text, short) => {
+    const answered = seedOf('answered');
+    const ines = answered.answers.ines?.[0];
+    const long = { ...answered, answers: { ines: [{ ...ines!, text }] } };
+
+    expect(rowOf(long, 'ines', GROUPS).line).toBe(`On the guest’s page · ${short ?? text}`);
+  });
+
   it('previews an answer to a matched sender as the guest’s page, not the email they wrote by (sc-3976, 18 Dec)', () => {
     const matched = { ...seedOf('answered'), matched: 'Camille Dubois' };
     const answer = {

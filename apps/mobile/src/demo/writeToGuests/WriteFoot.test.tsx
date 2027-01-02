@@ -9,7 +9,8 @@ import { LayerBody } from './WriteLayer.tsx';
 import { MessagesList } from './WriteList.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { type Act, type Flow, reduce } from './writeFlow.ts';
-import { type StateKey, STARTS } from './writeStates.ts';
+import { missedLine } from './scheduleAttempt.ts';
+import { type StateKey, GOES_AT, STARTS } from './writeStates.ts';
 import { LANGUAGES, type Language, speechIn, story } from './writeWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
@@ -69,7 +70,7 @@ function List({ flow }: { flow?: Flow }) {
       flow={flow ?? start.flow}
       stage={start.stage}
       conversations={start.conversations}
-      automatic={null}
+      automatic={<i data-testid="automatic" />}
       named={<b>Adaeze & Tunde’s wedding</b>}
       sends={start.sends}
       scrolled={false}
@@ -174,6 +175,22 @@ it.each(LANGUAGES)('lets a whole sentence wrap in a message’s row: %s (sc-2248
   );
   expect(row('slow-unread-reopened')).toContain(story(t, 'sendClosedUnread'));
 });
+
+it.each(LANGUAGES)(
+  'says above Automatic messages that a check left running found a refusal: %s (sc-219202)',
+  (language) => {
+    const left = (['checkStatus', 'edit', 'checked'] as const)
+      .map((what): Act => ({ do: what }))
+      .reduce(reduce, STARTS['schedule-unsure-refused']().flow);
+    draw(<List flow={left} />, null, language);
+    const row = at(`demo.write.${left.drafts[0]?.id}`);
+    const words = missedLine(speechIn(language), { why: 'refused', goesAt: GOES_AT });
+
+    expect(row.textContent).toContain(words);
+    expect(row.getAttribute('aria-label')).toContain(words);
+    expect(row.compareDocumentPosition(at('automatic'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  },
+);
 
 describe.each([
   ['the list', <List key="list" />, 'demo.write.list', 'demo.write.conversation.unknown'],

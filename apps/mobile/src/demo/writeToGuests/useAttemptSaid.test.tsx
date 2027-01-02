@@ -93,6 +93,12 @@ it('leaves the focus on Check status while it looks and cannot tell', () => {
   ]);
 });
 
+it('goes to Check status where the check opens again as it looks (D9)', () => {
+  draw({ attempt: attempt({ state: 'looking' }) });
+
+  expect(done).toEqual(['to status', 'Checking message status…']);
+});
+
 it('says it was not scheduled, then goes to Later', () => {
   draw({ missed: { why: 'offline', goesAt: GOES_AT } });
 

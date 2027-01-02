@@ -7,12 +7,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { reduce, shut } from '../writeToGuests/writeFlow.ts';
-import { NOT_REPLIED, flowIn, writeHref } from '../writeToGuests/writeForEvent.ts';
+import { writeHref } from '../writeToGuests/writeForEvent.ts';
 import type { StageFrame } from './StageFrame.tsx';
 import { Grown } from './StageMarks.tsx';
 import { OverviewStagesScreen } from './StageScreen.tsx';
-import { type Seen, arrive, eventOf, keepLetters, visitNow } from './overviewStagesVisit.ts';
+import { type Seen, arrive, eventOf } from './overviewStagesVisit.ts';
 
 const drawn = vi.hoisted(() => ({
   frame: null as unknown,

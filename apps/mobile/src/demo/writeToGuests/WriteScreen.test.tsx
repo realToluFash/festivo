@@ -16,6 +16,7 @@ import type { WhoReached } from '../automaticMessages/AutomaticWho.tsx';
 import type { Composer } from './WriteComposer.tsx';
 import type { WriteFrame } from './WriteFrame.tsx';
 import { CHECK_MS, REPLY_MS, WriteScreen } from './WriteScreen.tsx';
+import type { MessagesList } from './WriteList.tsx';
 import type { MessagePage } from './WriteMessage.tsx';
 import { CLOSED_SECONDS, OPEN_SECONDS } from './sendAttempt.ts';
 import type { Act, Flow } from './writeFlow.ts';
@@ -220,7 +221,19 @@ vi.mock('./WriteComposer.tsx', () => ({
 vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
-vi.mock('./WriteList.tsx', () => ({ MessagesList: () => null, StartCard: () => null }));
+vi.mock('./WriteList.tsx', () => ({
+  MessagesList: ({ flow, acts }: ComponentProps<typeof MessagesList>) => (
+    <>
+      <p data-testid="rows">
+        {flow.drafts.map(({ attempt }) => `${attempt?.state} ${attempt?.tries}`).join()}
+      </p>
+      <p data-testid="scheduled">{flow.messages.length}</p>
+      <button data-testid="row" onClick={() => acts.onDraft(flow.drafts[0]?.id ?? '')} />
+      <button data-testid="new" onClick={acts.onNew} />
+    </>
+  ),
+  StartCard: () => null,
+}));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
 vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
 vi.mock('./WriteTalk.tsx', () => ({ TalkPage: () => null, talkName: () => '' }));
@@ -436,6 +449,37 @@ describe('a schedule whose reply is lost (sc-219202)', () => {
 
     expect(find('state')?.textContent).toBe('scheduled 0');
     expect(seen.heard).toEqual(['Scheduled for Sat 31 Oct at 10:00.']);
+  });
+
+  it('goes on looking once left, on the clock it began with, and says nothing (D9)', () => {
+    open('schedule-unsure');
+    press('status');
+    waits(CHECK_MS - 500);
+    press('leave');
+    press('row');
+    expect(attempt()).toBe('looking');
+    press('leave');
+    waits(499);
+    expect(find('rows')?.textContent).toBe('looking 0');
+    waits(1);
+
+    expect([find('rows')?.textContent, attempt(), seen.heard]).toEqual(['unsure 1', undefined, []]);
+  });
+
+  it('finds it scheduled behind a separate draft, which stays open (D9)', () => {
+    open('schedule-unsure');
+    press('status');
+    waits(CHECK_MS);
+    press('status');
+    press('leave');
+    press('new');
+    waits(CHECK_MS);
+
+    expect([find('scheduled')?.textContent, seen.box?.flow.page.kind, seen.heard]).toEqual([
+      '1',
+      'compose',
+      [],
+    ]);
   });
 
   it('keeps waiting where a board holds the reply', () => {

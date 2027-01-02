@@ -82,6 +82,7 @@ import {
   type Message,
   type Sheet,
   goesBack,
+  looksOwed,
   maySend,
   openRow,
   reduce,
@@ -341,13 +342,6 @@ function Page({ start, about }: { start: Start; about: About | null }) {
 
     return () => clearTimeout(wait);
   }, [replyOwed]);
-  const looking = attempt?.goesAt != null && attempt.state === 'looking';
-  useEffect(() => {
-    if (!looking) return undefined;
-    const wait = setTimeout(() => act({ do: 'checked' }), CHECK_MS);
-
-    return () => clearTimeout(wait);
-  }, [looking]);
   const owed = sendOwed(flow);
   const owes = owed?.state ?? null;
   const owedFor = owed?.seconds ?? 0;
@@ -775,6 +769,9 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       )}
       {sheet === 'cancelling' && message != null && <CancelQuestion message={message} act={go} />}
       <AutomaticLayers automatic={automatic} root={root} />
+      {looksOwed(flow).map((look) => (
+        <Look key={look} takes={start.checkMs ?? CHECK_MS} act={act} />
+      ))}
     </View>
   );
 }
@@ -805,6 +802,17 @@ function badgeOf({ t }: Speech, { guests, unmatched }: Waiting) {
         name: [t('eventNav.messages'), ...words].join(', '),
         words: words.join(' · '),
       };
+}
+
+/** A check under way for a schedule, each on its own clock. */
+function Look({ takes, act }: { takes: number; act: (one: Act) => void }) {
+  useEffect(() => {
+    const wait = setTimeout(() => act({ do: 'checked' }), takes);
+
+    return () => clearTimeout(wait);
+  }, [takes, act]);
+
+  return null;
 }
 
 /** A page beside the list, or over it on a phone, at its own place each way up. */
