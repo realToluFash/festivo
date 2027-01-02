@@ -17,7 +17,6 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { type Act, type Flow, covers, isInChannels, noticeOf } from './automaticFlow.ts';
 import { dateSavedWords, landedSaid, noticeWords, unsavedWords } from './automaticLines.ts';
 import { isMessage, messageOf, questionOf } from './automaticPaid.ts';
@@ -39,6 +38,10 @@ export interface AutomaticPage {
   scroller: RefObject<Scroller | null>;
   question: OffQuestion | null;
   covered: boolean;
+  /** What the swipe and Android's Back close here before they leave the event. */
+  closes: (() => void) | null;
+  /** The same for what stands over the page in front, which closes before that page does. */
+  closesFirst: (() => void) | null;
   /** What did not save while the planner was away from its card. */
   notice: { paid: Paid; words: string } | null;
   /** Puts the timeline where its state has it, once its rows are there to go to. */
@@ -121,7 +124,8 @@ export function useAutomaticPage(
 
   const own = layer?.kind === 'replyBy';
   // Reply by asks before it lets a change go, so Back is the sheet's own while it is open.
-  useSystemBack(!own && (covered || over || who != null), () => act({ do: 'back' }));
+  const closing = !own && (covered || over || who != null);
+  const back = () => act({ do: 'back' });
   useReturns(flow, ways, title, away && who == null, saidOnReturn(flow, t, language));
   useWhoHeard(flow, ways, t);
   useEffect(() => {
@@ -178,6 +182,8 @@ export function useAutomaticPage(
     scroller,
     question,
     covered,
+    closes: closing ? back : null,
+    closesFirst: !own && (covered || who?.resend != null) ? back : null,
     notice: untold && {
       paid: untold,
       words: noticeWords(t, untold, live.setup.switches[untold]),

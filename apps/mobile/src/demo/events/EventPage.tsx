@@ -198,6 +198,7 @@ import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { RefreshingWords } from '../guests/RefreshingWords.tsx';
 import {
   BACK_HREF,
+  BACK_KEY,
   type Opened,
   type Opener,
   backLanguageOf,
@@ -205,6 +206,7 @@ import {
   backScreenOf,
   backWordsOf,
   bellOpens,
+  withFrom,
   openersFor,
   openerWords,
   tabBackGoesTo,
@@ -426,6 +428,7 @@ export function EventScreen({
   const live = useMakeLive(state, reach, (host) =>
     setEvent((now) => ({ ...now, hosts: host == null ? now.hosts : [host], status: 'live' })),
   );
+  const [original, setOriginal] = useState<SampleEvent | null>(null);
   const [at, setAt] = useState<AreaKey>(() => {
     if (guests != null && !isIn(OVERVIEW_STATES, guests)) seedLook(areaStart(guests).looked, now);
     else if (isBellState(messages)) resetLooked();
@@ -900,6 +903,10 @@ export function EventScreen({
     setGuestsFrom('changed');
     setAt('guests');
   };
+  const openChangedOver = () =>
+    router.push(
+      withFrom(`/demo/events/${event.id}?area=guests&filter=changed`, 'notifications') as Href,
+    );
   const bell = useEventBell({
     eventId: event.id,
     startOpen: openedOver?.bell === true,
@@ -1074,10 +1081,17 @@ export function EventScreen({
 
   if (linked && at !== linkedAt && !leftLinked) setLeftLinked(true);
   // sc-3983, Clarified 18 Dec: on a phone's tab root, ‹ Overview opens the same event's Overview, as the product has it until sc-190507.
+  const toOriginal = () => {
+    if (original != null) setEvent(original);
+    setOriginal(null);
+    setAt('overview');
+  };
   const behind =
     tabBackGoesTo(tabBack, shell.layout, at) === 'overview'
       ? { ...top.overview, onPress: () => setAt('overview') }
-      : top.behind;
+      : original != null
+        ? { ...top.original, onPress: toOriginal }
+        : top.behind;
   // Every area's frame opens the page's bell, the areas drawn by their own screen included (sc-84453).
   const lend = (node: ReactNode) => (
     <EventBellAt.Provider value={bell}>
@@ -1248,7 +1262,7 @@ export function EventScreen({
         more={more}
         onMore={setMore}
         onArea={setAt}
-        onChanged={openChanged}
+        onChanged={shell.layout === 'phone' ? openChangedOver : openChanged}
         auto={auto}
         linked={linked && !leftLinked}
         toSubject={{ asked: subjectAsked, pending: subjectPending, sheetHolds }}
@@ -1490,6 +1504,7 @@ export function EventScreen({
             onClose={() => setDuplicating(false)}
             onCreated={(copy) => {
               setDuplicating(false);
+              setOriginal(event);
               setEvent(copy);
             }}
           />
@@ -1530,6 +1545,7 @@ function useBehind(opened: Opened | undefined) {
 
   return {
     overview: { ...backWordsOf(words('eventNav.overview'), words), screen: 'events' as const },
+    original: { ...backWordsOf(words(BACK_KEY.event), words), screen: 'event' as const },
     behind: {
       ...backWordsOf(name, words),
       screen,
