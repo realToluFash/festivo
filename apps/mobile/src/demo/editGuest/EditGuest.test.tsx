@@ -87,7 +87,7 @@ vi.mock('../guestPage/GuestPageSheets.tsx', () => ({
 }));
 vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../addingGuests/AddingGuestsColumn.tsx', () => ({
-  useFormColumn: () => ({ column: false, measure: null }),
+  useFormColumn: () => ({ column: shell.stacked, measure: null }),
 }));
 vi.mock('../addingGuests/AddingGuestsLayer.tsx', async (actual) => ({
   ...(await actual<typeof import('../addingGuests/AddingGuestsLayer.tsx')>()),
@@ -155,7 +155,7 @@ const kept = () =>
   );
 
 const lastRead = () =>
-  readAloud.mock.calls.findLast(([words]) => /left to choose/u.test(words))?.[0];
+  readAloud.mock.calls.findLast(([words]) => /still needs? a choice/u.test(words))?.[0];
 
 describe('each state a link opens', () => {
   it.each(STATE_KEYS)('%s', (state) => {
@@ -213,7 +213,7 @@ describe('two hosts at once', () => {
     draw('cleared');
     const said = get(`${FORM}.email`).querySelector('[aria-label]')?.getAttribute('aria-label');
 
-    expect(said).toBe('Email address. Your version: emeka.n@example.com. Their version: Empty.');
+    expect(said).toBe('Email address. Your version: emeka.n@example.com. Saved version: Empty.');
     press(`${FORM}.email.use`);
     expect(valueOf('email')).toBe('');
   });
@@ -238,6 +238,18 @@ describe('two hosts at once', () => {
     expect(get(`${FORM}.email`).textContent).toContain('emeka@nwosu.example.com');
   });
 
+  it.each([false, true])(
+    'keeps Save in sight, off, until all is chosen (large text: %s)',
+    (stacked) => {
+      shell.stacked = stacked;
+      draw('contacts');
+      expect(canSave()).toBe(false);
+
+      press(`${FORM}.useTheirs`);
+      expect(canSave()).toBe(true);
+    },
+  );
+
   it('answers every field from the top, and Change asks one again', () => {
     draw('contacts');
     press(`${FORM}.useTheirs`);
@@ -258,6 +270,9 @@ describe('a save that is refused', () => {
 
     press('band');
     expect(find('band')).toBeNull();
+    expect(get(`${FORM}.notSaved`).textContent).toBe('Not saved. Nothing was changed. Try again.');
+    expect(valueOf('greet')).toBe('Emeka');
+    expect(kept()?.greetAs).not.toBe('Emeka');
     save();
     expect(kept()?.greetAs).toBe('Emeka');
   });

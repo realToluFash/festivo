@@ -57,7 +57,16 @@ function needs(part: Partial<GuestNeeds>): GuestNeeds {
   };
 }
 
+/** The list keeps its needs in English words, and says them in the language shown. */
 const ALLERGY: Readonly<Record<string, Allergen>> = {
+  'Cereals containing gluten': 'gluten',
+  Crustaceans: 'crustaceans',
+  Soya: 'soybeans',
+  Celery: 'celery',
+  Mustard: 'mustard',
+  'Sulphur dioxide and sulphites': 'sulphites',
+  Lupin: 'lupin',
+  Molluscs: 'molluscs',
   Peanuts: 'peanuts',
   'Tree nuts': 'tree_nuts',
   Sesame: 'sesame',
@@ -68,12 +77,19 @@ const ALLERGY: Readonly<Record<string, Allergen>> = {
 const DIET: Readonly<Record<string, Diet>> = {
   Vegetarian: 'vegetarian',
   Vegan: 'vegan',
+  Pescatarian: 'pescatarian',
   Halal: 'halal',
   Kosher: 'kosher',
+  'No pork': 'no_pork',
+  'No beef': 'no_beef',
+  'No alcohol': 'no_alcohol',
 };
 const ACCESS: Readonly<Record<string, AccessNeed>> = {
   'Step-free access': 'step_free',
   'A seat near an exit': 'near_exit',
+  'A hearing loop': 'hearing_loop',
+  'Sign language': 'sign_language',
+  'Space for a wheelchair at the table': 'wheelchair_space',
 };
 
 function coded<Code extends string>(
@@ -278,18 +294,47 @@ function agreeing(guest: Listed, told: GuestDetails): GuestDetails {
   };
 }
 
-export function listedAs(guest: Listed, details: GuestDetails): Listed {
-  const away = new Set(
-    details.companions.filter((one) => one.state === 'notComing').map((one) => one.id),
-  );
+function worded(
+  codes: readonly string[],
+  words: Readonly<Record<string, string>>,
+  other: string | null,
+): string[] {
+  const named = Object.entries(words);
+
+  return codes
+    .map((code) => (code === 'other' ? other : named.find(([, one]) => one === code)?.[0]))
+    .filter((word) => word != null);
+}
+
+const allergiesListed = (of: GuestNeeds | null | undefined) =>
+  of == null ? [] : worded(of.allergies, ALLERGY, of.otherAllergy);
+const othersListed = (of: GuestNeeds | null | undefined) =>
+  of == null
+    ? []
+    : [...worded(of.diet, DIET, of.otherDiet), ...worded(of.access, ACCESS, of.otherAccess)];
+
+const sameWords = (ones: readonly string[], others: readonly string[]) =>
+  ones.join('\n') === others.join('\n');
+
+/** The boards draw some guests with needs on their page that their row leaves out, so a row's needs move only when the change is to them. */
+export function listedAs(guest: Listed, details: GuestDetails, before = details): Listed {
+  const allergies = allergiesListed(details.needs);
+  const others = othersListed(details.needs);
 
   return {
     ...guest,
+    name: details.fullName,
     reply: details.reply,
     invited: details.invitation != null,
-    companions: guest.companions.map(({ away: _, ...one }) =>
-      away.has(one.id) ? { ...one, away: true } : one,
-    ),
+    group: details.group?.name ?? null,
+    allergies: sameWords(allergies, allergiesListed(before.needs)) ? guest.allergies : allergies,
+    needs: sameWords(others, othersListed(before.needs)) ? guest.needs : others,
+    companions: details.companions.map((one) => ({
+      id: one.id,
+      name: one.fullName,
+      allergies: allergiesListed(one.needs),
+      ...(one.state === 'notComing' ? { away: true as const } : {}),
+    })),
   };
 }
 

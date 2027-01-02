@@ -8,7 +8,7 @@ import { fieldLabel } from '../addGuest/guestFormRules.ts';
 import { useSpeech } from '../addingGuests/AddingGuestsSpeech.tsx';
 import type { Say } from '../addingGuests/addingGuestsWords.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
-import { PillWords, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { type Compared, type Side, chosenOf, valueLines } from './editGuestRules.ts';
 import { editSays } from './editGuestWords.ts';
@@ -33,6 +33,7 @@ export function comparedLabel(t: Say, field: Compared): string {
 export function Compare({ form, field }: { form: EditForm; field: Compared }) {
   const { t } = useSpeech();
   const mark = useMarkSize(16);
+  const stacked = useStacked();
   const words = useRef<ViewInstance>(null);
   const pressed = useRef(false);
   const conflict = form.conflicts.find((one) => one.field === field);
@@ -61,7 +62,10 @@ export function Compare({ form, field }: { form: EditForm; field: Compared }) {
     const choice = editSays(t, side === 'theirs' ? 'usingTheirs' : 'keepingMine');
 
     return (
-      <View style={[styles.box, styles.settled]} testID={`${testID}.chosen`}>
+      <View
+        style={[styles.box, stacked ? styles.stacked : styles.settled]}
+        testID={`${testID}.chosen`}
+      >
         <View
           ref={words}
           accessible
@@ -170,7 +174,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 8,
     borderRadius: 12,
-    backgroundColor: '#F7F5FE',
+    backgroundColor: tokens.colorRowSelected,
     boxShadow: `inset 3px 0 0 ${tokens.colorAccent}`,
   },
   settled: {
@@ -180,6 +184,7 @@ const styles = StyleSheet.create({
     columnGap: 10,
     paddingTop: 4,
   },
+  stacked: { alignItems: 'flex-start' },
   choice: {
     flexGrow: 1,
     flexShrink: 1,

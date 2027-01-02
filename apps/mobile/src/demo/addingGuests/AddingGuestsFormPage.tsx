@@ -21,6 +21,8 @@ interface Verb {
   busyLabel?: string | undefined;
   /** Nothing to press until the save that is out has its answer. */
   off?: boolean;
+  /** Where the form is still up to be finished, its end keeps the verb in sight while it is off. */
+  staysWhenOff?: boolean;
   onPress: () => void;
   testID: string;
 }
@@ -111,20 +113,20 @@ export function FormPage({
           )}
           {marked && <RefusedNotice marked={marked} testID={testID} />}
           {children}
-          {column && verb && !verb.off && <EndVerb {...verb} />}
+          {column && verb && (!verb.off || verb.staysWhenOff) && <EndVerb {...verb} />}
         </View>
       </LayerBody>
     </>
   );
 }
 
-function EndVerb({ label, busyLabel, onPress, testID }: Verb) {
+function EndVerb({ label, busyLabel, off = false, onPress, testID }: Verb) {
   useSendingWords(busyLabel);
 
   return (
     <WideButton
       label={busyLabel ?? label}
-      kind="main"
+      kind={off ? 'off' : 'main'}
       sending={busyLabel != null}
       onPress={onPress}
       testID={testID}

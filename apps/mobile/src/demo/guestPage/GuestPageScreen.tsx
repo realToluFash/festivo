@@ -390,7 +390,7 @@ export function Guests({
     if (held == null) return 'notSaved';
     const details = detailsIn(visitNow(), event, held);
     if (!sameGuest(draftFrom(details), base)) return { theirs: draftFrom(details) };
-    keepVisit(savedIn(t, visitNow(), event, details, draft));
+    keepVisit(savedIn(visitNow(), event, at, draft));
     done({ said: 'saved' });
 
     return 'saved';

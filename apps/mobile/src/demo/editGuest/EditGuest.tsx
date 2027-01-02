@@ -164,6 +164,7 @@ function EditSheet({
           label: t('guestList.save'),
           busyLabel: sending ? t('guestList.saving') : undefined,
           off: form.left > 0,
+          staysWhenOff: true,
           onPress: form.save,
           testID: `${FORM}.save`,
         }}
@@ -178,7 +179,7 @@ function EditSheet({
         testID={FORM}
       >
         {(outcome === 'offline' || outcome === 'notSaved') && (
-          <NotSaved outcome={outcome} answer={answer} />
+          <NotSaved offline={outcome === 'offline' && offlineAsOf != null} answer={answer} />
         )}
         {form.changed && <ChangedNotice form={form} />}
         <View
@@ -233,9 +234,9 @@ function EditSheet({
   );
 }
 
-function NotSaved({ outcome, answer }: { outcome: 'offline' | 'notSaved'; answer: unknown }) {
+/** Once the connection is back a save refused offline is only one that was not saved: it is no longer a reason to wait. */
+function NotSaved({ offline, answer }: { offline: boolean; answer: unknown }) {
   const { t } = useSpeech();
-  const offline = outcome === 'offline';
 
   return (
     <View style={styles.notSaved}>
@@ -286,7 +287,7 @@ function ChangedNotice({ form }: { form: EditForm }) {
     <View style={styles.changed} testID={`${FORM}.changed`}>
       <NoticeCard
         look="sapphire"
-        title={left === 0 ? changedTitle(t('guestList.conflict')) : t('guestList.conflict')}
+        title={editSays(t, 'heading')}
         place={words}
         testID={`${FORM}.changed.notice`}
       />
@@ -320,11 +321,6 @@ function ChangedNotice({ form }: { form: EditForm }) {
       )}
     </View>
   );
-}
-
-/** The app’s sentence without its second, which shows a version that is not there once nothing is left to choose. */
-function changedTitle(words: string): string {
-  return /^.*?[.](?=\s|$)/u.exec(words)?.[0] ?? words;
 }
 
 function EditAsk({

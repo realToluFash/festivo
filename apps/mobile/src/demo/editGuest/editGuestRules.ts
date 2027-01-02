@@ -19,7 +19,8 @@ import {
   chipsOf,
   companionWords,
 } from '../addGuest/guestFormRules.ts';
-import { type Guest, byName } from '../guestList/guestListRules.ts';
+import { byName } from '../guestList/guestListRules.ts';
+import { changedIn } from '../guestPage/guestsKept.ts';
 import { type Visit, guestsIn, relisted } from '../overviewStages/overviewStagesVisit.ts';
 import { draftOf } from '../repeatingList/repeatingListRules.ts';
 
@@ -76,14 +77,25 @@ const needsKept = (needs: GuestDraft['needs']) => {
   };
 };
 
-const companionKept = ({ id, name, needs }: CompanionDraft) => [
-  id ?? null,
-  name.trim(),
-  needsKept(needs),
-];
+/** One added in the form has no id until it is saved, so it is the same as a saved one of the same name and needs. */
+const sameCompanion = (one: CompanionDraft, other: CompanionDraft) =>
+  (one.id == null || other.id == null || one.id === other.id) &&
+  one.name.trim() === other.name.trim() &&
+  JSON.stringify(needsKept(one.needs)) === JSON.stringify(needsKept(other.needs));
+
+function sameCompanions(ones: readonly CompanionDraft[], others: readonly CompanionDraft[]) {
+  return (
+    ones.length === others.length &&
+    ones.every((one, at) => {
+      const other = others[at];
+
+      return other != null && sameCompanion(one, other);
+    })
+  );
+}
 
 /** A field as a save would leave it, so that a space typed or a number written another way is no change. */
-function savedAs(draft: GuestDraft, field: Compared): string {
+function savedAs(draft: GuestDraft, field: Exclude<Compared, 'companions'>): string {
   if (isNeeds(field)) {
     const kept = needsKept(draft.needs);
 
@@ -95,12 +107,13 @@ function savedAs(draft: GuestDraft, field: Compared): string {
     return typed === '' ? '' : (phoneE164(typed, draft.country) ?? `${draft.country} ${typed}`);
   }
   if (field === 'note') return draft.needs.note.trim();
-  if (field === 'companions') return JSON.stringify(draft.companions.items.map(companionKept));
 
   return (draft[field] ?? '').trim();
 }
 
 export function sameIn(field: Compared, one: GuestDraft, other: GuestDraft): boolean {
+  if (field === 'companions') return sameCompanions(one.companions.items, other.companions.items);
+
   return savedAs(one, field) === savedAs(other, field);
 }
 
@@ -243,6 +256,17 @@ export function valueLines(t: Say, draft: GuestDraft, field: Compared): readonly
 
 function edited(guest: GuestDetails, draft: GuestDraft): GuestDetails {
   const typed = draft.number.trim();
+  const read = draftFrom(guest);
+  const { companions } = sameIn('companions', draft, read) ? read : draft;
+  const taken = new Set(guest.companions.map(({ id }) => id));
+  const unusedId = () => {
+    let nth = 1;
+    while (taken.has(`${guest.id}.edit.${nth}`)) nth += 1;
+    const id = `${guest.id}.edit.${nth}`;
+    taken.add(id);
+
+    return id;
+  };
 
   return {
     ...guest,
@@ -254,12 +278,12 @@ function edited(guest: GuestDetails, draft: GuestDraft): GuestDetails {
     language: draft.language,
     messageLanguage: draft.language,
     needs: needsInputOf(draft.needs),
-    companions: draft.companions.items.map((one) => {
+    companions: companions.items.map((one) => {
       const was = guest.companions.find(({ id }) => id === one.id);
       const name = one.name.trim() || null;
 
       return {
-        id: `${guest.id}.edit.${one.key}`,
+        id: was?.id ?? unusedId(),
         state: guest.invitation == null ? ('notYetInvited' as const) : ('held' as const),
         coming: true,
         ...was,
@@ -271,42 +295,9 @@ function edited(guest: GuestDetails, draft: GuestDraft): GuestDetails {
   };
 }
 
-function listed(t: Say, guest: Guest, details: GuestDetails): Guest {
-  const needs = needsTypedOf(details.needs);
+export function savedIn(visit: Visit, event: string, guestId: string, draft: GuestDraft): Visit {
+  const next = changedIn(visit, event, guestId, (guest) => edited(guest, draft));
+  const guests = guestsIn(next, event);
 
-  return {
-    ...guest,
-    name: details.fullName,
-    group: details.group?.name ?? null,
-    allergies: allergyNames(t, needsInputOf(needs)),
-    needs: [...dietNames(t, needsInputOf(needs)), ...accessNames(t, needsInputOf(needs))],
-    companions: details.companions.map((one) => ({
-      ...guest.companions.find(({ id }) => id === one.id),
-      id: one.id,
-      name: one.fullName,
-      allergies: allergyNames(t, needsInputOf(needsTypedOf(one.needs))),
-    })),
-  };
-}
-
-export function savedIn(
-  t: Say,
-  visit: Visit,
-  event: string,
-  guest: GuestDetails,
-  draft: GuestDraft,
-): Visit {
-  const guests = guestsIn(visit, event);
-  if (guests == null) return visit;
-  const details = edited(guest, draft);
-  const next = relisted(
-    visit,
-    event,
-    byName(guests.map((one) => (one.id === guest.id ? listed(t, one, details) : one))),
-  );
-
-  return {
-    ...next,
-    pages: { ...next.pages, [event]: { ...next.pages[event], [guest.id]: details } },
-  };
+  return guests == null ? next : relisted(next, event, byName(guests));
 }
