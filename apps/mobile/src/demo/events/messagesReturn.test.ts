@@ -51,10 +51,11 @@ describe('back from a Messages conversation (sc-190507)', () => {
     expect(frame).toMatch(/const bell = \(\s*<I18nextProvider i18n=\{frameI18n\}>\s*<Bell\s/u);
   });
 
-  it('lists the return from Events in English and French among the story’s boards', () => {
+  it('lists the return from Events in English and French, and Today’s in French, among the story’s boards', () => {
     expect(MESSAGES_RETURN_BOARDS.map(({ href }) => href)).toEqual([
       '/demo/events/evt-wed-4?from=events&area=messages',
       '/demo/events/evt-wed-4?from=events&area=messages&lang=fr',
+      '/demo/events/evt-wed-4?from=today&area=messages&lang=fr',
     ]);
     expect(TAB_ROOT_BOARDS).toEqual(expect.arrayContaining([...MESSAGES_RETURN_BOARDS]));
   });

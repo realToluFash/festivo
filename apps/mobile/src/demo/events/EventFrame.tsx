@@ -77,7 +77,7 @@ import { type FrameIn, formOf } from '../assistant/assistantModel.ts';
 import { type FrameKey, frameWordOf } from './frameWords.ts';
 import { SidebarOverKeys, SidebarRows } from './SidebarOverKeys.tsx';
 import { I18nextProvider, useTranslation } from 'react-i18next';
-import type { BackScreen } from './opener.ts';
+import { type BackScreen, backHref } from './opener.ts';
 import { rootBackOf, sidebarBackOf } from './rootBack.ts';
 
 export const PANE_SIDE = 30;
@@ -87,11 +87,16 @@ const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
   [W.more, 'dots', 'more'],
 ];
 
+function useFrameIn(): FrameIn {
+  const own = useContext(FrameLanguage);
+
+  return useAssistant()?.titleIn ?? own;
+}
+
 /** The frame's navigation words in its locale (sc-3983, qa3's #187391). */
 export function useFrameWord(): (key: FrameKey) => string {
   const { i18n } = useTranslation();
-  const own = useContext(FrameLanguage);
-  const frameIn: FrameIn = useAssistant()?.titleIn ?? own;
+  const frameIn = useFrameIn();
 
   return frameWordOf(frameIn, frameIn === 'en' ? String : i18n.getFixedT(frameIn));
 }
@@ -99,15 +104,17 @@ export function useFrameWord(): (key: FrameKey) => string {
 /** The frame's language as an i18n instance, for the kit's parts that word themselves, as the sidebar's card and the bell (qa3's #193484, sc-199588). */
 function useFrameI18n() {
   const { i18n } = useTranslation();
-  const own = useContext(FrameLanguage);
-  const frameIn: FrameIn = useAssistant()?.titleIn ?? own;
+  const frameIn = useFrameIn();
 
   return useMemo(() => i18n.cloneInstance({ lng: frameIn, initAsync: false }), [i18n, frameIn]);
 }
 
-export function backToEvents(): void {
-  if (!openedFrom.goBack('events')) router.dismissTo('/demo/events');
+/** To the list the event was opened from, as it was left, else to Events in the language given. */
+export function backToEventsIn(language: FrameIn): void {
+  if (!openedFrom.goBack('events')) router.dismissTo(backHref('events', language) as Href);
 }
+
+export const backToEvents = (): void => backToEventsIn('en');
 
 export interface EventToast {
   words: string;
@@ -248,13 +255,15 @@ export function EventFrame({
   const bellAt = ownBell ? bellRef : lent?.bellRef;
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
+  const frameIn = useFrameIn();
+  const toEvents = () => backToEventsIn(frameIn);
   const onBack =
     (ownBell ? null : lent?.covered) ??
     covered ??
     pushed?.onPress ??
     phoneBack?.onPress ??
     behind?.onPress ??
-    backToEvents;
+    toEvents;
   const assistant = useAssistant();
   const frameWord = useFrameWord();
   const frameI18n = useFrameI18n();
@@ -406,7 +415,7 @@ export function EventFrame({
       : way === 'contextual'
         ? phoneBack
         : way === 'events'
-          ? { label: frameWord('events'), onPress: backToEvents }
+          ? { label: frameWord('events'), onPress: toEvents }
           : null;
   // ‹ is heard in the frame's language, as the bell is (sc-190507). Keyed on Assistant's row, as the app's EventHeaderRow is, so the name refits the room it gains when Assistant moves under (sc-3983, qa3's #193606).
   const backNode = (drawn: boolean) =>
@@ -919,12 +928,13 @@ export function EventSidebar({
 }) {
   const shell = useShell();
   const frameWord = useFrameWord();
+  const frameIn = useFrameIn();
   // The kit's card and Settings follow the frame's words, not the simulator's language (qa3's #193484).
   const words = useFrameI18n();
   const back = sidebarBackOf(behind, {
     label: frameWord('events'),
     heard: frameWord('backTo:events'),
-    onPress: backToEvents,
+    onPress: () => backToEventsIn(frameIn),
   });
   const goes =
     <Args extends unknown[]>(to: (...args: Args) => void) =>
