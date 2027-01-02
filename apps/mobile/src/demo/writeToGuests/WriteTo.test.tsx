@@ -10,6 +10,7 @@ import {
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { longestWordAt } from '../../kit/longestWord.ts';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { FRESH, reduce, startFlow } from './writeFlow.ts';
@@ -46,10 +47,11 @@ const { Drawn, Scroller } = vi.hoisted(() => {
     ref?: Ref<HTMLDivElement>;
     onPress?: () => void;
     testID?: string;
+    style?: unknown;
   }
-  function Drawn({ children, ref, onPress, testID }: DrawnProps) {
+  function Drawn({ children, ref, onPress, testID, style }: DrawnProps) {
     return (
-      <div ref={ref} data-testid={testID} onClick={onPress}>
+      <div ref={ref} data-testid={testID} data-laid={JSON.stringify(style)} onClick={onPress}>
         {children}
       </div>
     );
@@ -172,6 +174,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   Words: Drawn,
   useMarkSize: (size: number) => size,
   useStacked: () => window.stacked,
+  useTextScale: () => window.size.fontScale,
 }));
 vi.mock('./WriteChoose.tsx', () => ({
   ChooseGuests: ({ chosen }: { chosen: readonly string[] }) => (
@@ -419,6 +422,18 @@ it('keeps the line of Filter guests out of the row its chevron narrows', () => {
 
   expect(row?.textContent).toBe('Filter guests…');
   expect(filter?.textContent).toBe('Filter guests…By reply, group, invitation or contact details');
+});
+
+it('keeps the longest word of a reply whole, with its count under it where the two do not fit', () => {
+  window.stacked = false;
+  window.size = { width: 375, height: 667, fontScale: 23 / 17 };
+  act(() => root.render(<Picker key="all" to={{ kind: 'preset', preset: 'all' }} />));
+  const room = `"minWidth":${longestWordAt(23, 'Not coming')}`;
+  const words = [...(find('demo.write.audience.notComing')?.querySelectorAll('div') ?? [])].find(
+    (one) => one.textContent === 'Not coming' && one.dataset['laid']?.includes(room),
+  );
+
+  expect(words?.parentElement?.dataset['laid']).toContain('"flexWrap":"wrap"');
 });
 
 describe('See who with few names', () => {

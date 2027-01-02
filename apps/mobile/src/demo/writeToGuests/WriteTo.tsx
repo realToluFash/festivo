@@ -19,11 +19,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DeleteAsk, NameBody } from '../../components/messages/ToPanels.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
+import { longestWordAt } from '../../kit/longestWord.ts';
 import { nameLine, savedInOrder } from '../../kit/whoWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { FieldBox, KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { ReplyMark } from '../guestList/GuestListParts.tsx';
-import { Chevron, Dots, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import {
+  Chevron,
+  Dots,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
 import { ChooseGuests } from './WriteChoose.tsx';
 import { useOneColumn } from './useOneColumn.ts';
@@ -363,6 +371,7 @@ function PickRow({
   testID: string;
 }) {
   const stacked = useStacked();
+  const scale = useTextScale();
   const tick = useMarkSize(19);
   const across = lineAcross && line != null;
   const under = line != null && (
@@ -387,14 +396,20 @@ function PickRow({
         </View>
         {mark}
         <View style={[styles.grow, stacked ? null : styles.pickWords]}>
-          <View style={styles.shrink}>
+          <View
+            style={
+              end == null || stacked
+                ? styles.shrink
+                : [styles.grow, { minWidth: longestWordAt(17 * scale, word) }]
+            }
+          >
             <Words size={17} line={1.3} weight={on ? 'semibold' : 'medium'}>
               {word}
             </Words>
             {!lineAcross && under}
           </View>
           {end != null && (
-            <Words size={17} line={1.3} ink={INK2} figures style={!stacked && styles.whole}>
+            <Words size={17} line={1.3} ink={INK2} figures style={!stacked && styles.atEnd}>
               {end}
             </Words>
           )}
@@ -861,12 +876,12 @@ const styles = StyleSheet.create({
   pickOverLine: { minHeight: 0, paddingBottom: 0 },
   lineAcross: { paddingHorizontal: 12, paddingBottom: 8 },
   tick: { width: 20, marginRight: 0, alignItems: 'center' },
-  whole: { flexShrink: 0 },
+  atEnd: { flexShrink: 0, marginLeft: 'auto' },
   pickWords: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+    columnGap: 10,
   },
   savedRow: { flexDirection: 'row', alignItems: 'center' },
   more: {
