@@ -53,6 +53,25 @@ function populated(): SampleGuest[] {
   ];
 }
 
+/** Who replied for a party that still owes a choice on an open course, by group: nobody in Work (sc-216614). */
+const OWING: Readonly<Record<string, number>> = { family: 2, oldSchool: 3 };
+const OWING_TOO = new Set(['Camille Dubois', 'Kwame Mensah']);
+
+function withMeals(guests: readonly SampleGuest[]): SampleGuest[] {
+  const left = { ...OWING };
+
+  return guests.map((guest) => {
+    const inGroup = guest.group == null ? 0 : (left[guest.group] ?? 0);
+
+    if (guest.reply !== 'coming' || (inGroup === 0 && !OWING_TOO.has(guest.name))) return guest;
+    if (guest.group != null) left[guest.group] = inGroup - 1;
+
+    return { ...guest, mealPending: true };
+  });
+}
+
+/** The wedding's 142 guests, each with their reply, invitation, group, channels and whether their party owes a meal choice. */
+export const POPULATION: readonly SampleGuest[] = withMeals(populated());
 /** Who replied for a party with somebody coming and no seat yet (sc-216615): their own seat, or a companion's. */
 export const NEEDS_SEAT: ReadonlySet<string> = new Set([
   'Camille Dubois',
@@ -62,6 +81,3 @@ export const NEEDS_SEAT: ReadonlySet<string> = new Set([
   'Lucía Ortega',
   'Uche Okafor',
 ]);
-
-/** The wedding's 142 guests, each with their reply, invitation, group and channels. */
-export const POPULATION: readonly SampleGuest[] = populated();
