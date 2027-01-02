@@ -1,0 +1,55 @@
+# sc-138190 (qa3, r14): the product (on its side)'s Staff area on a phone for EVENT, top then three scrolls; STATE labels the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.card|staff\.empty'
+    timeout: 30000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'reminder\.card|staff\.empty'
+    timeout: 10000
+- takeScreenshot: side-${STATE}-1-top
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: side-${STATE}-2
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: side-${STATE}-3
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: side-${STATE}-4
+- swipe:
+    start: '50%,80%'
+    end: '50%,35%'
+    duration: 800
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: side-${STATE}-5

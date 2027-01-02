@@ -1,0 +1,15 @@
+# sc-163260 qa2: an app demo budget state (not_updated) on a payer's page (Who is paying tapped, then the first payer). Needs ${ORIENT}, not_updated.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=not_updated
+- waitForAnimationToEnd: { timeout: 6000 }
+- scrollUntilVisible:
+    { element: { id: 'budget.whoIsPaying' }, direction: DOWN, timeout: 20000, centerElement: true }
+- tapOn: { id: 'budget.whoIsPaying' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'budget\.payer\..*' }, timeout: 20000 }
+- tapOn: { id: 'budget\.payer\..*', index: 0 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: '.*(as of|did not update).*', timeout: 15000 }
+- takeScreenshot: payer-demo

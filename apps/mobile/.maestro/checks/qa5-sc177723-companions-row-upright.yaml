@@ -1,0 +1,53 @@
+# qa5 copy of qa6-sc177723-companions-row with no landscape helper, for an Android tablet held upright (ORIENT=LANDSCAPE_LEFT on a landscape-native emulator). sc-177723: on ${EV}'s Seat tab, a seated lead's two unnamed companions wait as one row ${PARTY}; a short table ${SHORT} offers Seat just, Undo, then a table with room ${ROOM} seats both and the row leaves. L names the layout; ORIENT is PORTRAIT or LANDSCAPE_LEFT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view.*' }, timeout: 40000 }
+- runFlow:
+    when:
+      notVisible: { id: 'seating\.roomSurface' }
+    commands:
+      - tapOn: { id: 'seating\.view\.plan' }
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 20000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.tray' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: tray-${L}
+- runFlow:
+    when:
+      notVisible: { id: 'seating\.party\.${PARTY}' }
+    commands:
+      - tapOn: { id: 'seating\.without' }
+      - extendedWaitUntil: { visible: { id: 'seating\.party\.${PARTY}' }, timeout: 10000 }
+      - takeScreenshot: tray-open-${L}
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${PARTY}' }, timeout: 10000 }
+- tapOn: { id: 'seating\.party\.${PARTY}' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.party\.${PARTY}', selected: true }
+- takeScreenshot: picked-${L}
+- tapOn: { id: 'seating\.item\.${SHORT}' }
+- extendedWaitUntil: { visible: '{{t:seating.seatJust}}', timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: short-${L}
+- tapOn: '{{t:seating.seatJust}}'
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: seatjust-${L}
+- tapOn: { id: 'seating\.bar\.undo' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- runFlow:
+    when:
+      notVisible: { id: 'seating\.party\.${PARTY}' }
+    commands:
+      - tapOn: { id: 'seating\.without' }
+      - waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'seating\.party\.${PARTY}' }, timeout: 10000 }
+- takeScreenshot: undone-${L}
+- tapOn: { id: 'seating\.party\.${PARTY}' }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.item\.${ROOM}' }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.undo' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: together-${L}
+- assertNotVisible: { id: 'seating\.party\.${PARTY}' }

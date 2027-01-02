@@ -1,0 +1,49 @@
+# sc-126033: on ${EV}'s service, open Table 4 and read its requests' and guests' diets worded as the meal.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.floor'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.floor'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'floor.row.Table 4'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.table'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table4-1
+- scroll
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table4-2
+- scroll
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table4-3
+- scroll
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table4-4
+- scroll
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table4-5
+- scroll
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table4-6
+- scroll
+- assertVisible:
+    id: 'floor.table'
+- takeScreenshot: table4-7

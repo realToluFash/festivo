@@ -1,0 +1,15 @@
+# sc-111057: tablet on its side, the event's Guests, its phase line, for the paused event.
+# Needs ${METRO_URL}, ${PAUSED}, signed in as a Can view Member of an organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello" (README, sc-111057).
+# Tablets whose natural orientation is landscape (Soirely_QA2_Tablet, 2560x1600) stay portrait on LANDSCAPE_LEFT: run with -e SIDE=PORTRAIT there.
+appId: host.exp.Exponent
+env:
+  SIDE: LANDSCAPE_LEFT
+---
+- setOrientation: ${SIDE}
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${PAUSED}?area=guests
+- extendedWaitUntil: { visible: '.*Funke Bello.*', timeout: 30000 }
+- extendedWaitUntil: { notVisible: { id: 'events.page.refreshing' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'events.draftLine|guests.phaseLine' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: side-guests-paused

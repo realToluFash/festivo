@@ -1,0 +1,12 @@
+# sc-196770: close the open Who is this? with its close control, without confirming, and shoot the conversation behind it.
+appId: com.soirely.app
+---
+- tapOn:
+    id: 'budget.sheet.close'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: 'messages.match.search'
+    timeout: 10000
+- assertVisible: '.*Alba Silva.*'
+- takeScreenshot: closed
