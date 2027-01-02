@@ -223,9 +223,10 @@ function Row({
         </button>
       </div>
       <div id={told} className="am-words">
+        {row.who != null && <p className="am-line">{row.who}</p>}
         <p className="am-line">{row.when}</p>
         {row.limit != null && <p className="am-line">{row.limit}</p>}
-        <p className="am-line">{row.time}</p>
+        {row.time != null && <p className="am-line">{row.time}</p>}
       </div>
       {row.paid != null && <Paid s={s} k={k} paid={row.paid} act={act} manage={manage} />}
       {row.whatsApp != null && (

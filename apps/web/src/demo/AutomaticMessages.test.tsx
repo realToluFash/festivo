@@ -5,10 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { ONE_PANE } from '../phoneWidth.ts';
 import { routes } from '../routes/index.tsx';
+import { resetInbox } from './messages.ts';
 
 const tested = config();
 
-beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+beforeEach(() => {
+  resetInbox();
+  __setConfig({ ...tested, environment: 'development' });
+});
 afterEach(() => {
   vi.restoreAllMocks();
   __setConfig(tested);
@@ -127,6 +131,64 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
       live ? 'false' : 'true',
     );
+  });
+
+  it('stays a draft, Off and closed to New, through the sidebar’s Messages and back (sc-190495)', async () => {
+    const side = () => screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+    const router = await at(`${MESSAGES}/automatic?state=draft`);
+    fireEvent.click(within(side()).getByRole('link', { name: /^Messages/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
+        'true',
+      ),
+    );
+    expect(side().textContent).toContain('Draft');
+    expect(autoRow().getAttribute('aria-label') ?? autoRow().textContent).toContain(DRAFT);
+
+    fireEvent.click(within(side()).getByRole('link', { name: 'Overview' }));
+    await waitFor(() => expect(router.state.location.pathname).not.toContain('messages'));
+    expect(side().textContent).toContain('Draft');
+    fireEvent.click(within(side()).getByRole('link', { name: /^Messages/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Messages' });
+    expect(side().textContent).toContain('Draft');
+
+    fireEvent.click(autoRow());
+    await waitFor(() =>
+      expect(toggle('Before you come').getAttribute('aria-checked')).toBe('false'),
+    );
+  });
+
+  it('stays live and On after Make live, through Messages, Overview and Back (sc-190495)', async () => {
+    const side = () => screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+    const router = await at(`${MESSAGES}/automatic?state=draft`);
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+
+    fireEvent.click(within(side()).getByRole('link', { name: /^Messages/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
+        'false',
+      ),
+    );
+    expect(side().textContent).toContain('Live');
+
+    fireEvent.click(within(side()).getByRole('link', { name: 'Overview' }));
+    await waitFor(() => expect(router.state.location.pathname).not.toContain('messages'));
+    expect(side().textContent).toContain('Live');
+
+    await act(() => router.navigate(-2));
+    await waitFor(() => expect(router.state.location.search).toBe('?state=draft'));
+    await waitFor(() =>
+      expect(toggle('Before you come').getAttribute('aria-checked')).toBe('true'),
+    );
+    expect(side().textContent).toContain('Live');
+
+    await act(() => router.navigate(`${MESSAGES}/automatic?state=draft`));
+    await waitFor(() =>
+      expect(toggle('Before you come').getAttribute('aria-checked')).toBe('false'),
+    );
+    expect(side().textContent).toContain('Draft');
   });
 
   it('skips the 7-day reminder when made live 4 days before replies close', async () => {
@@ -557,7 +619,7 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
   const HELD = 'No credits left. It goes once you add credits, if that is before the event starts.';
   const LATE = 'No credits left when the event started. It was not charged.';
   const WHEN =
-    'To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.';
+    /^The scheduled send is the day before the event at 10:00, in the event’s time zone\..+it expires\.$/u;
 
   async function sent(state: string): Promise<void> {
     await at(`${MESSAGES}?state=${state}`);
