@@ -45,16 +45,18 @@ import {
   type Rule,
   type Sample,
   isEnded,
+  movedTo,
   periodRange,
   riseLines,
   rowsOf,
   sampleOf,
+  sampleOn,
 } from './planBillingA.ts';
 import { PlanChange } from './PlanChange.tsx';
 import { OriginalPayment } from './OutstandingPurchase.tsx';
 import { usePurchase } from './usePurchase.ts';
 import type { PurchaseStart } from './outstandingPurchase.ts';
-import type { PlanChangeStart } from './planChange.ts';
+import { type PlanChangeStart, startFor } from './planChange.ts';
 import { BillingBanner } from './ReadOnly.tsx';
 import { ORGANISATION, RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { kept, recoveryWords } from './readOnlyRecovery.ts';
@@ -92,7 +94,9 @@ export function PlanBillingA({
   const [base, setSample] = useState<Sample>(() =>
     ended && purchase == null && kept.active()
       ? { ...sampleOf(state), standing: 'active' }
-      : sampleOf(state),
+      : change == null || ended
+        ? sampleOf(state)
+        : sampleStarting(state, change, reader === 'owner'),
   );
   const [page, setPage] = useState(base.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(base.failed);
@@ -244,6 +248,9 @@ export function PlanBillingA({
                 locale={locale}
                 manages={manages}
                 tell={tell}
+                onMoved={(plan) => {
+                  if (!ended) setSample((was) => (was.plan === plan ? was : movedTo(was, plan)));
+                }}
                 {...(ended && {
                   meter: {
                     liveEvents: sample.usage.liveEvents,
@@ -314,7 +321,9 @@ export function PlanBillingA({
               method={methodName(sample, lang)}
               current={
                 outstanding == null
-                  ? undefined
+                  ? change == null || ended
+                    ? undefined
+                    : { name: orgOf(account.here).name, plan: sample.plan }
                   : { name: outstanding.organisation, plan: outstanding.seen.plan }
               }
               onCount={setShared}
@@ -434,6 +443,12 @@ export function PlanBillingA({
       {outstanding != null && <OriginalPayment control={outstanding} />}
     </div>
   );
+}
+
+function sampleStarting(state: AState, change: PlanChangeStart, manages: boolean): Sample {
+  const { plan, meter } = startFor(change.state, manages, Date.now(), change.window);
+
+  return sampleOn(sampleOf(state), plan === 'confirming' ? 'free' : plan, meter);
 }
 
 function addPlace(sample: Sample): AddPlace {

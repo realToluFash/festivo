@@ -12,7 +12,7 @@ import { NOT_REPLIED, flowIn, writeHref } from '../writeToGuests/writeForEvent.t
 import type { StageFrame } from './StageFrame.tsx';
 import { Grown } from './StageMarks.tsx';
 import { OverviewStagesScreen } from './StageScreen.tsx';
-import { hrefOf } from './overviewStagesRules.ts';
+import { areaHref } from './overviewStagesLinks.ts';
 import { type Seen, arrive, eventOf, keepLetters, visitNow } from './overviewStagesVisit.ts';
 
 const drawn = vi.hoisted(() => ({
@@ -80,6 +80,9 @@ vi.mock('./StageCover.tsx', () => ({
     return null;
   },
 }));
+vi.mock('./StageCopying.tsx', () => ({
+  useCopying: () => ({ open: () => undefined, screen: null }),
+}));
 vi.mock('./StageCovering.tsx', () => ({
   useCovering: () => ({ panel: null }),
   useVisitEvent: ({ told }: Seen) => ({ told, setTold: () => undefined, bar: null }),
@@ -127,7 +130,7 @@ it('opens the event’s own message box from the bar once something was written 
   act(() => root.render(<OverviewStagesScreen state="planning" atEnd={false} event={null} />));
 
   act(() => frame().onMessages());
-  expect(drawn.href).toBe(hrefOf('messages', null, eventOf('planning')));
+  expect(drawn.href).toBe(areaHref(eventOf('planning'), 'messages'));
 
   const reminder = flowIn(visitNow(), event, NOT_REPLIED);
   keepLetters(event, shut(reduce(reminder, { do: 'write', part: { title: 'Please reply' } })));
@@ -135,7 +138,7 @@ it('opens the event’s own message box from the bar once something was written 
   expect(drawn.href).toBe(writeHref(event, null, 'en'));
 
   act(() => frame().open('messages'));
-  expect(drawn.href).toBe(hrefOf('messages', null, eventOf('planning')));
+  expect(drawn.href).toBe(areaHref(eventOf('planning'), 'messages'));
 });
 
 it('goes back to the event’s message box where one is open behind it, and not to another event’s', () => {
@@ -144,7 +147,7 @@ it('goes back to the event’s message box where one is open behind it, and not 
   drawn.routes = [box(eventOf('dayLarge')), { name: 'overview-stages' }];
   act(() => root.render(<OverviewStagesScreen state="planning" atEnd={false} event={null} />));
   act(() => frame().onMessages());
-  expect([drawn.dismissed, drawn.href]).toEqual([0, hrefOf('messages', null, eventOf('planning'))]);
+  expect([drawn.dismissed, drawn.href]).toEqual([0, areaHref(eventOf('planning'), 'messages')]);
 
   Object.assign(drawn, { href: null });
   drawn.routes = [box(eventOf('planning')), { name: 'people' }, { name: 'overview-stages' }];

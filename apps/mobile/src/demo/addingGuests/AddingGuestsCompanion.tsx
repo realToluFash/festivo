@@ -1,8 +1,9 @@
 import { GUEST_NAME_MAXIMUM } from '@soirely/domain';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useId } from 'react';
 
 import { focusNewField } from '../../components/Field.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { UnseenName } from '../../components/UnseenName.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
   type CompanionEdit,
@@ -12,7 +13,7 @@ import {
   counterWords,
 } from '../addGuest/guestFormRules.ts';
 import { companionNameLabel, formSays } from '../addGuest/guestFormWords.ts';
-import type { GuestForm } from '../addGuest/useGuestForm.ts';
+import type { FormFields } from '../addGuest/useGuestForm.ts';
 import { useShownErrors } from '../addGuest/useShownErrors.ts';
 import { useArrival } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
@@ -33,7 +34,7 @@ export function CompanionSheet({
   edit,
   ask,
 }: {
-  form: GuestForm;
+  form: FormFields;
   edit: CompanionEdit;
   ask: ReactNode;
 }) {
@@ -46,9 +47,11 @@ export function CompanionSheet({
   const { items } = companionKept(companions, { ...edit, name: '' });
   const at = isNew ? items.length - 1 : items.findIndex((one) => one.key === edit.key);
   const label = companionNameLabel(t);
+  const placedID = useId();
   const placed = t('guestList.companionName', { nth: at + 1, total: items.length });
   const listedAs = companionWords(t, fullName, items, at).shown;
   const stacked = useStacked();
+  const nameError = marked.lineOf('fullName');
   const typed = (next: Partial<CompanionEdit>) => {
     form.onCompanion(next);
     marked.typed(companionErrors(t, { ...edit, ...next }));
@@ -90,7 +93,7 @@ export function CompanionSheet({
         <FormCard cardRef={marked.cards.who} glyph="person" title={formSays(t, 'who')}>
           <Labelled
             label={label}
-            error={marked.lineOf('fullName')}
+            error={nameError}
             typed={edit.name}
             blockRef={marked.blocks.fullName}
             help={formSays(t, 'companionMayBeBlank')}
@@ -98,16 +101,18 @@ export function CompanionSheet({
           >
             <Box
               label={placed}
+              accessibilityLabelledBy={placedID}
               isName
               value={edit.name}
-              placeholder={stacked ? '' : listedAs}
-              error={marked.lineOf('fullName')}
+              placeholder={stacked || nameError != null ? '' : listedAs}
+              error={nameError}
               fieldRef={name}
               onChangeText={(words) => typed({ name: words })}
               onBlur={() => left('fullName')}
               autoCapitalize="words"
               testID={`${SHEET}.name`}
             />
+            <UnseenName nativeID={placedID}>{placed}</UnseenName>
             {stacked && edit.name === '' && (
               <Wording size={17} ink={tokens.colorInkSecondary} accessible>
                 {listedAs}

@@ -122,7 +122,7 @@ vi.mock('react-native', async () => {
     useWindowDimensions: () => ({ width: scroll.width }),
   };
 });
-vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-router', () => ({ useRoute: () => ({ key: 'page' }), router: {} }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
@@ -150,7 +150,6 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
   useScreenReaderOn: () => scroll.reader,
 }));
 vi.mock('../../components/keyboardWatch.ts', () => ({ putKeysAway: () => undefined }));
-vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../assistant/AssistantState.tsx', () => ({
   AssistantProvider: ({ children }: { children: ReactNode }) => children,
 }));
@@ -176,6 +175,15 @@ vi.mock('../layerHooks.ts', () => ({
       resized: () => undefined,
     };
   },
+}));
+vi.mock('../overviewStages/RootBack.tsx', () => ({ RootBack: () => null }));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => {
   const { View } = await import('react-native');

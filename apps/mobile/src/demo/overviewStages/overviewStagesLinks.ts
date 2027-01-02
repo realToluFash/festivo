@@ -1,6 +1,8 @@
 import { calledOff } from '@soirely/domain';
 
+import type { AreaKey } from '../events/EventsSample.ts';
 import type { Choice } from '../guestList/guestListRules.ts';
+import { overAt, overOf, withOver } from '../openedFrom.ts';
 import {
   type Destination,
   hrefOf,
@@ -16,6 +18,32 @@ export function guestsHref(id: string, filter: Choice | null = null): string {
 
   return `/demo/guest-list?event=${encodeURIComponent(id)}${narrowed}`;
 }
+
+const wordsIn = (language: string) => (language === 'en' ? '' : `&words=${language}`);
+
+/** The Run view over the event's Schedule: the event as it stands there, in place of the night the view's sample is in. */
+export function runHref(id: string, language = 'en'): string {
+  return `/demo/run-view?event=${encodeURIComponent(id)}${wordsIn(language)}`;
+}
+
+/** An area with no page of its own in the uplift yet, in the event's own frame. */
+export function areaHref(id: string, area: AreaKey, language = 'en'): string {
+  return `/demo/event-area?event=${encodeURIComponent(id)}&area=${area}${wordsIn(language)}`;
+}
+
+const AREA_AT: Partial<Record<Destination, AreaKey>> = {
+  guests: 'guests',
+  coming: 'guests',
+  noReply: 'guests',
+  menu: 'menu',
+  seating: 'seating',
+  messages: 'messages',
+  schedule: 'schedule',
+  staff: 'staff',
+  people: 'people',
+  budget: 'budget',
+  reports: 'reports',
+};
 
 const GUESTS: Partial<Record<Destination, Choice | null>> = {
   guests: null,
@@ -51,10 +79,10 @@ export function wayTo(to: Destination, told: Told): string {
   const own = to === 'people' ? peopleHref(told) : to === 'seating' ? planHref(told) : null;
   if (own != null) return own;
   const filter = GUESTS[to];
+  if (filter !== undefined && !isOver(told)) return guestsHref(id, filter);
+  const area = AREA_AT[to];
 
-  return filter === undefined || isOver(told)
-    ? hrefOf(to, told.serviceDemo, id)
-    : guestsHref(id, filter);
+  return area == null ? hrefOf(to, told.serviceDemo, id) : areaHref(id, area);
 }
 
 /** The event's list, from another of its areas. Named afresh each time, so that a list already open behind stands where it was left with no guest's page over it. */
@@ -87,7 +115,13 @@ function boxAt({ name, params }: Route): string | null {
   return name === 'write-to-guests' ? ((params as { event?: string })?.event ?? null) : null;
 }
 
-function backTo(places: readonly (string | null)[], id: string): number | null {
+/** Never past the page the event in front was opened at, so a visit to an event leaves the one behind it as it was. */
+function backTo(
+  routes: readonly Route[],
+  place: (route: Route) => string | null,
+  id: string,
+): number | null {
+  const places = routes.map((route, at) => (at < overAt(routes) ? null : place(route)));
   const at = places.lastIndexOf(id);
 
   return at < 0 ? null : places.length - 1 - at;
@@ -95,10 +129,37 @@ function backTo(places: readonly (string | null)[], id: string): number | null {
 
 /** How many pages back the event's Overview is, or null where it is not among those behind this one. */
 export function pagesBack(routes: readonly Route[], id: string): number | null {
-  return backTo(routes.map(overviewAt), id);
+  return backTo(routes, overviewAt, id);
 }
 
 /** The same for the event's message box. */
 export function boxBack(routes: readonly Route[], id: string): number | null {
-  return backTo(routes.map(boxAt), id);
+  return backTo(routes, boxAt, id);
+}
+
+function areaAt({ name, params }: Route): string | null {
+  if (name !== 'event-area') return null;
+  const { event, area } = (params ?? {}) as { event?: string; area?: string };
+
+  return `${event} ${area}`;
+}
+
+/** The same for an area in the event's frame, which then stands as it was left. */
+export function areaBack(routes: readonly Route[], id: string, area: AreaKey): number | null {
+  return backTo(routes, areaAt, `${id} ${area}`);
+}
+
+/** How an area that is opened again in its own page goes there. Over another event's page of that name it is a page of its own. */
+export function moveTo(
+  routes: readonly Route[],
+  name: string,
+  href: string,
+): { by: 'dismissTo' | 'push'; href: string } {
+  const began = overAt(routes);
+  const at = routes.findLastIndex((route) => route.name === name);
+  const first = routes[began];
+  if (first == null) return { by: 'dismissTo', href };
+  if (at < began) return { by: 'push', href };
+
+  return { by: 'dismissTo', href: at === began ? withOver(href, overOf(first)) : href };
 }

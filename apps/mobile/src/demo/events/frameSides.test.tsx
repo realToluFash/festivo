@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type ReactNode, act } from 'react';
+import { type ComponentProps, type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -16,7 +16,11 @@ interface Drawn {
   contentContainerStyle?: unknown;
 }
 
-const device = vi.hoisted(() => ({ layout: 'phone', insets: { left: 0, right: 0 } }));
+const device = vi.hoisted(() => ({
+  layout: 'phone',
+  insets: { left: 0, right: 0 },
+  back: () => undefined as void,
+}));
 
 vi.mock('react-native', () => {
   const flat = (style: unknown): Record<string, number> =>
@@ -141,6 +145,13 @@ vi.mock('../deleteAccount/DeleteFlow.tsx', () => ({
 }));
 vi.mock('../deleteAccount/useDeletion.ts', () => ({ useDeletion: () => ({}) }));
 vi.mock('../demoShell.ts', () => ({ demoShell: () => ({}) }));
+vi.mock('../overviewStages/RootBack.tsx', () => ({
+  RootBack: ({ onBack }: { onBack: () => void }) => {
+    device.back = onBack;
+
+    return null;
+  },
+}));
 vi.mock('../people/PeopleRole.tsx', () => ({ Face: () => null }));
 vi.mock('../settings/Frame.tsx', () => ({
   Bell: () => <i data-testid="bell" />,
@@ -184,7 +195,11 @@ function sidesFrom(from: HTMLElement | null) {
 function drawFrame(
   layout: string,
   insets: { left: number; right: number },
-  { fill = false, children = (<i data-testid="body" />) as ReactNode } = {},
+  {
+    fill = false,
+    children = (<i data-testid="body" />) as ReactNode,
+    phoneBack = undefined as ComponentProps<typeof EventFrame>['phoneBack'],
+  } = {},
 ) {
   Object.assign(device, { layout, insets });
   act(() =>
@@ -197,6 +212,7 @@ function drawFrame(
         more={false}
         onMore={() => undefined}
         fill={fill}
+        phoneBack={phoneBack}
       >
         {children}
       </EventFrame>,
@@ -297,5 +313,18 @@ it.each([
 
     expect(sidesOf(back)).toEqual({ left: SIDE + LEFT.left, right: SIDE });
     expect(sidesOf('band')).toEqual(EDGES);
+  },
+);
+
+it.each(['phone', 'portrait'])(
+  'goes back to the event by the platform’s Back from a page inside it, on a %s (sc-190507)',
+  (layout) => {
+    const toEvent = vi.fn();
+    drawFrame(layout, EDGES, {
+      phoneBack: { label: 'Back to event', onPress: toEvent, plain: true },
+    });
+    device.back();
+
+    expect(toEvent).toHaveBeenCalledOnce();
   },
 );

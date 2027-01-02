@@ -152,6 +152,32 @@ describe('the forms behind This event (sc-190512)', () => {
     expect(drawn.covered).toBe(true);
   });
 
+  it.each([
+    ['en', 'Currency', 'Nigerian Naira (NGN)', 'Euro (EUR)'],
+    ['es', 'Moneda', 'naira nigeriano (NGN)', 'euro (EUR)'],
+    ['fr', 'Devise', 'naira nigérian (NGN)', 'euro (EUR)'],
+    ['pt', 'Moeda', 'naira nigeriana (NGN)', 'euro (EUR)'],
+  ] as const)('names the currency as its form does in %s', (language, label, naira, euro) => {
+    const currency = (code: string) => (last: Told) => ({
+      ...last,
+      event: { ...last.event, currency: code },
+    });
+    arriveAs('planning', currency('NGN'));
+    draw('planning', { language, server: serverOf(), part: null, dated: false });
+    const row = () => [page().shown.event.currencyLabel, page().shown.event.currency];
+    expect(row()).toEqual([label, naira]);
+
+    press('about-currency');
+    act(() => form().onClose());
+    settle();
+    expect(row()).toEqual([label, naira]);
+
+    press('about-currency');
+    save(currency('EUR'));
+    settle();
+    expect(row()).toEqual([label, euro]);
+  });
+
   it('says what was saved on the page, on Events and on the Overview, and changes nothing else', () => {
     draw('planning');
     const { guests, unseated } = TOLD.planning;
@@ -193,7 +219,7 @@ describe('the forms behind This event (sc-190512)', () => {
     for (const way of ['allDates', 'about-venue', 'people-hosts'] as const)
       expect(page().ways?.[way]).toBeUndefined();
     press('people-team');
-    expect(drawn.href).toBe('/demo/overview-stages-to?what=people&event=evt-wed-4');
+    expect(drawn.href).toBe('/demo/event-area?event=evt-wed-4&area=people');
   });
 
   it('opens on its own event when its link is opened alone', () => {
