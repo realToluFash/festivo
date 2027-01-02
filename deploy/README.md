@@ -309,8 +309,9 @@ one, and none is restored to the QA stack or a local stack.
   read, overwrite or delete one. They are kept in the production secret store, and in
   `deploy/backup.env` on the server (mode 600). The API's cannot reach the bucket.
   The restore credentials and the backup identity are in the production secret store,
-  held by the owner and ops; they are brought to the server for a restore and taken away
-  after it. sc-558 creates all three and shows the refusals in production.
+  held by the owner only; they are brought to the server for a restore and taken away
+  after it. Ops does not hold them, read a backup or run a restore or database fix on
+  production once it holds real personal data (sc-127564); on stacks with test data it does. sc-558 creates all three and shows the refusals in production.
 
 ### Restoring
 
@@ -430,4 +431,4 @@ Each line of sc-1612, ticked on the first deploy:
       (`docs/ops/storage-credentials.md`).
 - [ ] The storage smoke test in `docs/ops/storage-credentials.md` passes.
 - [ ] `deploy/backup/bucket.sh` has made the backup bucket, and its settings print back as above.
-- [ ] After the first night, `docker compose -p soirely logs backup` shows the backup and the 06:00 check finding it.
+- [ ] After the first night, the owner reads `docker compose -p soirely logs backup` and sees the backup and the 06:00 check finding it.

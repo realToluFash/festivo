@@ -176,8 +176,10 @@ Then:
 3. **Deploy** with the repository's deploy script, never by hand-typed commands on the
    server. A step that is missing from the script goes into the script.
 4. **Verify like a user**, not only like a monitor: the API's health endpoint, the web
-   client's `config.json` naming the right API, a sign-in with a throwaway account, and the
-   logs for errors in the first minutes. "Containers are up" is not "it works".
+   client's `config.json` naming the right API, the deployed version, and a synthetic sign-in
+   with a throwaway account. On production with real personal data the owner reads the logs,
+   restores backups and fixes the database; ops does not (sc-127564). On stacks holding only
+   test data, ops still reads logs. "Containers are up" is not "it works".
 5. **Report**: the environment, the sha deployed, what you verified, and anything that
    surprised you. On each story the deploy contains, comment `Deployed to <env> at <sha>.`
    with `sq ops comment sc-N --untagged --text "…"`, a record that wakes nobody.
