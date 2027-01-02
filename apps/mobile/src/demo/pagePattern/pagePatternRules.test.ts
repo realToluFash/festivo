@@ -37,12 +37,12 @@ function styleOf(name: string): string {
 describe('the shared page pattern', () => {
   it('draws its title in whole words, with the page capped under it and the back button held (sc-190512)', () => {
     const header = part('PagePatternParts.tsx', 'PageHeader');
-    const bar = part('PagePatternParts.tsx', 'PageTopBar');
+    const back = part('PagePatternParts.tsx', 'BackPill');
     const page = part('PagePatternScreen.tsx', 'PatternPage');
 
     expect(header).toMatch(/<BodyTitle size=\{type\.size\}[^>]*>\s*\{title\}\s*<\/BodyTitle>/);
     expect(source('PagePatternParts.tsx')).toContain('const BAR_GROWS_TO = 1.2;');
-    expect(bar).toMatch(/maxFontSizeMultiplier=\{BAR_GROWS_TO\}\s*>\s*\{back\}/);
+    expect(back).toMatch(/maxFontSizeMultiplier=\{BAR_GROWS_TO\}\s*>\s*\{word\}/);
     expect(page).toContain('<PageTitleDrawn.Provider value={title.onDrawn}>');
     expect(page).toContain(
       '<TitleCap.Provider value={title.cap}>{children(side, tablet)}</TitleCap.Provider>',

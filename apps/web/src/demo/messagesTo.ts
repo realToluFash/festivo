@@ -5,6 +5,7 @@ import type { ConvoId, MessagesState, Row, Segment } from './messages.ts';
 import { NEEDS_SEAT, POPULATION } from './messagesPopulation.ts';
 import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
+import { MEAL_WORDS, asksMeals, readsMeals } from './messagesMeal.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
 import { type CountPlan, countPlanOf, opensUnnamed } from './messagesCount.ts';
 import { previewCountPlanOf } from './messagesPreviewCount.ts';
@@ -35,6 +36,7 @@ export type Plain =
   | 'coming'
   | 'notComing'
   | 'notSure'
+  | 'mealPending'
   | 'needsSeat'
   | 'invited'
   | 'notInvited'
@@ -85,6 +87,8 @@ export interface SampleGuest {
   group: string | null;
   email: boolean;
   mobile: boolean;
+  /** They replied for a party in which somebody coming can still choose a meal (sc-216614). */
+  mealPending?: boolean;
 }
 
 export const NO_GROUP = 'none';
@@ -123,6 +127,7 @@ const PLAIN: Record<Plain, { word: string; line: string | null }> = {
   coming: { word: MW.isComing, line: TW.isComingLine },
   notComing: { word: TW.isntComing, line: TW.isntComingLine },
   notSure: { word: TW.notSureYet, line: TW.notSureYetLine },
+  mealPending: { word: MEAL_WORDS.en.option, line: null },
   needsSeat: { word: SEAT_WORDS.en.needsSeat, line: null },
   invited: { word: TW.invited, line: TW.invitedLine },
   notInvited: { word: TW.notYetInvited, line: TW.notYetInvitedLine },
@@ -136,6 +141,7 @@ export const ADDABLE: readonly (Plain | 'group')[] = [
   'coming',
   'notComing',
   'notSure',
+  'mealPending',
   'needsSeat',
   'group',
   'invited',
@@ -163,12 +169,13 @@ function groupIdOf(condition: `group:${string}`): string {
 }
 
 export function addWord(kind: Plain | 'group', lang: SeatLang = 'en'): string {
+  if (kind === 'mealPending') return MEAL_WORDS[lang].option;
   if (kind === 'needsSeat') return SEAT_WORDS[lang].needsSeat;
 
   return kind === 'group' ? TW.isInGroup : PLAIN[kind].word;
 }
 
-/** What a condition means, under its name; the seating one's name says it all (pm, #217279). */
+/** What a condition means, under its name; the meal and the seating one's names say it all (pm, #217279). */
 export function addLine(kind: Plain | 'group'): string | null {
   return kind === 'group' ? TW.isInGroupLine : PLAIN[kind].line;
 }
@@ -216,6 +223,8 @@ function matches(guest: SampleGuest, condition: Condition, groups: readonly Grou
     case 'notComing':
     case 'notSure':
       return guest.reply === condition;
+    case 'mealPending':
+      return guest.mealPending === true;
     case 'needsSeat':
       return NEEDS_SEAT.has(guest.name);
     case 'invited':
@@ -428,6 +437,21 @@ export function chipWords(
   return count == null ? lead : `${lead} · ${countWords(count)}`;
 }
 
+/** The message keeps the meal condition, and its reader can no longer use it: nobody is counted, named or sent to (sc-216614). */
+export function mealLost(audience: Audience | undefined, meals: boolean): boolean {
+  return (
+    !meals &&
+    audience?.kind === 'who' &&
+    audience.pick !== 'chosen' &&
+    asksMeals(audience.conditions)
+  );
+}
+
+/** The saved audiences this reader can use: without meal access, none that asks for it. */
+export function usable(book: Book, meals: boolean): Book {
+  return meals ? book : { ...book, saved: book.saved.filter((one) => !asksMeals(one.conditions)) };
+}
+
 /** To with no guest chosen, or no condition added yet. */
 export function nobodyIn(audience: Audience): boolean {
   if (audience.kind !== 'who') return false;
@@ -530,6 +554,12 @@ export const NEW_NAME = 'Reminder: Family, no reply';
 const WHO_MANY: readonly Condition[] = ['notReplied', 'group:family'];
 const FAMILY_REMINDER: Saved = { id: 'familyReminder', name: NEW_NAME, conditions: WHO_MANY };
 
+const MEAL_FAMILY: Saved = {
+  id: 'mealFamily',
+  name: 'Family, meal still to choose',
+  conditions: ['mealPending', 'group:family'],
+};
+
 const MORE_SAVED: readonly Saved[] = (
   [
     ['Coming, Family', ['coming', 'group:family']],
@@ -570,6 +600,11 @@ export function bookOf(state: MessagesState | null): Book {
       return { ...BOOK, saved: [...SAVED, FAMILY_REMINDER] };
     case 'toRowSaved':
       return { ...BOOK, saved: [...SAVED, LONGEST] };
+    case 'mealGroup':
+    case 'mealNoAccess':
+    case 'mealLost':
+    case 'mealLostSend':
+      return { ...BOOK, saved: [...SAVED, MEAL_FAMILY] };
     case 'seatOption':
     case 'seatPicked':
     case 'seatSaved':
@@ -587,9 +622,9 @@ export function bookOf(state: MessagesState | null): Book {
   }
 }
 
-export type SentToId = 'replyBy' | 'reminder' | 'seats';
+export type SentToId = 'replyBy' | 'reminder' | 'mealReminder' | 'seats';
 
-export const SENT_TO: readonly SentToId[] = ['seats', 'reminder', 'replyBy'];
+export const SENT_TO: readonly SentToId[] = ['seats', 'mealReminder', 'reminder', 'replyBy'];
 const REPLY_SENDS: readonly SentToId[] = ['reminder', 'replyBy'];
 
 export type ToSeed =
@@ -647,6 +682,22 @@ export function toSeedOf(state: MessagesState | null): ToSeed | null {
       return { kind: 'convo', id: 'replyBy', more: REPLY_SENDS };
     case 'nobodyDue':
       return { kind: 'convo', id: 'reminder', more: REPLY_SENDS };
+    case 'mealOption':
+      return writing([]);
+    case 'mealSeeWho':
+      return writing(['mealPending']);
+    case 'mealGroup':
+      return writing(MEAL_FAMILY.conditions, 'saved:mealFamily');
+    case 'mealNobody':
+      return writing(['mealPending', 'group:work']);
+    case 'mealNoAccess':
+      return writing(['coming']);
+    case 'mealLost':
+      return writing(MEAL_FAMILY.conditions);
+    case 'mealLostSend':
+      return writing(MEAL_FAMILY.conditions, 'who', false);
+    case 'mealNobodyDue':
+      return { kind: 'convo', id: 'mealReminder', more: ['mealReminder'] };
     case 'seatOption':
       return writing([]);
     case 'seatPicked':
@@ -715,6 +766,16 @@ export function viewOf(state: MessagesState | null, book: Book): ToView {
       return { ...VIEW, saveRefused: true, first: 'save' };
     case 'whoGroup':
       return { ...VIEW, adding: 'group', first: 'add-item' };
+    case 'mealOption':
+      return { ...VIEW, adding: 'top', first: 'add-mealPending' };
+    case 'mealNoAccess':
+      return { ...VIEW, adding: 'top', first: 'add-notSure' };
+    case 'mealSeeWho':
+    case 'mealGroup':
+      return { ...VIEW, seeing: true, first: 'see' };
+    case 'mealNobody':
+    case 'mealLost':
+      return { ...VIEW, first: 'add' };
     case 'whoCounting':
       return { ...VIEW, counting: true, first: 'add' };
     case 'seatOption':
@@ -816,6 +877,18 @@ export const SENT_TO_MESSAGES: Record<
     row: 'Oct 30',
     at: '09:00',
   },
+  mealReminder: {
+    subject: 'Choose your meals',
+    body: [
+      { kind: 'token', token: 'greeting' },
+      { kind: 'text', text: ', please choose your meals on your page by Friday.' },
+    ],
+    to: { kind: 'who', conditions: ['mealPending'], pick: 'who' },
+    channels: [MW.email, MW.sms],
+    day: 'Fri, Oct 30',
+    row: 'Oct 30',
+    at: '09:00',
+  },
   seats: {
     subject: 'Your table',
     body: [
@@ -877,7 +950,10 @@ export function sentToRow(id: SentToId, groups: readonly Group[]): Row {
 
 export interface ToApi {
   state: MessagesState | null;
+  /** Without meal access, less the saved audiences that ask for it; `everySaved` keeps them, for what is saved next. */
   book: Book;
+  everySaved: Book;
+  meals: boolean;
   setBook: (change: (book: Book) => Book) => void;
   manage: boolean;
   view: () => ToView;
@@ -919,7 +995,9 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
 
   return {
     state,
-    book,
+    book: usable(book, readsMeals(state)),
+    everySaved: kept,
+    meals: readsMeals(state),
     setBook,
     manage:
       state !== 'noManage' &&

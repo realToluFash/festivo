@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -30,6 +30,7 @@ import { UnderBand, useBandFitted } from '../BandPlace.tsx';
 import { FOOT_FADE } from '../guestList/footFade.ts';
 import { useBrokenAtDot } from '../OfflineBandBox.tsx';
 import { PhoneFoot } from '../phoneFoot.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { TWICE } from './SeatingRoomBar.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { SeatingInEvent, useToArea, useTold } from './seatingInEvent.ts';
@@ -38,7 +39,7 @@ import { EDGE_FADE } from './useListPlaces.ts';
 
 /** From the window's foot to where a page's own words may end, over the floating tab bar. */
 export function useOverTabs(): number {
-  return tabBarFoot(useSafeAreaInsets().bottom) + PHONE_TAB_BAR + tokens.spaceMd;
+  return tabFoot(useSafeAreaInsets().bottom) + PHONE_TAB_BAR + tokens.spaceMd;
 }
 
 interface FrameProps {
@@ -174,7 +175,7 @@ function Framed({ offline, named, onNamed, closes = null, onElse, children }: Fr
         <View style={styles.grow}>{children}</View>
       </UnderBand>
       <EventBar
-        bottom={tabBarFoot(insets.bottom)}
+        bottom={tabFoot(insets.bottom)}
         at={W.more}
         badge={null}
         onTab={(next) => (next == null ? setMore(true) : toArea(next))}

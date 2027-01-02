@@ -55,7 +55,7 @@ describe('the way from an event to its guests (sc-190518)', () => {
     const areas = ['menu', 'messages', 'schedule', 'staff', 'budget', 'reports'] as const;
     for (const area of areas) expect(wayTo(area, told)).toBe(areaHref(WEDDING, area));
     for (const to of Object.keys(DESTINATIONS) as Destination[])
-      if (![...areas, 'coming', 'noReply', 'guests', 'people', 'seating'].includes(to))
+      if (![...areas, 'coming', 'noReply', 'guests', 'allDates', 'people', 'seating'].includes(to))
         expect(wayTo(to, told)).toBe(hrefOf(to, told.serviceDemo, WEDDING));
   });
 

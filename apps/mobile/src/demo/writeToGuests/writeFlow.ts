@@ -8,6 +8,15 @@ import {
 import type { Outcome } from '../automaticMessages/automaticRules.ts';
 import type { Attempt, Finds, Missed } from './scheduleAttempt.ts';
 import {
+  type SendAttempt,
+  type SlowAnswer,
+  LEFT_AFTER_CHECK,
+  SENDING_REACHED,
+  SENDING_SECONDS,
+  closedUnread,
+  isOwed,
+} from './sendAttempt.ts';
+import {
   type Channel,
   type Check,
   type Condition,
@@ -37,7 +46,7 @@ export const FRESH: Written = { to: EVERYONE, title: '', wire: '', channels: ['e
 export interface Draft {
   id: string;
   written: Written;
-  /** Its Schedule has no answer yet, so it cannot be changed or sent (sc-219202). */
+  /** Its Schedule or Send has no answer yet, so it cannot be changed or sent (sc-219202, sc-224837). */
   attempt?: Attempt;
 }
 
@@ -59,6 +68,7 @@ export interface Message {
   people: number;
   reached: number;
   onItsWay: boolean;
+  sending?: { left: number; reached: number } | undefined;
   told: readonly Channel[];
   waits: readonly Notice[];
   /** Whom it went to and what each was sent, once it has gone. */
@@ -92,11 +102,13 @@ export interface Flow {
   problem: Problem | null;
   refusals: number;
   refused: boolean;
-  /** The open message's Schedule, until what became of it is known. */
+  /** The open message's Schedule or Send, until what became of it is known. */
   attempt: Attempt | null;
   missed: Missed | null;
   /** What the demo answers the next Schedule with, in place of scheduling it. */
   answers: Finds | 'offline' | null;
+  /** What the demo answers the next Send with, and when, in place of its ten seconds at once. */
+  sendAnswers: SlowAnswer | null;
   denied: boolean;
   drafts: readonly Draft[];
   messages: readonly Message[];
@@ -118,7 +130,7 @@ export type Act =
   | { do: 'openDraft' | 'openMessage' | 'cancel' | 'drop' | 'change' | 'sendNow'; id: string }
   | { do: 'confirm'; at: string; without: readonly Channel[] | null }
   | { do: 'schedule' | 'move'; goesAt: string }
-  | { do: 'unanswered' | 'checkStatus' | 'checked' }
+  | { do: 'unanswered' | 'checkStatus' | 'checked' | 'answered' }
   | { do: 'save'; id: string; name: string; conditions: Saved['conditions'] }
   | { do: 'rename'; id: string; name: string }
   | { do: 'forget'; id: string }
@@ -147,6 +159,7 @@ export function startFlow(part: Partial<Flow> & Pick<Flow, 'people' | 'added' | 
     attempt: null,
     missed: null,
     answers: null,
+    sendAnswers: null,
     denied: false,
     drafts: [],
     messages: [],
@@ -223,8 +236,11 @@ export function opensAtEnd({ state, waits }: Message): boolean {
   return state === 'counting' || waits.length > 0;
 }
 
+/** Leaving the check stops a look for a schedule. One for a Send goes on, and its row says so. */
 function left(attempt: Attempt): Attempt {
-  return attempt.state === 'looking' ? { ...attempt, state: 'unsure' } : attempt;
+  return attempt.goesAt != null && attempt.state === 'looking'
+    ? { ...attempt, state: 'unsure' }
+    : attempt;
 }
 
 /** The open message goes to the list as one row: its own where it came from one, none where it is blank. */
@@ -266,6 +282,33 @@ export function shut(flow: Flow): Pick<Flow, 'drafts' | 'messages' | 'made' | 'b
   const { drafts, messages, made, balance } = put(flow);
 
   return { drafts, messages, made, balance };
+}
+
+/** The open message's row: its draft's own, or while its Send is unanswered the one it would leave. */
+export function openRow(flow: Flow): string | null {
+  return flow.draft ?? (openSend(flow) == null ? null : `draft-${flow.made + 1}`);
+}
+
+function openSend({ page, attempt }: Flow): SendAttempt | null {
+  return page.kind === 'compose' && attempt?.goesAt === null ? attempt : null;
+}
+
+export function listedDrafts(flow: Flow): readonly Draft[] {
+  const attempt = openSend(flow);
+  const id = openRow(flow);
+  if (attempt == null || id == null) return flow.drafts;
+  const row: Draft = { id, written: flow.written, attempt };
+
+  return flow.drafts.some((one) => one.id === id)
+    ? flow.drafts.map((one) => (one.id === id ? row : one))
+    : [row, ...flow.drafts];
+}
+
+/** The Send whose answer is still to come, open or back in the list. */
+export function sendOwed(flow: Flow): SendAttempt | null {
+  const sends = [flow.attempt, ...flow.drafts.map((one) => one.attempt)];
+
+  return sends.find((one): one is SendAttempt => one?.goesAt === null && isOwed(one)) ?? null;
 }
 
 function withMessage(flow: Flow, message: Message): readonly Message[] {
@@ -347,9 +390,20 @@ export function sent(flow: Flow, message: Message): { message: Message; used: nu
   };
 }
 
+function onward(message: Message): Message {
+  const { sending } = message;
+  if (sending == null) return message;
+  const { left, reached } = sending;
+
+  return left > 1
+    ? { ...message, sending: { left: left - 1, reached } }
+    : { ...message, sending: undefined, onItsWay: false, reached };
+}
+
 function tick(flow: Flow): Flow {
   let next = flow;
   for (const message of [...flow.messages].reverse()) {
+    if (message.sending != null) next = { ...next, messages: withMessage(next, onward(message)) };
     if (message.state !== 'counting') continue;
     if (message.left > 1) {
       next = { ...next, messages: withMessage(next, { ...message, left: message.left - 1 }) };
@@ -405,6 +459,22 @@ function refusal(flow: Flow): Flow | null {
 
 function confirm(flow: Flow, at: string, without: readonly Channel[] | null): Flow {
   const channels = flow.written.channels.filter((one) => without?.includes(one) !== true);
+  const { sendAnswers, page, scheduled } = flow;
+  if (sendAnswers != null && page.kind === 'compose' && scheduled == null)
+    return {
+      ...flow,
+      sendAnswers: null,
+      refused: false,
+      missed: null,
+      attempt: {
+        ...sendAnswers,
+        state: 'waiting',
+        goesAt: null,
+        sentAt: at,
+        sends: { ...flow.written, channels },
+        tries: 0,
+      },
+    };
   const message = blankMessage(flow);
 
   return gone(flow, { ...message, sentAt: at, written: { ...flow.written, channels } });
@@ -428,17 +498,57 @@ function scheduleAt(flow: Flow, goesAt: string): Flow {
       };
 }
 
+function settled(flow: Flow, attempt: SendAttempt): Flow {
+  const { finds, sends, sentAt, state } = attempt;
+  if (finds === 'unread') return { ...flow, attempt: closedUnread(attempt) };
+  const record: Message = { ...blankMessage(flow), written: sends, sentAt };
+  if (finds === 'open')
+    return gone(flow, state === 'looking' ? { ...record, left: LEFT_AFTER_CHECK } : record);
+  const went = sent(flow, record);
+  const { reached } = went.message;
+  const message: Message =
+    finds === 'sent'
+      ? went.message
+      : {
+          ...went.message,
+          onItsWay: true,
+          reached: Math.min(SENDING_REACHED, reached),
+          sending: { left: SENDING_SECONDS, reached },
+        };
+
+  return { ...gone(flow, message), balance: flow.balance - went.used };
+}
+
+function answered(flow: Flow): Flow {
+  if (flow.attempt?.goesAt === null && isOwed(flow.attempt)) return settled(flow, flow.attempt);
+  for (const { id, written, attempt } of flow.drafts) {
+    if (attempt?.goesAt !== null || !isOwed(attempt)) continue;
+    const after = settled({ ...flow, written, draft: id, scheduled: null, attempt }, attempt);
+    const { messages, made, balance } = after;
+    const kept = after.attempt;
+    const drafts =
+      kept == null
+        ? after.drafts
+        : after.drafts.map((one) => (one.id === id ? { ...one, attempt: kept } : one));
+
+    return { ...flow, messages, made, balance, drafts };
+  }
+
+  return flow;
+}
+
 const unsure = (attempt: Attempt): Attempt =>
-  attempt.state === 'waiting' ? { ...attempt, state: 'unsure' } : attempt;
+  attempt.goesAt != null && attempt.state === 'waiting' ? { ...attempt, state: 'unsure' } : attempt;
 
 /** No reply came to a Schedule: its own message says so, whether it is open or back in the list. */
 function unanswered(flow: Flow): Flow {
   const { attempt } = flow;
+  const scheduling = attempt?.goesAt != null && attempt.state === 'waiting';
 
   return {
     ...flow,
     attempt: attempt && unsure(attempt),
-    sheet: attempt?.state === 'waiting' ? 'check' : flow.sheet,
+    sheet: scheduling ? 'check' : flow.sheet,
     drafts: flow.drafts.map((one) =>
       one.attempt == null ? one : { ...one, attempt: unsure(one.attempt) },
     ),
@@ -452,7 +562,7 @@ const FINISHED_AT = '2026-10-24T08:30:00Z';
 /** What a check found: the original schedule's own record as it stands now. It never makes another. */
 function checked(flow: Flow): Flow {
   const { attempt } = flow;
-  if (attempt?.state !== 'looking') return flow;
+  if (attempt?.goesAt == null || attempt.state !== 'looking') return flow;
   const { finds, goesAt, tries } = attempt;
   const record: Message = { ...blankMessage(flow), state: 'scheduled', left: 0, goesAt };
   const ended = (ending: Ending): Flow =>
@@ -485,7 +595,7 @@ function checked(flow: Flow): Flow {
   }
 }
 
-/** All that an open message takes while its Schedule is unanswered: it can be left, and its check opened. */
+/** All that an open message takes while its Schedule or Send is unanswered: it can be left, and its check opened. */
 function mayDo(act: Act): boolean {
   if (act.do === 'sheet') return act.sheet === 'check';
 
@@ -594,6 +704,8 @@ export function reduce(flow: Flow, act: Act): Flow {
         : flow;
     case 'checked':
       return checked(flow);
+    case 'answered':
+      return answered(flow);
     case 'tick':
       return tick(flow);
     case 'cancel':

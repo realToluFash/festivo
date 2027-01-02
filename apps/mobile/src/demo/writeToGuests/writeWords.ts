@@ -94,6 +94,8 @@ const STORY = {
     changeOne: 'To {{name}}, change recipient',
     scheduleUnsure: 'We could not confirm whether Soirely scheduled your message.',
     scheduleStillUnsure: 'We still cannot confirm whether Soirely scheduled your message.',
+    sendWaiting: 'Waiting for confirmation…',
+    sendClosedUnread: 'Your message can no longer be cancelled. We could not load its status.',
   },
   es: {
     write: 'Escribir a los invitados',
@@ -185,6 +187,8 @@ const STORY = {
     changeOne: 'Para {{name}}, cambiar de destinatario',
     scheduleUnsure: 'No se ha podido confirmar si Soirely ha programado su mensaje.',
     scheduleStillUnsure: 'Aún no se puede confirmar si Soirely ha programado su mensaje.',
+    sendWaiting: 'Esperando confirmación…',
+    sendClosedUnread: 'Ya no se puede cancelar su mensaje. No se ha podido consultar su estado.',
   },
   fr: {
     write: 'Écrire aux invités',
@@ -278,6 +282,9 @@ const STORY = {
     changeOne: 'À {{name}}, modifier le destinataire',
     scheduleUnsure: 'Nous n’avons pas pu vérifier si Soirely a programmé votre message.',
     scheduleStillUnsure: 'Nous ne savons toujours pas si Soirely a programmé votre message.',
+    sendWaiting: 'En attente de confirmation…',
+    sendClosedUnread:
+      'Votre message ne peut plus être annulé. Nous n’avons pas pu consulter son statut.',
   },
   pt: {
     write: 'Escrever aos convidados',
@@ -369,6 +376,9 @@ const STORY = {
     changeOne: 'Para {{name}}, alterar o destinatário',
     scheduleUnsure: 'Não foi possível confirmar se a Soirely agendou a sua mensagem.',
     scheduleStillUnsure: 'Ainda não se sabe se a Soirely agendou a sua mensagem.',
+    sendWaiting: 'A aguardar confirmação…',
+    sendClosedUnread:
+      'Já não é possível cancelar a sua mensagem. Não foi possível consultar o seu estado.',
   },
 } as const;
 

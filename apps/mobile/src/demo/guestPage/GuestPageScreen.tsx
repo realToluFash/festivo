@@ -13,7 +13,7 @@ import {
 import { useShell } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
@@ -51,6 +51,7 @@ import {
 } from '../overviewStages/overviewStagesVisit.ts';
 import { useEventWays, useOpensOver } from '../overviewStages/useEventWays.ts';
 import { writeHref } from '../writeToGuests/writeForEvent.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { type Act, GuestPage, type Visit } from './GuestPage.tsx';
 import { BarDots, GuestMenu } from './GuestPageMenu.tsx';
 import { AgreeSheet, RecordSheet } from './GuestPageRecord.tsx';
@@ -110,9 +111,11 @@ export function GuestsShell({
   const page = <SpeechProvider language={language}>{children}</SpeechProvider>;
 
   return views ? (
-    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+    <EventsShell uplifted looking={VIEWER_LOOKING}>
+      {page}
+    </EventsShell>
   ) : (
-    <EventsShell>{page}</EventsShell>
+    <EventsShell uplifted>{page}</EventsShell>
   );
 }
 
@@ -655,7 +658,7 @@ export function Guests({
           onClose={() => setToast(null)}
           bottom={
             layout === 'phone'
-              ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
+              ? tabFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
               : Math.max(insets.bottom, tokens.spaceLg)
           }
         />

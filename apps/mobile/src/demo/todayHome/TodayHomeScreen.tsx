@@ -14,7 +14,7 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { titleSize } from '../../layout/textSize.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -25,6 +25,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { FootScroll, PhoneFoot, TabFade, bandOf } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { HomeAlso } from './HomeAlso.tsx';
 import { HomeEvents } from './HomeEvents.tsx';
 import { FirstSteps, NoEventsYet } from './HomeFirst.tsx';
@@ -230,7 +231,7 @@ export function TodayHomeScreen({
   const yours = <HomeEvents events={events} titleRef={yoursTitle} {...shown} />;
 
   const foot = phone
-    ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.sizeHit
+    ? tabFoot(insets.bottom) + PHONE_TAB_BAR + tokens.sizeHit
     : PAD_FADE + insets.bottom;
   const page = (
     <View style={[styles.grow, styles.page]}>
@@ -364,7 +365,7 @@ export function TodayHomeScreen({
             </View>
             {page}
             <TabFade testID="demo.todayHome.fade" />
-            <PhoneTabs at="Today" bottom={tabBarFoot(insets.bottom)} />
+            <PhoneTabs at="Today" bottom={tabFoot(insets.bottom)} />
           </View>
         </PhoneFoot>
       ) : (

@@ -148,7 +148,7 @@ describe('a schedule whose reply was lost (sc-219202)', () => {
       const ended = run(flow, ...LOOK).messages.flatMap((one) => one.ended ?? []);
 
       return [
-        ...attempts.flatMap((one) => (one == null ? [] : [attemptRow(speech, one).said])),
+        ...attempts.flatMap((one) => (one?.goesAt == null ? [] : [attemptRow(speech, one).said])),
         ...ended.flatMap((one) => endedLines(speech, one)),
       ];
     });

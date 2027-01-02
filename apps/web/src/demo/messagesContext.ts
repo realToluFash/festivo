@@ -2,15 +2,26 @@ import { createContext, useContext } from 'react';
 
 import type { Mesh } from '../mesh.ts';
 import type { BellState } from './bellFeed.ts';
-import { type Change, type Delivery, type Inbox, type Where, whereWord } from './messages.ts';
+import {
+  type AnswerChange,
+  type Change,
+  type Delivery,
+  type Inbox,
+  type Where,
+  whereWord,
+} from './messages.ts';
 import type { ToApi } from './messagesTo.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
 
 export interface InboxApi {
   inbox: Inbox;
   act: (change: Change) => void;
+  /** Replies on their way, by guest. The inbox holds them, so one lands wherever the host goes meanwhile. */
+  going: Partial<Record<AnswerChange['id'], AnswerChange>>;
+  sendAnswer: (answer: AnswerChange, said: string) => void;
   tell: Tell;
-  say: (words: string) => void;
+  /** `lang` where the words are not in the page's language. */
+  say: (words: string, lang?: string) => void;
   focus: (key: string) => void;
   mesh: Mesh;
   keys: boolean;

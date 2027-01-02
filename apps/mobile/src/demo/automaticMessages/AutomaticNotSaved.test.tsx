@@ -145,10 +145,10 @@ vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: device.layout, tell: () => undefined }),
   useShellLayout: () => device.layout,
 }));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64 }));
 vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(1),
 }));
-vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../../layout/useLayout.ts', () => ({ useSideListWidth: () => 330 }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({

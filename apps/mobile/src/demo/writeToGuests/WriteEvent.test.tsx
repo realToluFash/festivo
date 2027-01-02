@@ -9,6 +9,7 @@ import { CheckSheet } from './WriteCheck.tsx';
 import type { LayerBody } from './WriteLayer.tsx';
 import { CancelQuestion } from './WriteQuestion.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
+import { slow } from './sendAttempt.ts';
 import { WhenSheet } from './WriteWhen.tsx';
 import { type Act, type Flow, reduce } from './writeFlow.ts';
 import type { Language } from './writeWords.ts';
@@ -211,12 +212,96 @@ describe('a schedule that has no answer yet (sc-219202)', () => {
     expect(find('check.send')).toBeNull();
   });
 
+  it.each([
+    ['en', 'Back to Messages'],
+    ['es', 'Volver a Mensajes'],
+    ['fr', 'Retour à Messages'],
+    ['pt', 'Voltar a Mensagens'],
+  ] as const)('names its way back to Messages: %s', (language, name) => {
+    for (const state of ['schedule-unsure', 'schedule-waiting-check'] as const) {
+      draw('check', state, 'phone', language);
+      expect([find('check.back')?.textContent, off('check.back')]).toEqual([name, [false]]);
+    }
+  });
+
+  it.each([
+    ['waiting', 'schedule-waiting-check', {}],
+    ['unsure', 'schedule-unsure', {}],
+    ['looking', 'schedule-unsure', reduce(STARTS['schedule-unsure']().flow, { do: 'checkStatus' })],
+  ] as const)('goes back to Messages when that is pressed: %s', (attempt, state, part) => {
+    expect({ ...STARTS[state]().flow, ...part }.attempt?.state).toBe(attempt);
+    draw('check', state, 'phone', 'en', part);
+    press('demo.write.check.back');
+
+    expect(done).toEqual([{ do: 'edit' }]);
+  });
+
+  it('has no such way back where the check has Change it', () => {
+    draw('check', 'later', 'phone');
+
+    expect(find('check.back')).toBeNull();
+  });
+
   it('takes no other day or time while it waits', () => {
     draw('when', 'later', 'phone');
     expect(off('when.date', 'when.time', 'when.schedule')).toEqual([false, false, false]);
     draw('when', 'schedule-waiting', 'phone');
 
     expect(off('when.date', 'when.time', 'when.schedule')).toEqual([true, true, true]);
+  });
+});
+
+describe('a Send that has no answer yet (sc-224837)', () => {
+  const find = (part: string) =>
+    host.querySelector<HTMLButtonElement>(`[data-testid="demo.write.check.${part}"]`);
+  const pressed = reduce(STARTS['slow-send']().flow, { do: 'confirm', at: GOES_AT, without: null });
+
+  it('says that it waits, with nothing there to press and no ten seconds promised', () => {
+    act(() => root.render(<SpeechProvider language="en">{LAYERS.check(pressed)}</SpeechProvider>));
+
+    expect(find('unsure')?.textContent).toBe('Waiting for confirmation…');
+    expect(['send', 'later', 'change'].map((part) => find(part)?.disabled)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect([find('chosen'), find('status')]).toEqual([null, null]);
+    expect(host.textContent).not.toContain('10 seconds');
+  });
+
+  it('keeps what the message costs, with its buttons greyed, as it waits', () => {
+    const held = { ...STARTS['check-few-credits']().flow, sendAnswers: slow('open') };
+    const without = () => [find('waits') != null, find('without')?.disabled];
+    const show = (flow: Flow) =>
+      act(() => root.render(<SpeechProvider language="en">{LAYERS.check(flow)}</SpeechProvider>));
+    show(held);
+    expect(without()).toEqual([true, false]);
+    show(reduce(held, { do: 'confirm', at: GOES_AT, without: null }));
+
+    expect(without()).toEqual([true, true]);
+  });
+
+  it('takes a screen reader to its heading where the check opens again on the wait', () => {
+    const arrives = (flow: Flow) => {
+      act(() => root.render(null));
+      device.arrivals = [];
+      act(() => root.render(<SpeechProvider language="en">{LAYERS.check(flow)}</SpeechProvider>));
+
+      return device.arrivals[0] === false;
+    };
+    const lost = STARTS['slow-check']().flow;
+
+    expect([pressed, reduce(lost, { do: 'checkStatus' }), lost].map(arrives)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it('has Check status in place of Send once its answer is lost', () => {
+    draw('check', 'slow-check', 'phone');
+
+    expect([find('status')?.disabled, find('send'), find('chosen')]).toEqual([false, null, null]);
   });
 });
 

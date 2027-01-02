@@ -22,6 +22,7 @@ import { BandFirst, useKeptAsBandGoes } from '../BandPlace.tsx';
 import { Notice } from '../coverEditor/CoverEditorKit.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import { FootScroll, TabFade } from '../phoneFoot.tsx';
+import { overFade } from '../tabFoot.ts';
 import { type Act, type Floor, pickedNeeds } from './seatingRoomFlow.ts';
 import { useOverTabs } from './SeatingRoomFrame.tsx';
 import {
@@ -109,7 +110,7 @@ function NoPlanPage({ floor, act, titleRef }: PageProps) {
     <>
       <FootScroll
         ref={scroll}
-        foot={foot + tokens.spaceXxl}
+        foot={overFade(foot + tokens.spaceXxl)}
         onScroll={({ nativeEvent }) => {
           offset.current = nativeEvent.contentOffset.y;
         }}
@@ -384,7 +385,9 @@ function PlanPage({
             <HeldScroll
               {...props}
               held={scroll}
-              foot={stays ? EDGE_FADE + tokens.spaceSm : overTabs + tokens.spaceXxl + room}
+              foot={
+                stays ? EDGE_FADE + tokens.spaceSm : overFade(overTabs + tokens.spaceXxl + room)
+              }
             />
           )}
           data={list.items}

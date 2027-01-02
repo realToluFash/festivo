@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { checkOf, resetInbox } from './messages.ts';
+import { MEAL_WORDS } from './messagesMeal.ts';
 import { FAMILY_SEATS, SEAT_CONDITIONS, SEAT_WORDS } from './messagesSeats.ts';
 import { GROUPS } from './messagesTo.ts';
 
@@ -50,12 +51,13 @@ describe('To: guests whose party still needs a seat, at a desk (sc-216615)', () 
     vi.useRealTimers();
   });
 
-  it('offers it between Not sure yet and Is in group, by its name alone', SLOW, async () => {
+  it('offers it between the meal condition and Is in group, by its name alone', SLOW, async () => {
     await messages('seatOption');
     const words = [...popover().querySelectorAll('.mgt-add-item')].map((one) => one.textContent);
     const at = words.indexOf(SEATLESS);
 
-    expect(words[at - 1]).toMatch(/^Not sure yet/u);
+    expect(words[at - 2]).toMatch(/^Not sure yet/u);
+    expect(words[at - 1]).toBe(MEAL_WORDS.en.option);
     expect(words[at + 1]).toMatch(/^Is in group/u);
 
     fireEvent.click(button(SEATLESS));

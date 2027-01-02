@@ -4,9 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Measured } from '../../components/Measured.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
+import { tokens } from '../../theme/tokens.ts';
 import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { lineIsHeld } from '../overviewStages/overviewStagesFit.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { type FrameFoot, useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act } from './automaticFlow.ts';
@@ -67,7 +69,7 @@ export function useWhoFoot(
   const reviewing = who?.resend != null;
   const most = reviewing ? CARD_MOST : LIST_MOST;
   const alone = phone && who?.receipt === 'written';
-  const tabs = phone && !alone ? tabBarFoot(bottom) + PHONE_TAB_BAR : 0;
+  const tabs = phone && !alone ? tabFoot(bottom) + PHONE_TAB_BAR : 0;
   const key = `${reviewing}|${width}|${fontScale}`;
   const { tallest, onTall } = useTallest(key);
   const high = tallest ?? (reviewing ? BAR.high : BUTTON);
@@ -79,7 +81,7 @@ export function useWhoFoot(
     : alone
       ? Math.max(bottom, CLEAR)
       : phone
-        ? plain
+        ? tabs + tokens.spaceXl
         : OVER_EDGE;
   const tall = under + high + (reviewing ? BAR.faded : FADED);
   const stands = lineIsHeld(0, seen - tall);

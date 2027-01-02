@@ -199,6 +199,7 @@ export function EventFrame({
   besideBack,
   without,
   covered = null,
+  barFoot,
   loading = false,
   onDates = () => router.push(`/demo/all-dates?event=${event.id}` as Href),
   children,
@@ -230,6 +231,8 @@ export function EventFrame({
   without?: AreaKey | undefined;
   /** A page of the area's own stands over the frame: the swipe and Android's Back close that. */
   covered?: (() => void) | null;
+  /** How far the phone's tab bar floats, where the page has the uplift's (sc-190505). */
+  barFoot?: number | undefined;
   /** While the event loads its top is already the loaded page's; only its card in the sidebar waits. */
   loading?: boolean;
   children: ReactNode;
@@ -275,7 +278,7 @@ export function EventFrame({
       <TitleCap.Provider value={titleCap.drawn ? titleCap.cap : null}>{node}</TitleCap.Provider>
     </PageTitleDrawn.Provider>
   );
-  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
+  const foot = barFoot ?? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const toastBottom = phone
     ? foot + PHONE_TAB_BAR + tokens.spaceXl + tokens.spaceHair
     : Math.max(insets.bottom, tokens.spaceLg);

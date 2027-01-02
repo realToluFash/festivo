@@ -55,6 +55,7 @@ import {
   toSeedOf,
   whoMatches,
 } from './messagesTo.ts';
+import { MEAL_GROUP, MEAL_STATES, asksMeals, isMealState } from './messagesMeal.ts';
 import { SEAT_GROUP, SEAT_STATES, holdsSeats, isSeatState } from './messagesSeats.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import {
@@ -196,6 +197,7 @@ import {
   type ShortWindowState,
   isShortWindowState,
 } from './messagesShortWindow.ts';
+import { USE_ANSWER_GROUP, USE_ANSWER_STATES, isUseAnswerState } from './messagesUseAnswer.ts';
 import {
   type Settles,
   UNCONFIRMED_GROUP,
@@ -533,7 +535,9 @@ export const MESSAGE_STATES = [
   ...RECEIPT_STATES,
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
+  ...MEAL_STATES,
   ...SEAT_STATES,
+  ...USE_ANSWER_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -591,6 +595,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isUnconfirmedState(one.key) &&
         !isReceiptState(one.key) &&
         !isShortWindowState(one.key) &&
+        !isUseAnswerState(one.key) &&
         sendCheckSeedOf(one.key) == null &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
@@ -608,6 +613,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
         !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
         !isCountState(one.key) &&
+        !isMealState(one.key) &&
         !isInviteCountState(one.key) &&
         !isEditCountState(one.key) &&
         !isPreviewHeldState(one.key) &&
@@ -868,8 +874,19 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
     })),
   },
   {
+    name: MEAL_GROUP,
+    states: MEAL_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
     name: SEAT_GROUP,
     states: SEAT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: USE_ANSWER_GROUP,
+    states: USE_ANSWER_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
   },
 ];
 
@@ -1479,23 +1496,25 @@ export interface WhatsAppReach {
   credits: number;
 }
 
-/** Who the seating condition matches, one by one: too few for the boards' three samples to stand in for (sc-216615). */
-function seatlessOf(audience: Audience): readonly Matched[] | null {
-  return audience.kind === 'who' && holdsSeats(audience)
+/** Who the meal or the seating condition matches, one by one: too few for the boards' three samples to stand in for (sc-216614, sc-216615). */
+function fewOf(audience: Audience): readonly Matched[] | null {
+  return audience.kind === 'who' &&
+    audience.pick !== 'chosen' &&
+    (asksMeals(audience.conditions) || holdsSeats(audience))
     ? whoMatches(audience.conditions, GROUPS)
     : null;
 }
 
 export function whatsAppOf(audience: Audience): WhatsAppReach {
-  const seatless = seatlessOf(audience);
+  const few = fewOf(audience);
 
-  if (seatless != null) {
-    const notAgreed = seatless.filter((one) => one.mobile).length;
+  if (few != null) {
+    const notAgreed = few.filter((one) => one.mobile).length;
 
     return {
       reaches: 0,
-      of: seatless.length,
-      noMobile: seatless.length - notAgreed,
+      of: few.length,
+      noMobile: few.length - notAgreed,
       stopped: 0,
       notAgreed,
       usNumbers: 0,
@@ -1549,11 +1568,11 @@ export function figuresOf(
   if (audience.kind === 'who' && audience.pick === 'chosen')
     return chosenFiguresOf(audience, ticks, closed);
 
-  const seatless = seatlessOf(audience);
+  const few = fewOf(audience);
 
-  if (seatless != null)
+  if (few != null)
     return figuresFrom(
-      seatless.map((one) => ({
+      few.map((one) => ({
         name: one.name,
         email: one.email ? null : MW.noEmail,
         sms: one.mobile ? null : MW.noPhone,
@@ -1573,9 +1592,9 @@ export function figuresOf(
 
 /** SMS's reach for an audience: the sample's, or the chosen guests' own mobiles. */
 export function smsSampleOf(audience: Audience, closed?: Closed): SmsSample | SmsReach {
-  const seatless = seatlessOf(audience);
+  const few = fewOf(audience);
 
-  if (seatless != null) return mobilesOf(seatless);
+  if (few != null) return mobilesOf(few);
   if (audience.kind !== 'who' || audience.pick !== 'chosen') return sampleOf(audience);
 
   const people = pickedOf(chosenIds(audience));
@@ -4350,6 +4369,8 @@ export interface Inbox {
   done: readonly ConvoId[];
   doneAt: Partial<Record<ConvoId, string>>;
   answers: Partial<Record<GuestId | 'unknown', readonly Answer[]>>;
+  /** What is typed and not sent in each guest's reply box, kept while the host is elsewhere. */
+  replies?: Readonly<Record<string, string>>;
   /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
   answered?: readonly GuestId[];
   /** Answered guests who have written again since: how many answers their new message comes after. */
@@ -5710,6 +5731,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       if (isUnconfirmedState(state)) return unconfirmedSeed(base, state);
       if (isReceiptState(state)) return twoReceiptsSeed(base, state);
       if (isShortWindowState(state)) return shortWindowSeed(base, state);
+      if (isUseAnswerState(state)) return { ...base, pane: open('lucia') };
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -5824,6 +5846,11 @@ const GUEST_IDS: readonly GuestId[] = ['ines', 'lucia', 'kwame', 'marta', 'valen
 
 export function isGuest(id: ConvoId): id is GuestId {
   return (GUEST_IDS as readonly string[]).includes(id);
+}
+
+/** The key of a reply box's unsent words: an unknown sender's are the matched guest's, so matching another never shows them. */
+export function replyAt(inbox: Pick<Inbox, 'matched'>, id: GuestId | 'unknown'): string {
+  return id === 'unknown' ? `unknown:${inbox.matched ?? ''}` : id;
 }
 
 /** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
@@ -6479,6 +6506,16 @@ export function waitingLine(inbox: Inbox): { line: string; name: string } | null
     : { line: parts.join(' · '), name: [MESSAGES_WORD, ...parts].join(', ') };
 }
 
+export interface AnswerChange {
+  kind: 'answer';
+  id: GuestId | 'unknown';
+  text: string;
+  by?: Channel;
+  refused?: Answer['refused'];
+  waits?: string;
+  untold?: boolean;
+}
+
 export type Change =
   | { kind: 'open'; id: ConvoId }
   | { kind: 'idle' }
@@ -6486,15 +6523,8 @@ export type Change =
   | { kind: 'settle' }
   | { kind: 'done'; id: ConvoId; at: string }
   | { kind: 'waiting'; id: ConvoId }
-  | {
-      kind: 'answer';
-      id: GuestId | 'unknown';
-      text: string;
-      by?: Channel;
-      refused?: Answer['refused'];
-      waits?: string;
-      untold?: boolean;
-    }
+  | AnswerChange
+  | { kind: 'reply'; id: GuestId | 'unknown'; text: string }
   | { kind: 'told'; id: GuestId | 'unknown' }
   | { kind: 'compose'; draft: Draft }
   | { kind: 'draft'; draft: Partial<Draft> }
@@ -7561,9 +7591,15 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         balance: held ? inbox.balance : inbox.balance - credits,
         answers: { ...inbox.answers, [change.id]: [...(inbox.answers[change.id] ?? []), answer] },
+        replies: { ...inbox.replies, [replyAt(inbox, change.id)]: '' },
         ...(answered == null ? {} : { answered }),
       };
     }
+    case 'reply':
+      return {
+        ...inbox,
+        replies: { ...inbox.replies, [replyAt(inbox, change.id)]: change.text },
+      };
     case 'told':
       return {
         ...inbox,
@@ -7944,12 +7980,29 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 /** The inbox as it was left, so the sidebar's count and a return to Messages keep it. */
 let kept: Inbox | null = null;
 
+/** Replies still on their way. Messages opened again reads the kept inbox before the page it replaces has landed them. */
+const onTheirWay = new Map<AnswerChange['id'], AnswerChange>();
+
 export function keepInbox(inbox: Inbox): void {
   kept = inbox;
 }
 
 export function keptInbox(): Inbox {
-  return kept ?? seedOf(null);
+  return [...onTheirWay.values()].reduce(changed, kept ?? seedOf(null));
+}
+
+export function startAnswer(answer: AnswerChange): void {
+  onTheirWay.set(answer.id, answer);
+}
+
+export function endAnswer(id: AnswerChange['id']): void {
+  onTheirWay.delete(id);
+}
+
+/** Lands every reply still on its way in the kept inbox, as the host leaves Messages. */
+export function landAnswers(): void {
+  kept = keptInbox();
+  onTheirWay.clear();
 }
 
 /** The Automatic messages card as it was left, so a draft stays a draft, and a live event live, on a return to Messages. */
@@ -7976,6 +8029,7 @@ export function madeLiveHere(): boolean {
 
 export function resetInbox(): void {
   kept = null;
+  onTheirWay.clear();
   keptAuto = null;
   wasDraft = false;
   shortcutsOn = true;

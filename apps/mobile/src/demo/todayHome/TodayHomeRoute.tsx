@@ -12,7 +12,7 @@ import {
   layoutOf,
 } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
-import { PHONE_TAB_BAR, type Tab, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -26,6 +26,7 @@ import type { TodayLink } from './homeLinks.ts';
 import { TodayHomeScreen } from './TodayHomeScreen.tsx';
 import { type Language, languageOf, speechIn } from './todayHomeSpeech.ts';
 import { useKeptUnder } from '../useKeptUnder.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { STATES, type StateName } from './todayHomeStates.ts';
 
 export const IRE: Place = { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' };
@@ -108,7 +109,7 @@ export function TodayHomeShell({
               onClose={() => setTold(undefined)}
               bottom={
                 layout === 'phone'
-                  ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
+                  ? tabFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
                   : Math.max(insets.bottom, tokens.spaceLg)
               }
             />

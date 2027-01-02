@@ -36,6 +36,7 @@ import { MessageWords } from './WriteWords.tsx';
 import { WAITS } from './WriteWhen.tsx';
 import { type Attempt, attemptLine, chosenLine, missedLine } from './scheduleAttempt.ts';
 import { moveFocus } from './moveFocus.ts';
+import { isSendOwed } from './sendAttempt.ts';
 import { useAttemptSaid } from './useAttemptSaid.ts';
 import { story } from './writeWords.ts';
 
@@ -72,7 +73,9 @@ export function CheckSheet({
   const { attempt } = flow;
   const missed = flow.missed?.passed ? null : flow.missed;
   const waits = attempt?.state === 'waiting';
-  const [ledElsewhere] = useState(attempt != null || missed != null);
+  const sending = waits && attempt?.goesAt == null;
+  const costs = attempt == null || sending;
+  const [ledElsewhere] = useState((attempt != null && !isSendOwed(attempt)) || missed != null);
   const arrival = useArrival(covered || ledElsewhere);
   const time = useRef<TextHandle>(null);
   const status = useRef<ViewInstance>(null);
@@ -87,8 +90,9 @@ export function CheckSheet({
   const stacked = useStacked();
   const least = Math.max(bottom, FOOT);
   const edge = phone ? 10.5 : upright ? 19.5 : 24;
+  const over = attempt == null ? edge : 0;
   const fit = useHeldHeading(!stacked, {
-    under: edge + HELD_FOOT + 1,
+    under: over + HELD_FOOT + 1,
     clear: upright ? 0 : bottom,
   });
   const foot = !phone ? (upright ? 28 : 24) : scrolls ? least : bottom + FOOT;
@@ -161,14 +165,26 @@ export function CheckSheet({
       covered={covered}
       onClose={close}
       head={
-        fit.held && (
-          <>
-            <View style={[styles.side, { paddingTop: edge }, scrolls && styles.held]}>
-              {heading}
-            </View>
-            {scrolls && <Hairline />}
-          </>
-        )
+        <>
+          {attempt != null && (
+            <LinkButton
+              label={t('outsideEvent.backTo', { name: t('eventNav.messages') })}
+              size={17}
+              weight="regular"
+              onPress={close}
+              style={[styles.back, !phone && styles.backBeside]}
+              testID="demo.write.check.back"
+            />
+          )}
+          {fit.held && (
+            <>
+              <View style={[styles.side, { paddingTop: over }, scrolls && styles.held]}>
+                {heading}
+              </View>
+              {scrolls && <Hairline />}
+            </>
+          )}
+        </>
       }
       testID="demo.write.check"
     >
@@ -186,9 +202,9 @@ export function CheckSheet({
         }}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, !fit.held && { paddingTop: edge }]}>
+        <View style={[styles.side, !fit.held && { paddingTop: over }]}>
           {!fit.held && heading}
-          {attempt != null ? (
+          {attempt != null && !sending ? (
             <View style={styles.bubble}>
               <MessageWords wire={written.wire} />
             </View>
@@ -234,13 +250,13 @@ export function CheckSheet({
               </Words>
             </Card>
           )}
-          {attempt == null && (credits.credits != null || credits.email != null) && (
+          {costs && (credits.credits != null || credits.email != null) && (
             <View style={[styles.helps, paid && styles.helpsPaid]}>
               {credits.credits != null && <HelpLine glyph="coin" words={credits.credits} />}
               {credits.email != null && <HelpLine glyph="email" words={credits.email} />}
             </View>
           )}
-          {attempt == null && credits.waits != null && (
+          {costs && credits.waits != null && (
             <>
               <View style={styles.waits}>
                 <Notice kind="heed" words={credits.waits} testID="demo.write.check.waits" />
@@ -252,6 +268,7 @@ export function CheckSheet({
                       label={t(`eventMessages.${check.without.key}`)}
                       kind="tint"
                       hugs
+                      dim={waits ? WAITS : undefined}
                       onPress={() =>
                         act({ do: 'confirm', at: sentAt, without: check.without?.without ?? null })
                       }
@@ -263,6 +280,7 @@ export function CheckSheet({
                       label={t('eventMessages.askOwner')}
                       kind="tint"
                       hugs
+                      dim={waits ? WAITS : undefined}
                       onPress={() => tell(t('eventMessages.ownersSent', { count: 1 }))}
                       testID="demo.write.check.ask"
                     />
@@ -276,7 +294,7 @@ export function CheckSheet({
               )}
             </>
           )}
-          {attempt != null && <Chosen ref={time} attempt={attempt} />}
+          {attempt != null && <Known ref={time} attempt={attempt} />}
           {attempt != null && !waits ? (
             <View style={styles.actions}>
               <WideButton
@@ -360,33 +378,35 @@ export function CheckSheet({
   );
 }
 
-/** The time asked for, and under it what is known of the schedule. */
-function Chosen({ ref, attempt }: { ref: Ref<TextHandle>; attempt: Attempt }) {
+/** The time asked for, where there is one, and under it what is known of the message. */
+function Known({ ref, attempt }: { ref: Ref<TextHandle>; attempt: Attempt }) {
   const speech = useSpeech();
   const mark = useMarkSize(17);
   const line = attemptLine(speech.t, attempt);
-  const at = chosenLine(speech, attempt.goesAt);
+  const at = attempt.goesAt == null ? null : chosenLine(speech, attempt.goesAt);
 
   return (
     <View style={styles.chosen}>
-      <View style={styles.chosenLine}>
-        <AtFirstLine on words={15} line={1.4} mark={mark}>
-          <KitMark name="calendar" size={mark} ink={INK2} weight={2} />
-        </AtFirstLine>
-        <Words
-          ref={ref}
-          size={15}
-          line={1.4}
-          weight="bold"
-          figures
-          accessible
-          accessibilityLabel={at.said}
-          style={styles.grow}
-          testID="demo.write.check.chosen"
-        >
-          {at.shown}
-        </Words>
-      </View>
+      {at != null && (
+        <View style={styles.chosenLine}>
+          <AtFirstLine on words={15} line={1.4} mark={mark}>
+            <KitMark name="calendar" size={mark} ink={INK2} weight={2} />
+          </AtFirstLine>
+          <Words
+            ref={ref}
+            size={15}
+            line={1.4}
+            weight="bold"
+            figures
+            accessible
+            accessibilityLabel={at.said}
+            style={styles.grow}
+            testID="demo.write.check.chosen"
+          >
+            {at.shown}
+          </Words>
+        </View>
+      )}
       {line != null && (
         <View style={styles.chosenLine}>
           <AtFirstLine on words={15} line={1.4} mark={mark}>
@@ -466,6 +486,8 @@ function Row({ row, names }: { row: CheckRow; names: readonly PageOnly[] }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   side: { paddingHorizontal: 20 },
+  back: { marginHorizontal: 20 },
+  backBeside: { marginTop: 8 },
   event: { marginBottom: 3 },
   heading: { marginTop: 3 },
   held: { paddingBottom: HELD_FOOT },

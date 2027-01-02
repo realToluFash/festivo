@@ -75,11 +75,11 @@ export function StagePage(props: PageProps) {
   });
 
   return viewer ? (
-    <EventsShell looking={VIEWER_LOOKING}>
+    <EventsShell uplifted looking={VIEWER_LOOKING}>
       <Page {...props} />
     </EventsShell>
   ) : (
-    <EventsShell>
+    <EventsShell uplifted>
       <Page {...props} />
     </EventsShell>
   );

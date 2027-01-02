@@ -570,14 +570,14 @@ export function draftLine(
   people: number,
   saved: readonly Saved[],
   alone: string | null = null,
+  status: string = t('eventMessages.notSentYet'),
 ): Line {
-  const unsent = t('eventMessages.notSentYet');
   const to = alone == null ? rowTo(t, written.to, saved) : paused(toOne(t, alone));
   const count = alone == null && !hasNoConditionYet(written.to) ? [guestCount(t, people)] : [];
 
   return {
-    shown: [to.shown, ...count, unsent].join(DOT),
-    said: `${[to.said, ...count].join(', ')}. ${unsent.charAt(0).toLocaleUpperCase(locale)}${unsent.slice(1)}.`,
+    shown: [to.shown, ...count, status].join(DOT),
+    said: `${[to.said, ...count].join(', ')}. ${status.charAt(0).toLocaleUpperCase(locale)}${status.slice(1)}${/[.…]$/u.test(status) ? '' : '.'}`,
   };
 }
 

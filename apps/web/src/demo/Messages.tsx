@@ -18,11 +18,12 @@ import { KeptHere } from './KeptOffline.tsx';
 import { ListBones } from './MessagesBones.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
-import { type SampleEvent, keepChange } from './events.ts';
+import { type SampleEvent, CLOCKS, keepChange } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { ONE_PANE, useMatches } from '../phoneWidth.ts';
 import { focusLost, focusWhenFree, LayersContext } from '../layers.ts';
 import {
+  type AnswerChange,
   type Change,
   type ConvoId,
   type GuestId,
@@ -56,7 +57,10 @@ import {
   answeredOf,
   isGuest,
   keepAutomatic,
+  endAnswer,
   keepInbox,
+  landAnswers,
+  startAnswer,
   keptAutomatic,
   keptInbox,
   many,
@@ -83,6 +87,12 @@ import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
+import {
+  ANSWER_SENDS_MS,
+  isUseAnswerState,
+  opensPicker,
+  draftOfUseAnswer,
+} from './messagesUseAnswer.ts';
 import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, type ToApi, countOf, useTo } from './messagesTo.ts';
@@ -224,6 +234,7 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'to':
       return 'to-pick';
     case 'whoNoneSend':
+    case 'mealLostSend':
     case 'seatLostSend':
       return 'refused';
     case 'followRestored':
@@ -304,6 +315,8 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'cancel';
     default:
       if (isNoticeState(state)) return state === 'readOnly' ? null : 'answer';
+      if (isUseAnswerState(state))
+        return opensPicker(state) || draftOfUseAnswer(state) === '' ? null : 'answer';
 
       return waitsTicksOf(state) == null ? null : 'check';
   }
@@ -412,7 +425,7 @@ export function MessagesPage({
         <EventSidebar
           event={event}
           area="messages"
-          now={now}
+          now={state === 'closedEnded' ? CLOCKS.longFinished : now}
           tell={tell}
           inert={covered}
           waiting={waitingLine(inbox)}
@@ -489,7 +502,7 @@ function Messages({
   const pending = useRef<string | null>(firstFocus(state) ?? (written ? 'subject' : null));
   const closed = closedOf(state);
   const whyId = useId();
-  const [said, setSaid] = useState('');
+  const [said, setSaid] = useState<{ words: string; lang?: string | undefined }>({ words: '' });
   const [keys, setKeys] = useState(singleKeys);
   const [keysSaid, setKeysSaid] = useState('');
   const [bellRead, setBellRead] = useState(false);
@@ -529,10 +542,10 @@ function Messages({
   const listAt = useRef(0);
 
   const saying = useRef<number[]>([]);
-  const say = useCallback((words: string) => {
+  const say = useCallback((words: string, lang?: string) => {
     saying.current.push(
-      window.setTimeout(() => setSaid(''), 0),
-      window.setTimeout(() => setSaid(words), 60),
+      window.setTimeout(() => setSaid({ words: '', lang }), 0),
+      window.setTimeout(() => setSaid({ words, lang }), 60),
     );
   }, []);
   useEffect(() => {
@@ -540,6 +553,34 @@ function Messages({
 
     return () => pending.forEach((timer) => window.clearTimeout(timer));
   }, []);
+
+  const [going, setGoing] = useState<InboxApi['going']>({});
+  const landings = useRef(new Set<number>());
+
+  function sendAnswer(answer: AnswerChange, said: string): void {
+    const timer = window.setTimeout(() => {
+      landings.current.delete(timer);
+      endAnswer(answer.id);
+      setGoing((now) => ({ ...now, [answer.id]: undefined }));
+      act(answer);
+      say(said);
+    }, ANSWER_SENDS_MS);
+
+    landings.current.add(timer);
+    startAnswer(answer);
+    setGoing((now) => ({ ...now, [answer.id]: answer }));
+  }
+
+  useEffect(() => {
+    const leaving = landings.current;
+
+    return () => {
+      leaving.forEach((timer) => window.clearTimeout(timer));
+      leaving.clear();
+      landAnswers();
+    };
+  }, []);
+
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const focus = useCallback((key: string) => {
     pending.current = key;
@@ -1058,6 +1099,8 @@ function Messages({
   const api: InboxApi = {
     inbox,
     act,
+    going,
+    sendAnswer,
     tell,
     say,
     focus,
@@ -1257,8 +1300,8 @@ function Messages({
           }}
         />
       )}
-      <p className="desk-unseen" role="status">
-        {said}
+      <p className="desk-unseen" role="status" lang={said.lang}>
+        {said.words}
       </p>
       <p className="desk-unseen" role="status">
         {sendingSaid(inbox, groups)}
