@@ -1,0 +1,22 @@
+# sc-31228 (qa7): Close as lost open on ENQ, with its line on how many consultations it cancels, beside the demo's closeLostCount.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries/${ENQ}
+- extendedWaitUntil:
+    visible:
+      id: 'enquiry\..*'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: enquiry.closeAsLost
+    direction: DOWN
+- tapOn:
+    id: enquiry.closeAsLost
+- extendedWaitUntil:
+    visible:
+      id: enquiry.close.confirm
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: enquiry.close.cancels
+- takeScreenshot: lost-open

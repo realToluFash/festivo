@@ -1,0 +1,6 @@
+# sc-206909: Tell guests' waiting line with SMS alone (${TS}), WhatsApp alone (${TW}) and both (${TB}).
+appId: host.exp.Exponent
+---
+- runFlow: { file: qa2-sc205117-tell.yaml, env: { T1: '${TS}', PRE: '${PRE}-sms' } }
+- runFlow: { file: qa2-sc205117-tell.yaml, env: { T1: '${TW}', PRE: '${PRE}-whatsapp' } }
+- runFlow: { file: qa2-sc205117-tell.yaml, env: { T1: '${TB}', PRE: '${PRE}-both' } }

@@ -1,0 +1,17 @@
+# sc-5034 qa6: on Android, Print's sheet, then ${DOC} as ${KIND} into the system Sharesheet. Vars: METRO_URL, EV, DOC, KIND.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.print\.open' }, timeout: 40000 }
+- tapOn: { id: 'seating\.print\.open' }
+- extendedWaitUntil: { visible: { id: 'seating\.paper\.usual' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: print
+- scrollUntilVisible:
+    { element: { id: 'seating\.print\.${DOC}\.${KIND}' }, direction: DOWN, timeout: 10000 }
+- tapOn: { id: 'seating\.print\.${DOC}\.${KIND}' }
+- extendedWaitUntil: { notVisible: { id: 'seating\.paper\.usual' }, timeout: 60000 }
+- extendedWaitUntil:
+    { visible: '.*(Share|Copy|Nearby|Drive|Gmail|Print|Bluetooth).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: sharesheet

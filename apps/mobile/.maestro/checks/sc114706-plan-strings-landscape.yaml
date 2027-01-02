@@ -1,0 +1,36 @@
+# sc-114706, on its side: the Plan row in Settings and the Plan screen, top to foot, in the account's language.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow: ../open-settings.yaml
+- scrollUntilVisible:
+    element:
+      id: 'settings.plan'
+    direction: DOWN
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'settings.plan'
+- takeScreenshot: settings-plan-row
+- tapOn:
+    id: 'settings.plan'
+- extendedWaitUntil:
+    visible:
+      id: 'plan.name'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: plan-top
+- scrollUntilVisible:
+    element:
+      id: 'plan.line'
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- swipe:
+    direction: UP
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'plan.line'
+- takeScreenshot: plan-foot
+- setOrientation: PORTRAIT

@@ -1,0 +1,16 @@
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=staff&briefing=sendFailed
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.check\.send'
+    timeout: 30000
+- tapOn:
+    id: 'briefing\.check\.send'
+- extendedWaitUntil:
+    visible:
+      text: '.*Not sent\. Nothing went.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}

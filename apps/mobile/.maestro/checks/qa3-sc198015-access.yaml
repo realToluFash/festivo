@@ -1,0 +1,25 @@
+# sc-198015 (qa3): the event's menu for an account on EVENT, upright and on its side, then its Staff link; S names the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil: { visible: { id: 'event\.nav\.overview' }, timeout: 40000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: s198015-access-${S}-upright
+- assertNotVisible: { id: 'event\.nav\.staff' }
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'event\.nav\.overview' }, timeout: 20000 }
+- takeScreenshot: s198015-access-${S}-side
+- assertNotVisible: { id: 'event\.nav\.staff' }
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'event\.nav\.overview' }, timeout: 20000 }
+- takeScreenshot: s198015-access-${S}-staff-link
+- assertNotVisible: { id: 'staff\.row\..*' }
+- tapOn: { id: 'event\.nav\.more' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'frame\.side\.you\.close' }, timeout: 10000 }
+- takeScreenshot: s198015-access-${S}-more
+- assertNotVisible: { id: 'event\.nav\.more\.staff' }

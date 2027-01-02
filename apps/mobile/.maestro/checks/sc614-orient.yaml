@@ -1,0 +1,6 @@
+# sc-614: turn the device to O (PORTRAIT, LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${O}
+- waitForAnimationToEnd:
+    timeout: 3000
