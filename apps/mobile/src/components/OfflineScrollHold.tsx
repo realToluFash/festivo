@@ -31,7 +31,7 @@ import {
   type BandTopHold,
   type ViewportClamp,
 } from './heldOffset.ts';
-import { type measureOfflineBand } from './measureOfflineBand.ts';
+import { measureOfflineBand } from './measureOfflineBand.ts';
 
 export const OfflineBandMeasure = createContext<{
   measure?: ReturnType<typeof measureOfflineBand>;
@@ -39,6 +39,17 @@ export const OfflineBandMeasure = createContext<{
   drawn: boolean;
   inset?: number;
 } | null>(null);
+
+export function useOfflineBandMeasure(anchored: boolean) {
+  const [measure] = useState(measureOfflineBand);
+
+  useLayoutEffect(() => {
+    // Anchored, the in-layout band slot is unmounted and reports no height of its own.
+    if (anchored) measure.resize(0);
+  }, [anchored, measure]);
+
+  return measure;
+}
 
 export function useOfflineScrollInset(drawn: boolean) {
   const [measured, setMeasured] = useState(0);
@@ -324,12 +335,17 @@ export function useBandHold(
     [hold, updateFloor],
   );
 
+  const anchored = frame?.inset != null;
   useLayoutEffect(() => {
-    if (measure == null) return;
+    if (measure == null) {
+      // The native anchor adds the band's height again, so this hold gives its own back.
+      if (anchored) onBandHeight(0);
+      return;
+    }
     heights.current.set('band', measure.height());
     updateFloor();
     return measure.subscribe(onBandHeight);
-  }, [measure, onBandHeight, updateFloor]);
+  }, [anchored, measure, onBandHeight, updateFloor]);
 
   useLayoutEffect(() => {
     // The iOS viewport can draw at its new origin before the empty slot emits onLayout.
@@ -345,25 +361,30 @@ export function useBandHold(
     [hold],
   );
 
-  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const y = contentOffset.y;
-    const height = layoutMeasurement.height;
-    const growth = height - (lastScrollViewport.current ?? height);
-    // The viewport can grow and clamp the scroll offset before the band reports its removal.
-    if (
-      viewport.current != null &&
-      growth > 0 &&
-      y < offset.current &&
-      Math.abs(y - Math.max(0, contentSize.height - height)) < 1
-    ) {
-      clamp.current = { offset: offset.current, growth };
-    } else if (y !== offset.current || growth !== 0) {
-      clamp.current = null;
-    }
-    lastScrollViewport.current = height;
-    offset.current = y;
-  }, []);
+  const spacer = frame?.inset ?? 0;
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      // A tablet turned upright loses the spacer, and this hold then adds the band's height itself.
+      const y = spacer > 0 ? Math.max(0, contentOffset.y - spacer) : contentOffset.y;
+      const height = layoutMeasurement.height;
+      const growth = height - (lastScrollViewport.current ?? height);
+      // The viewport can grow and clamp the scroll offset before the band reports its removal.
+      if (
+        viewport.current != null &&
+        growth > 0 &&
+        y < offset.current &&
+        Math.abs(y - Math.max(0, contentSize.height - spacer - height)) < 1
+      ) {
+        clamp.current = { offset: offset.current, growth };
+      } else if (y !== offset.current || growth !== 0) {
+        clamp.current = null;
+      }
+      lastScrollViewport.current = height;
+      offset.current = y;
+    },
+    [spacer],
+  );
 
   const onContentSize = useCallback((_width: number, height: number) => {
     content.current = height;

@@ -1142,6 +1142,11 @@ export function alreadyMember(email: string): string {
   return `${email} is already a member of ${ORGANISATION}. Change their role from their row in Members instead.`;
 }
 
+/** A refusal is about the address that was sent: one replaced while it was out is not marked with it (sc-190501). */
+export function refusalFor(sent: string, now: string): string | null {
+  return sent.trim() === now.trim() ? alreadyMember(sent.trim()) : null;
+}
+
 /** Leaving Email rechecks its shape only: a blank address is said at the next send, not as the host leaves it. */
 export function inviteProblemOnLeave(typed: string, shown: string | null): string | null {
   if (shown === inviteProblem('')) return shown;

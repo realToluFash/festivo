@@ -1,5 +1,6 @@
 import { ApiError } from '@soirely/api-client';
 import {
+  DRAFT_FIELDS,
   type DraftAllowance,
   type DraftField,
   type DraftSource,
@@ -61,7 +62,12 @@ export function useEnquiryDraft({
   const { t } = useTranslation();
   const locale = currentLocale();
   const id = useId();
-  const [state, setState] = useState<DraftState>(() => draftFor(before));
+  const [state, setState] = useState<DraftState>(() =>
+    // A form given back after a recovery link holds the person's changes already, and a draft leaves those (sc-222725).
+    DRAFT_FIELDS.filter(
+      (field) => JSON.stringify(values[field]) !== JSON.stringify(before[field]),
+    ).reduce(draftEdited, draftFor(before)),
+  );
   const [allowance, setAllowance] = useState<DraftAllowance | null>(null);
   const [asking, setAsking] = useState(false);
   const running = useRef<AbortController | null>(null);

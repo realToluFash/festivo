@@ -102,6 +102,7 @@ vi.mock('../guestList/GuestListScreen.tsx', async () => {
     },
   };
 });
+vi.mock('../editGuest/EditGuest.tsx', () => ({ EditGuest: () => null }));
 vi.mock('./GuestPage.tsx', () => ({
   GuestPage: (props: ComponentProps<typeof GuestPage>) => {
     drawn.page = props;

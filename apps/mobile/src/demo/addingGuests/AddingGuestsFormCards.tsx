@@ -1,6 +1,6 @@
 import { NEED_NOTE_MAXIMUM } from '@soirely/api-client';
 import { GREET_AS_MAXIMUM, GUEST_NAME_MAXIMUM, ownLanguageName } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -14,7 +14,8 @@ import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { counterWords } from '../addGuest/guestFormRules.ts';
 import { formSays } from '../addGuest/guestFormWords.ts';
-import type { GuestForm } from '../addGuest/useGuestForm.ts';
+import type { FormFields } from '../addGuest/useGuestForm.ts';
+import type { Compared } from '../editGuest/editGuestRules.ts';
 import { Helper, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import {
   Chevron,
@@ -37,21 +38,29 @@ import {
   UNWATCHED,
 } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
-import { NameTip, useFitsHelper } from './AddingGuestsTip.tsx';
+import { NameTip, useFitsHelper, useGuidance } from './AddingGuestsTip.tsx';
 import { story } from './addingGuestsWords.ts';
 
 interface CardProps {
-  form: GuestForm;
+  form: FormFields;
   /** Where the screen reader goes back to once what a press opened has closed. */
   onFrom: (from: ViewInstance | null) => void;
+  /** What stands under a field that two hosts have each changed. */
+  under?: (field: Compared) => ReactNode;
 }
 
 export function WhoCard({
   form,
   onFrom,
-  startsTip,
+  under,
+  startsTip = false,
+  startsGreetTip = false,
+  adds = true,
 }: CardProps & {
-  startsTip: boolean;
+  startsTip?: boolean;
+  startsGreetTip?: boolean;
+  /** The guest is new, so the name has its help. */
+  adds?: boolean;
 }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
@@ -69,13 +78,17 @@ export function WhoCard({
         blockRef={marked.blocks.fullName}
         error={marked.lineOf('fullName')}
         typed={draft.fullName}
-        help={fits ? both : null}
+        help={adds && fits ? both : null}
         counter={counterWords(t, draft.fullName, GUEST_NAME_MAXIMUM)}
         under={
-          <>
-            {!fits && <NameTip open={tip} onOpen={setTip} />}
-            {measure}
-          </>
+          adds ? (
+            <>
+              {!fits && <NameTip open={tip} onOpen={setTip} />}
+              {measure}
+            </>
+          ) : (
+            under?.('fullName')
+          )
         }
         raised={tip && !fits}
       >
@@ -97,8 +110,15 @@ export function WhoCard({
         blockRef={marked.blocks.greetAs}
         error={marked.lineOf('greetAs')}
         typed={draft.greetAs}
-        help={t('guestList.greetAsHint')}
+        guidance={{
+          words: t('guestList.greetAsHint'),
+          of: t('guestList.greetAs'),
+          startsOpen: startsGreetTip,
+          onOpen: () => setTip(false),
+          testID: 'demo.addingGuests.form.greetTip',
+        }}
         counter={counterWords(t, draft.greetAs, GREET_AS_MAXIMUM)}
+        under={under?.('greetAs')}
       >
         <Box
           label={t('guestList.greetAs')}
@@ -118,6 +138,7 @@ export function WhoCard({
         help={
           draft.group == null || known ? null : t('guestGroups.madeOnSave', { name: draft.group })
         }
+        under={under?.('group')}
       >
         <Choice
           ref={group}
@@ -153,25 +174,40 @@ export function WaysCard({
   const { t } = useSpeech();
   const stacked = useStacked();
   const disc = { width: useMarkSize(WAY_DISC) };
+  /** What Soirely reads of every contact is said before the phone asks, so it is never behind a mark. */
+  const guided = useGuidance(
+    readsContacts
+      ? null
+      : {
+          words: t('fromContacts.line'),
+          of: t('fromContacts.button'),
+          atRowEnd: true,
+          testID: 'demo.addingGuests.form.contactsTip',
+        },
+  );
+  const line = readsContacts ? story(t, 'readsContacts') : guided.help;
 
   return (
     <View style={styles.ways}>
       <Card style={styles.waysCard}>
-        <Pressable
-          onPress={onContacts}
-          style={({ pressed }) => [styles.way, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('fromContacts.button')}
-          testID="demo.addingGuests.form.contacts"
-        >
-          <View style={[styles.wayGlyph, disc]}>
-            <TintDisc glyph="users" />
-          </View>
-          <Wording size={17} weight="semibold" style={styles.grow}>
-            {t('fromContacts.button')}
-          </Wording>
-          <Chevron />
-        </Pressable>
+        <View style={styles.wayMarked}>
+          <Pressable
+            onPress={onContacts}
+            style={({ pressed }) => [styles.way, styles.grow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('fromContacts.button')}
+            testID="demo.addingGuests.form.contacts"
+          >
+            <View style={[styles.wayGlyph, disc]}>
+              <TintDisc glyph="users" />
+            </View>
+            <Wording size={17} weight="semibold" style={styles.grow}>
+              {t('fromContacts.button')}
+            </Wording>
+            <Chevron />
+          </Pressable>
+          {guided.mark}
+        </View>
         <Hairline />
         <View style={[styles.way, styles.wayPaste, stacked && styles.wayStacked]}>
           <View style={[styles.wayLine, stacked && styles.wayFills]}>
@@ -186,7 +222,10 @@ export function WaysCard({
         </View>
       </Card>
       <View style={styles.hint} testID="demo.addingGuests.form.contactsLine">
-        <Helper whole>{readsContacts ? story(t, 'readsContacts') : t('fromContacts.line')}</Helper>
+        <View>
+          {line != null && <Helper whole>{line}</Helper>}
+          {guided.tip}
+        </View>
       </View>
       {refused && (
         <Notice
@@ -200,7 +239,12 @@ export function WaysCard({
   );
 }
 
-export function ContactCard({ form, onFrom }: CardProps) {
+export function ContactCard({
+  form,
+  onFrom,
+  under,
+  numberHelp,
+}: CardProps & { numberHelp?: string }) {
   const { t } = useSpeech();
   const { draft, marked } = form;
   const language = useRef<ViewInstance>(null);
@@ -212,6 +256,7 @@ export function ContactCard({ form, onFrom }: CardProps) {
         blockRef={marked.blocks.email}
         error={marked.lineOf('email')}
         typed={draft.email}
+        under={under?.('email')}
       >
         <Box
           label={t('guestList.emailAddress')}
@@ -230,6 +275,8 @@ export function ContactCard({ form, onFrom }: CardProps) {
         blockRef={marked.blocks.mobile}
         error={marked.lineOf('mobile')}
         typed={draft.number}
+        help={numberHelp ?? null}
+        under={under?.('mobile')}
       >
         <NumberFields
           label={t('guestList.mobileNumber')}
@@ -243,7 +290,15 @@ export function ContactCard({ form, onFrom }: CardProps) {
           testID="demo.addingGuests.form"
         />
       </Labelled>
-      <Labelled label={t('language.label')} help={t('guestList.languageHint')}>
+      <Labelled
+        label={t('language.label')}
+        guidance={{
+          words: t('guestList.languageHint'),
+          of: t('language.label'),
+          testID: 'demo.addingGuests.form.languageTip',
+        }}
+        under={under?.('language')}
+      >
         <Choice
           ref={language}
           label={t('language.label')}
@@ -269,6 +324,7 @@ export function PrivateNote({
   cardRef,
   onNote,
   onLeft,
+  under,
   testID,
 }: {
   note: string;
@@ -278,6 +334,7 @@ export function PrivateNote({
   cardRef: RefObject<ViewInstance | null>;
   onNote: (typed: string) => void;
   onLeft: () => void;
+  under?: ReactNode;
   testID: string;
 }) {
   const { t } = useSpeech();
@@ -285,16 +342,22 @@ export function PrivateNote({
   const watch = useFocusedFieldWatch(box);
   const stacked = useStacked();
   const counter = counterWords(t, note, NEED_NOTE_MAXIMUM);
+  const title = t('guestNeeds.privateNote');
+  const guided = useGuidance({
+    words: t('guestNeeds.noteHint'),
+    of: title,
+    testID: `${testID}.noteTip`,
+  });
   useReadOut(error, { quietAtMount: true, afterTyping: note });
 
   return (
     <PlainCard cardRef={cardRef}>
-      <FormHeading glyph="lock" title={t('guestNeeds.privateNote')} />
+      <FormHeading glyph="lock" title={title} end={guided.mark} />
       <View ref={box} {...watch} {...(stacked && UNWATCHED)} style={styles.note}>
         <View ref={blockRef} style={styles.noteBlock}>
           <Box
             multiline
-            label={t('guestNeeds.privateNote')}
+            label={title}
             value={note}
             error={error}
             fieldRef={fieldRef}
@@ -304,8 +367,10 @@ export function PrivateNote({
           />
           {error != null && <ErrorLine words={error} />}
         </View>
-        <Helper whole>{t('guestNeeds.noteHint')}</Helper>
+        {guided.help != null && <Helper whole>{guided.help}</Helper>}
+        {guided.tip}
         {counter != null && <Counter words={counter} />}
+        {under}
       </View>
     </PlainCard>
   );
@@ -344,6 +409,7 @@ const styles = StyleSheet.create({
     gap: WAY_GAP,
     paddingVertical: 4,
   },
+  wayMarked: { flexDirection: 'row', alignItems: 'center' },
   wayPaste: { minHeight: 48, flexWrap: 'wrap', paddingTop: 0 },
   wayGlyph: { alignItems: 'center' },
   wayWords: { flexGrow: 1, flexShrink: 1 },

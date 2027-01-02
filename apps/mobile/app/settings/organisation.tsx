@@ -2,7 +2,7 @@ import { type OrganisationMember } from '@soirely/api-client';
 import { confirmWith, keptBackBy, roleHolds, roleName } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, type ViewInstance } from 'react-native';
+import { type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -191,7 +191,7 @@ function Organisation() {
       top="scrolls"
       listUnderTabs
       offline={stale}
-      anchorOfflineRows={anchorsUnderBand(Platform.OS, kind, true)}
+      anchorOfflineRows={anchorsUnderBand(kind, true)}
       titleRefresh={alone ? titleRefresh : undefined}
       titleRef={alone ? title : undefined}
       title={alone ? heading : t('settings.title')}

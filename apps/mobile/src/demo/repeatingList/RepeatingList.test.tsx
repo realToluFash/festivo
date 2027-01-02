@@ -3,6 +3,7 @@ import { type ComponentProps, act, useState } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { shell } from '../addingGuests/drawnForTests.tsx';
 import { RepeatingList } from './RepeatingList.tsx';
 import { type Host, LIST_WORDS, type ListDraft, draftOf, removedAt } from './repeatingListRules.ts';
 
@@ -207,4 +208,20 @@ it('stands without a heading where its page has said what it is', () => {
   expect(host.querySelector('[role="header"]')).toBeNull();
   draw(THREE, { heading: 'Hosted by' });
   expect(says()).toContain('Hosted by');
+});
+
+it('calls a row’s removal by its own words where it is given them', () => {
+  draw(THREE, { removeLabel: () => 'Remove Nadia Bello’s guest' });
+  expect(at('row.0.remove')?.getAttribute('aria-label')).toBe('Remove Nadia Bello’s guest');
+  expect(at('row.0.swipeRemove')?.getAttribute('aria-label')).toBe('Remove Nadia Bello’s guest');
+});
+
+it('gives Undo a line of its own at the largest text', () => {
+  const removed = removedAt(THREE, 2, 'Chief Obi');
+  draw(removed);
+  expect(at('undo')?.getAttribute('data-in-row')).toBe('true');
+  shell.stacked = true;
+  draw(removed);
+  expect(at('undo')?.getAttribute('data-in-row')).toBe('false');
+  shell.stacked = false;
 });

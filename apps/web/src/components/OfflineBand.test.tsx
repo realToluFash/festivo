@@ -414,6 +414,8 @@ describe('the offline band (sc-22586)', () => {
     });
 
     it("an event's Try again whose dates answer after the event reloads no feed (sc-146314)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 9, 26, 20, 9, 30));
       signedIn();
       const state = { soirely: 'answers' as Soirely, name: 'Adaeze and Tunde' };
       let dates = 'Save the date sent';

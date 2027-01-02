@@ -17,3 +17,7 @@
 ###> lexik/jwt-authentication-bundle ###
 /config/jwt/*.pem
 ###< lexik/jwt-authentication-bundle ###
+
+# Venues' own floor plans, fetched by evaluations/floor_plan/fetch.py and not ours to publish (sc-3996).
+/evaluations/floor_plan/*.pdf
+/evaluations/floor_plan/*.jpg

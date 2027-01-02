@@ -178,6 +178,15 @@ final class AnthropicAssistantTest extends TestCase
     }
 
     #[Test]
+    public function anAnswerCountsTheTokensSpentThinkingWithinItsOutput(): void
+    {
+        $tokens = $this->chat('text', withTools: false)->tokens;
+
+        self::assertSame([84, 60], [$tokens->output, $tokens->thinking]);
+        self::assertSame(0, $this->chat('one_call', withTools: true)->tokens->thinking);
+    }
+
+    #[Test]
     public function aStreamedAnswerWritesItsTextAsItArrivesAndCountsItsTokens(): void
     {
         $writer = new CollectingWriter();

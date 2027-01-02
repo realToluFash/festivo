@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { startOf } from '../assistant/assistantModel.ts';
@@ -15,7 +14,9 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
+import { RootBack } from '../overviewStages/RootBack.tsx';
 import { useBehind } from '../overviewStages/useBehind.ts';
+import { useStageBell } from '../overviewStages/useStageBell.tsx';
 import { BOARD, jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { withStatus } from '../bandFit.ts';
@@ -42,6 +43,8 @@ export interface FrameProps {
   offlineAsOf: string | null;
   /** The list behind a guest's page on a phone or an upright iPad: the bar's way back names it. */
   backToList: (() => void) | null;
+  /** What is open beside the list, which the swipe and Android's Back close before they leave the event. */
+  closes?: (() => void) | null;
   /** Something stands over the whole list, and Android's Back is its own. */
   covered: boolean;
   /** Add guest in the top bar of an iPad, for a member who may add. */
@@ -71,6 +74,7 @@ function Framed({
   now,
   offlineAsOf,
   backToList,
+  closes = null,
   covered,
   onAdd,
   addSunk,
@@ -89,7 +93,8 @@ function Framed({
   const side = sideOf(layout);
   useReadOut(offlineAsOf == null ? null : offlineWords(offlineAsOf));
   const behind = useBehind();
-  useSystemBack(!covered, backToList ?? behind.onPress);
+  const { bellRef, onBell, place: bellPlace, covered: bellOver } = useStageBell(shown.id);
+  const onBack = bellOver ?? backToList ?? closes ?? behind.onPress;
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
     else onElse(AREA_WORDS[area]);
@@ -176,7 +181,8 @@ function Framed({
               dots
             )}
             <Pressable
-              onPress={() => onElse(WORDS.bell)}
+              ref={bellRef}
+              onPress={onBell}
               style={({ pressed }) => [styles.round, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={WORDS.bell}
@@ -216,33 +222,45 @@ function Framed({
           />
         </>
       )}
+      {bellPlace}
     </View>
   );
   const page = <PhoneFoot tall={phone ? FOOT_FADE : null}>{drawn}</PhoneFoot>;
 
-  if (phone) return page;
+  const rootBack = <RootBack active={!covered} onBack={onBack} />;
+
+  if (phone)
+    return (
+      <>
+        {page}
+        {rootBack}
+      </>
+    );
 
   return (
-    <Landscape
-      column={null}
-      uprightTop={
-        landscape ? undefined : <View style={[styles.statusRoom, { height: insets.top }]} />
-      }
-      sidebar={
-        <EventSidebar
-          event={shown}
-          now={now}
-          area="guests"
-          onArea={onArea}
-          badge={null}
-          without={undefined}
-          loading={false}
-          behind={behind}
-        />
-      }
-    >
-      {page}
-    </Landscape>
+    <>
+      <Landscape
+        column={null}
+        uprightTop={
+          landscape ? undefined : <View style={[styles.statusRoom, { height: insets.top }]} />
+        }
+        sidebar={
+          <EventSidebar
+            event={shown}
+            now={now}
+            area="guests"
+            onArea={onArea}
+            badge={null}
+            without={undefined}
+            loading={false}
+            behind={behind}
+          />
+        }
+      >
+        {page}
+      </Landscape>
+      {rootBack}
+    </>
   );
 }
 

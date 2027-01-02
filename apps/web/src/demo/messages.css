@@ -74,9 +74,9 @@
   cursor: default;
 }
 
-.mg-title {
-  flex: 1;
-  margin: 0;
+.mg .mg-title {
+  flex: 0 1 auto;
+  margin: 0 auto 0 0;
   font: 700 26px/1.12 var(--fontFamily);
   letter-spacing: -0.02em;
 }
@@ -1129,6 +1129,10 @@
   display: contents;
 }
 
+.mg .mg-title ~ .ap-top {
+  margin-left: 0;
+}
+
 /* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
 .mg-to-row .ap-button-line {
   flex-basis: 100%;
@@ -2118,6 +2122,12 @@
 .mg h1:focus,
 .mg [tabindex='-1']:focus {
   outline: none;
+}
+
+.mg :is(.mg-title, .am-heading):focus-visible {
+  border-radius: var(--radiusField);
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 4px;
 }
 
 .mg .mg-bubble[tabindex='-1']:focus-visible {

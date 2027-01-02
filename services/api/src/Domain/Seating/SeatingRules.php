@@ -142,6 +142,26 @@ final readonly class SeatingRules
     }
 
     /**
+     * The first default name no table has.
+     *
+     * @param list<string> $takenKeys
+     *
+     * @return array{name: string, nameKey: string}
+     */
+    public function nextTableName(array $takenKeys): array
+    {
+        $n = 1;
+
+        do {
+            $name = $this->translator->trans('seating.table_default_name', ['{n}' => $n]);
+            $key = NameNormaliser::key($name);
+            ++$n;
+        } while (Iter\contains($takenKeys, $key));
+
+        return ['name' => $name, 'nameKey' => $key];
+    }
+
+    /**
      * Each refusal beside its own field: seats 1 to 30, sizes 40 cm to 10 m, ends 0 to the seats, a long table turned in 15° steps, wheelchair spaces on usable chairs of a table that has chairs.
      *
      * @param list<int> $unusableSeats
@@ -240,18 +260,18 @@ final readonly class SeatingRules
         return '' === $name ? null : $name;
     }
 
-    /** Each refusal beside its own field: each side from 30 cm to the room's, turned in 15° steps. */
-    public function featureLayout(int $widthCm, int $lengthCm, int $rotation, SeatingPlan $plan, MeasurementSystem $system): void
+    /** Each refusal beside its own field: each side from 30 cm to the most given, turned in 15° steps. */
+    public function featureLayout(int $widthCm, int $lengthCm, int $rotation, int $widestCm, int $longestCm, MeasurementSystem $system): void
     {
         $violations = [];
         $sides = [
-            'widthCm' => [$widthCm, $plan->getWidthCm(), 'validation.seating_feature_width_between'],
-            'lengthCm' => [$lengthCm, $plan->getLengthCm(), 'validation.seating_feature_length_between'],
+            'widthCm' => [$widthCm, $widestCm, 'validation.seating_feature_width_between'],
+            'lengthCm' => [$lengthCm, $longestCm, 'validation.seating_feature_length_between'],
         ];
 
-        foreach ($sides as $path => [$side, $room, $key]) {
-            if ($side < SeatingFeature::SIZE_MINIMUM_CM || $side > $room) {
-                [$smallest, $largest] = $system->writtenWithin(SeatingFeature::SIZE_MINIMUM_CM, $room, $this->translator->getLocale());
+        foreach ($sides as $path => [$side, $most, $key]) {
+            if ($side < SeatingFeature::SIZE_MINIMUM_CM || $side > $most) {
+                [$smallest, $largest] = $system->writtenWithin(SeatingFeature::SIZE_MINIMUM_CM, $most, $this->translator->getLocale());
                 $violations[] = $this->violation($path, $key, ['{min}' => $smallest, '{max}' => $largest]);
             }
         }

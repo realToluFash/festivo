@@ -225,6 +225,7 @@ import {
   type UnconfirmedState,
   isUnconfirmedState,
   opensHeld,
+  followUpRowIn,
   unconfirmedOf,
   unconfirmedRow,
   unconfirmedShown,
@@ -240,6 +241,7 @@ import {
   accessGone,
   afterReopen,
   answerLost,
+  closedUnread,
   isUnsureSendState,
   lookTicked,
   lookedUp,
@@ -249,6 +251,22 @@ import {
   unsureLine,
   unsureSendDraft,
 } from './UnsureSend.ts';
+import {
+  SLOW_COUNTDOWN_STATES,
+  type Slow,
+  type SlowCountdownState,
+  isSlowCountdownState,
+  slowCountdownDraft,
+  slowSettled,
+} from './SlowCountdown.ts';
+import {
+  UNSURE_FOLLOW_STATES,
+  type UnsureFollowState,
+  besideSettled,
+  followReopened,
+  isUnsureFollowState,
+  unsureFollowDraft,
+} from './UnsureFollow.ts';
 import { attemptChannels } from './attemptChannels.ts';
 import {
   type ScheduleGoes,
@@ -406,6 +424,8 @@ export const MESSAGES_STATES = [
   ...FOLLOW_NOBODY_STATES,
   ...RECEIPT_STATES,
   ...UNSURE_SEND_STATES,
+  ...UNSURE_FOLLOW_STATES,
+  ...SLOW_COUNTDOWN_STATES,
   ...UNSURE_SCHEDULE_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
@@ -555,6 +575,8 @@ export interface Draft {
   /** sc-203546: Soirely's answer to the next Send is lost, and what a Check status then finds. */
   loses?: SendFinds | undefined;
   losesIn?: Language | undefined;
+  /** sc-224837: how long the demo holds the next Send or Check status, and what it then comes to. */
+  slow?: Slow | undefined;
   /** The language of a refusal Check status found; a refusal straight from Send is in English. */
   refusedIn?: Language | undefined;
   /** sc-203546: the app cannot tell whether Soirely accepted this Send; nothing sends it again until it can. */
@@ -637,7 +659,7 @@ function keptTicked(kept: Kept): Kept {
       !holding(draft) &&
       draft.cancelled);
 
-  return { ...kept, earlier: kept.earlier.map(tickDraft), draft, ...(away ? { away } : {}) };
+  return { ...kept, earlier: kept.earlier.map(tickEarlier), draft, ...(away ? { away } : {}) };
 }
 
 type DraftMarks = Pick<
@@ -960,6 +982,15 @@ export function followChip(draft: Draft): string {
   const words = audienceWords(audience, groups);
 
   return count === 0 ? words : countKept(words, count);
+}
+
+/** sc-221370: a follow-up that matched nobody names the first message's audience with no count, since none is left. */
+export function matchedNobody(draft: Draft): boolean {
+  return draft.outcome === 'nobody';
+}
+
+export function followChipLeft(draft: Draft): string {
+  return matchedNobody(draft) ? TO_WORD[draft.to] : followChip(draft);
 }
 
 /** A thread that follows up what it already sent: its To is locked. */
@@ -1395,6 +1426,50 @@ function unsureSendStart(state: UnsureSendState): Messages {
   return opensReopened(state) ? reopenedApp(atCheck) : atCheck;
 }
 
+/** sc-221370: a follow-up at its check under the message it follows up, its Send unanswered, unconfirmed or offline. */
+function unsureFollowStart(state: UnsureFollowState): Messages {
+  const check: Draft = {
+    ...sampleDraft('check'),
+    subject: '',
+    body: FOLLOW_UP,
+    channels: { email: true, sms: true, wa: false },
+    time: '10:05',
+    seen: 12,
+    results: followUpResults('10:05', '10:06'),
+  };
+  const gates: Draft = {
+    ...sampleDraft('countdown'),
+    subject: '',
+    body: GATES,
+    time: '10:04',
+    seconds: 4,
+    answerIn: ANSWER_SECONDS + 1,
+  };
+  const first: Draft = { ...sampleDraft('sent'), seen: 41 };
+  const atCheck: Messages = {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: {
+      ...NEW_THREAD,
+      earlier: state === 'followUnsureBeside' ? [first, gates] : [first],
+    },
+    ...(state === 'followUnsureQuiet' ? { clock: QUIET_NOW } : {}),
+    draft: unsureFollowDraft(state, check, ANSWER_SECONDS),
+  };
+
+  return followReopened(state) ? reopenedApp(atCheck) : atCheck;
+}
+
+/** sc-224837: a New message at its check, or unconfirmed, its countdown slow to be confirmed. */
+function slowCountdownStart(state: SlowCountdownState): Messages {
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: NEW_THREAD,
+    draft: slowCountdownDraft(state, sampleDraft('check')),
+  };
+}
+
 /** sc-219202: a New message at its check, its Schedule's answer lost or its phone offline. */
 function unsureScheduleStart(state: UnsureScheduleState): Messages {
   const { draft, when, reopened } = unsureScheduleOpens(
@@ -1421,7 +1496,11 @@ export function reopenedApp(m: Messages): Messages {
     ...parked,
     open: null,
     when: false,
-    kept: parked.kept.map((kept) => ({ ...kept, draft: afterReopen(kept.draft) })),
+    kept: parked.kept.map((kept) => ({
+      ...kept,
+      earlier: kept.earlier.map(afterReopen),
+      draft: afterReopen(kept.draft),
+    })),
   };
 }
 
@@ -1692,7 +1771,9 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isUnconfirmedState(state)) return unconfirmedStart(state);
   if (isReceiptState(state)) return receiptStart(state);
   if (isUnsureSendState(state)) return unsureSendStart(state);
+  if (isUnsureFollowState(state)) return unsureFollowStart(state);
   if (isUnsureScheduleState(state)) return unsureScheduleStart(state);
+  if (isSlowCountdownState(state)) return slowCountdownStart(state);
   if (state === 'numbersNotLoaded')
     return reduce(
       { ...startOf('write', wide), changeRow: START_ROW, preview: OFFLINE_PREVIEW },
@@ -2156,6 +2237,7 @@ export type Action =
   | { type: 'retryEarlier'; index: number }
   | { type: 'answeredEarlier'; index: number }
   | { type: 'cancelEarlier'; index: number }
+  | { type: 'checkEarlier'; index: number }
   | { type: 'when'; open: boolean }
   | { type: 'schedule'; at: Moment }
   | { type: 'editScheduled' }
@@ -2255,6 +2337,11 @@ export function answering(draft: Draft): boolean {
   return draft.step === 'check' && draft.going === 'waiting';
 }
 
+/** sc-224837: an immediate Send on its way, which Soirely has neither confirmed nor refused. */
+export function sendWaits(draft: Draft): boolean {
+  return answering(draft) && draft.chosen == null;
+}
+
 /** The message under the check is not to be changed or sent: its Send is unanswered, or unconfirmed (sc-203546). */
 export function heldAtCheck(draft: Draft): boolean {
   return answering(draft) || sendUnsure(draft);
@@ -2275,7 +2362,7 @@ export function tickDraft(draft: Draft): Draft {
   if (looking(draft))
     return draft.unsure?.at != null
       ? scheduleLookTicked(draft, draft.unsure)
-      : lookTicked(draft, DAYS.today);
+      : lookTicked(draft, DAYS.today, SENDING_SECONDS);
   if (draft.unconfirmed != null) {
     if (!holding(draft)) return unconfirmedTicked(draft);
     const left = (draft.answerIn ?? 1) - 1;
@@ -2287,19 +2374,21 @@ export function tickDraft(draft: Draft): Draft {
     if (left > 0) return { ...draft, answerIn: left };
     if (scheduleWaits(draft)) return scheduleLost(draft);
     if (answering(draft) && draft.loses != null) return answerLost(answered(draft), draft.loses);
+    if (answering(draft) && draft.slow?.finds === 'unread') return closedUnread(answered(draft));
     const { without: _without, ...going } = answered(draft);
 
     return answering(draft)
-      ? {
-          ...going,
-          channels: attemptChannels(draft),
-          step: 'countdown',
-          seconds: COUNTDOWN_SECONDS,
-          cancelled: false,
-          at: null,
-          time: NOW,
-          ...(draft.cannotText == null ? {} : { cannotText: closedNow(draft.cannotText) }),
-        }
+      ? slowSettled(
+          {
+            ...going,
+            channels: attemptChannels(draft),
+            cancelled: false,
+            at: null,
+            time: NOW,
+            ...(draft.cannotText == null ? {} : { cannotText: closedNow(draft.cannotText) }),
+          },
+          { seconds: COUNTDOWN_SECONDS, sendingSeconds: SENDING_SECONDS },
+        )
       : { ...answered(draft), step: 'write', cancelled: true };
   }
   if (draft.step === 'countdown') {
@@ -2321,6 +2410,10 @@ export function tickDraft(draft: Draft): Draft {
       : { ...draft, wait: draft.wait - 1 };
 
   return draft;
+}
+
+function tickEarlier(draft: Draft): Draft {
+  return besideSettled(draft, tickDraft(draft));
 }
 
 /** sc-219202: When it goes stays open while its Schedule waits, and closes once the answer is given up on. */
@@ -2406,9 +2499,10 @@ function answeredEarlier(m: Messages, index: number): Messages {
 function backFromEarlier(m: Messages): Messages {
   const back = m.thread?.earlier.find((one) => one.step === 'write' && one.cancelled);
   if (m.thread == null || m.draft == null || back == null) return m;
-  if (heldAtCheck(m.draft)) return m;
+  const unsureSend = sendUnsure(m.draft) && m.draft.unsure?.at == null;
+  if (heldAtCheck(m.draft) && !unsureSend) return m;
   const earlier = m.thread.earlier.filter((one) => one !== back);
-  if (writing(m.draft)) {
+  if (writing(m.draft) && !unsureSend) {
     const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
     const failed = failedBefore(m.draft);
 
@@ -2983,7 +3077,7 @@ export function reduce(m: Messages, action: Action): Messages {
           ? {
               ...draft,
               going: 'waiting',
-              answerIn: ANSWER_SECONDS,
+              answerIn: draft.slow?.seconds ?? ANSWER_SECONDS,
               chosen: undefined,
               without: action.without,
               notCancelled: undefined,
@@ -2997,9 +3091,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'checkStatus':
       return withDraft(m, lookedUp);
     case 'tick':
-      if (
-        [m.draft, ...m.kept.map((kept) => kept.draft)].some((one) => one != null && accessGone(one))
-      )
+      if (everyDraft(m).some((one) => one != null && accessGone(one)))
         return { ...m, forbidden: true, open: null, thread: null, draft: null, kept: [] };
       if (
         lastGoesAt(m, 'check') &&
@@ -3012,7 +3104,7 @@ export function reduce(m: Messages, action: Action): Messages {
         ...sendingWith(m, sheetClosed(m, withDraft(m, tickDraft))),
         ...(m.thread == null
           ? {}
-          : { thread: { ...m.thread, earlier: m.thread.earlier.map(tickDraft) } }),
+          : { thread: { ...m.thread, earlier: m.thread.earlier.map(tickEarlier) } }),
         kept: m.kept.map(keptTicked),
       });
     case 'retryEarlier':
@@ -3023,6 +3115,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return earlierAt(m, action.index, (one) =>
         one.step === 'countdown' && !holding(one) ? { ...one, answerIn: ANSWER_SECONDS } : one,
       );
+    case 'checkEarlier':
+      return earlierAt(m, action.index, lookedUp);
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
         draft.step === 'countdown' && !holding(draft) && draft.unconfirmed == null
@@ -4032,13 +4126,21 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
   const result = resultOf(draft);
   if (draft.step === 'cancelled')
     return say.cancelledRow(draft.cancelledBy ?? READER, draft.cancelledAt ?? CANCELLED_AT);
-  if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
+  const followUp = (thread?.earlier.length ?? 0) > 0;
+  if (draft.outcome === 'nobody') {
+    const line = sayNobody.row(draft.at?.time ?? '');
+
+    return followUp ? say.followUpRow(line) : line;
+  }
   if (draft.at != null)
     return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
-  const followUp = (thread?.earlier.length ?? 0) > 0;
   if (draft.unconfirmed != null && unconfirmedShown(draft))
     return unconfirmedRow(draft.unconfirmed, followUp);
-  if (draft.unsure != null && sendUnsure(draft)) return unsureLine(draft.unsure);
+  if (draft.unsure != null && sendUnsure(draft)) {
+    const words = unsureLine(draft.unsure);
+
+    return followUp ? followUpRowIn(draft.unsure.language, words) : words;
+  }
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
@@ -4052,7 +4154,9 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       default:
         return thread != null && showsLatestSent(draft, thread)
           ? latestSentLine(thread, locale)
-          : say.notSentYet(toWordsOf(draft));
+          : sendWaits(draft)
+            ? W.sendWaiting
+            : say.notSentYet(toWordsOf(draft));
     }
   })();
 
@@ -4068,7 +4172,8 @@ function showsLatestSent(draft: Draft, thread: Thread): boolean {
     writing(draft) &&
     draft.at == null &&
     draft.outcome == null &&
-    !(draft.unconfirmed != null && unconfirmedShown(draft))
+    !(draft.unconfirmed != null && unconfirmedShown(draft)) &&
+    !sendUnsure(draft)
   );
 }
 

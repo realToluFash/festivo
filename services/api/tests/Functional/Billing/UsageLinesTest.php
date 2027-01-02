@@ -92,7 +92,7 @@ final class UsageLinesTest extends ApiTestCase
     public static function eachLineOnEachRow(): iterable
     {
         foreach ([UsageKind::Sms, UsageKind::WhatsApp] as $kind) {
-            foreach (UsageLine::cases() as $line) {
+            foreach (Vec\filter(UsageLine::cases(), static fn (UsageLine $line): bool => $line->isMessage()) as $line) {
                 yield $kind->value . ' ' . $line->value => [$kind, $line];
             }
         }

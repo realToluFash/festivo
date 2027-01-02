@@ -50,6 +50,26 @@ const moment = (events: ListedEvent[], now = NOW) =>
   todayMoment({ events, at: AT }, now, LONDON, 'Folake', i18n.t);
 
 describe('todayMoment', () => {
+  it("says a live event's own day when the reader's date has moved on (sc-226967)", () => {
+    const gala = event('Gala', {
+      phase: 'happening_now',
+      startsAt: '2027-01-01T00:05:00Z',
+      endsAt: '2027-01-01T23:55:00Z',
+      dayCount: 1,
+    });
+    const now = new Date('2027-01-01T23:21:00Z');
+    const day = todayMoment(
+      { events: [gala], at: now },
+      now,
+      { timeZone: 'Africa/Lagos', locale: 'en-GB' },
+      'Folake',
+      i18n.t,
+    );
+
+    expect(day.now?.live).toBe('Day 1 of 1 · The Landmark');
+    expect(day.events[0]).toMatchObject({ count: 'Day 1 of 1', live: true });
+  });
+
   it('a planning day greets, names the next event, and has nothing waiting on a source it lacks', () => {
     const plan = moment([event('Wedding'), event('Draft', { status: 'draft', phase: 'draft' })]);
 

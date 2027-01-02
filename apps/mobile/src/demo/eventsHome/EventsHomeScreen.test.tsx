@@ -31,6 +31,8 @@ const page = vi.hoisted(() => ({
     role: string;
   } | null,
   went: [] as (number | 'end')[],
+  content: null as object | null,
+  nodes: new Map<string, object>(),
   laid: {} as Record<string, (event: object) => void>,
   laidOut: new WeakMap<Element, (event: object) => void>(),
   scroll: (_event: Scrolled) => undefined as void,
@@ -193,6 +195,7 @@ vi.mock('../phoneFoot.tsx', () => ({
     useImperativeHandle(ref, () => ({
       scrollTo: ({ y }: { y: number }) => page.went.push(y),
       scrollToEnd: () => page.went.push('end'),
+      getInnerViewRef: () => page.content,
       getNativeScrollRef: () => null,
     }));
     page.scroll = onScroll;
@@ -278,7 +281,7 @@ vi.mock('./eventsPlaces.ts', () => ({
     page.asListed = asListed;
 
     return {
-      nodes: new Map(),
+      nodes: page.nodes,
       from: () => () => undefined,
       event: page.opened,
       replies: page.opened,
@@ -323,6 +326,8 @@ beforeEach(() => {
     width: 375,
     place: { id: 'org-ire-events', name: 'Ire Events', role: 'Owner' },
     went: [],
+    content: null,
+    nodes: new Map(),
     laid: {},
     pull: undefined,
     said: [],
@@ -339,6 +344,41 @@ afterEach(() => {
   act(() => root.unmount());
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('where a state opens (sc-204075)', () => {
+  const at = (top: () => number) => ({
+    measureInWindow: (then: (x: number, y: number, wide: number, tall: number) => void) =>
+      then(0, top(), 335, 200),
+  });
+
+  it('follows its row while the page settles, whatever scroll it has told of, and then leaves it', () => {
+    let [went, down] = [0, 640];
+    page.content = at(() => 103 - went);
+    page.nodes.set(
+      'event.evt-halden-dinner-1',
+      at(() => 103 + down - went),
+    );
+    draw('countKeptAtOne');
+    wait(250);
+    const first = Number(page.went.at(-1));
+    expect(first).toBeGreaterThan(600);
+    expect(first).toBeLessThanOrEqual(640);
+
+    went = 300;
+    wait(250);
+    expect(page.went.at(-1)).toBe(first);
+
+    down = 690;
+    wait(250);
+    expect(page.went.at(-1)).toBe(first + 50);
+
+    wait(1000);
+    const times = page.went.length;
+    down = 800;
+    wait(3000);
+    expect(page.went).toHaveLength(times);
+  });
 });
 
 describe('the tabs of Events (sc-204075)', () => {
@@ -533,6 +573,22 @@ describe('Events with no connection (sc-204075)', () => {
     expect(drawn('band')).toBeNull();
     expect(page.focused).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['countKept', '41 of 52 arrived'],
+    ['countNotRead', '38 of 52 arrived'],
+  ] as const)(
+    'has the newer count an event read on its own page, where the list is not old (%s, EL-05)',
+    (state, count) => {
+      draw(state);
+      expect(box.textContent).not.toContain(count);
+      page.read = ['evt-halden-dinner-1'];
+      draw(state);
+
+      expect(box.textContent).toContain(count);
+      expect(drawn('cue.evt-halden-dinner-1.old')).toBeNull();
+    },
+  );
 
   it('is read again by a pull too, which leaves the focus alone', () => {
     draw('offlineTwo');

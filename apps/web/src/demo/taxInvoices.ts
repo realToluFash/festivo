@@ -25,6 +25,9 @@ export const TI_STATES = [
   'invoices-orgs',
   'invoices-kinds',
   'invoices-contract-cancelled',
+  'invoices-contract-ended',
+  'invoices-contract-ended-unsold',
+  'invoices-contract-settled',
   'invoices-more-failed',
 ] as const;
 
@@ -288,6 +291,26 @@ const CONTRACT_CANCELLED_INVOICES: readonly Invoice[] = [
   },
 ];
 
+/** sc-222725: the contract ended on 2 Nov 2026 with its last invoice unpaid, and the organisation is on Free. */
+const CONTRACT_ENDED_INVOICES: readonly Invoice[] = [
+  {
+    number: 'SOI-2026-0152',
+    date: '2026-10-02',
+    what: { kind: 'contract' },
+    amount: 2490,
+    currency: 'USD',
+    status: 'due',
+  },
+  {
+    number: 'SOI-2025-0121',
+    date: '2025-11-02',
+    what: { kind: 'contract' },
+    amount: 2490,
+    currency: 'USD',
+    status: 'paid',
+  },
+];
+
 const ALL_PAID: readonly Invoice[] = monthsBack('2026-11', 5).map((date, at) =>
   monthly(date, 140 - at),
 );
@@ -338,6 +361,16 @@ const NONE: TiStart = {
   readsOnly: false,
 };
 
+/** The same page once every Due invoice is paid. */
+export function settledFrom(start: TiStart): TiStart {
+  return {
+    ...start,
+    invoices: start.invoices.map((one) =>
+      one.status === 'due' ? { ...one, status: 'paid' } : one,
+    ),
+  };
+}
+
 export function tiStartOf(state: TiState): TiStart {
   const added = { ...NONE, tax: ADDED };
   switch (state) {
@@ -379,6 +412,14 @@ export function tiStartOf(state: TiState): TiStart {
       return { ...added, invoices: KINDS_INVOICES };
     case 'invoices-contract-cancelled':
       return { ...added, invoices: CONTRACT_CANCELLED_INVOICES };
+    case 'invoices-contract-ended':
+    case 'invoices-contract-ended-unsold':
+      return { ...added, invoices: CONTRACT_ENDED_INVOICES };
+    case 'invoices-contract-settled':
+      return {
+        ...added,
+        invoices: CONTRACT_ENDED_INVOICES.map((one) => ({ ...one, status: 'paid' })),
+      };
     case 'invoices-more-failed':
       return { ...added, moreFails: true };
     case 'tax-none':
@@ -511,6 +552,26 @@ export const TI_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at(
         'invoices-contract-cancelled',
         'A card renewal cancelled for a contract: Cancelled, no Pay now (sc-174735)',
+      ),
+      at(
+        'invoices-contract-ended',
+        'Enterprise ended, its invoice Due: arrived from Invoices and payments (sc-222725)',
+        '#invoices-and-payments',
+      ),
+      at(
+        'invoices-contract-ended',
+        'The same page, arrived from Compare plans (sc-222725)',
+        '&plans=compare',
+      ),
+      at(
+        'invoices-contract-ended-unsold',
+        'The same where plans are not sold (sc-222725)',
+        '#invoices-and-payments',
+      ),
+      at(
+        'invoices-contract-settled',
+        'Enterprise ended and its invoice Paid: no longer read-only (sc-223490)',
+        '#invoices-and-payments',
       ),
       at('invoices-more-failed', 'Show more’s next page did not load, then loads on a retry'),
     ],

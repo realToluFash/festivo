@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ApiError, type CheckIn } from '@soirely/api-client';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +28,9 @@ const device = vi.hoisted(() => ({
   reader: false,
   large: true,
   permission: 'granted',
+  answer: undefined as string | undefined,
+  ask: vi.fn(),
+  resume: undefined as ((state: string) => void) | undefined,
   scan: undefined as Scan | undefined,
   refused: 0,
   kept: new Map<string, string>(),
@@ -92,6 +95,12 @@ vi.mock('react-native', () => {
     );
   };
   return {
+    AppState: {
+      addEventListener: (_: string, heard: (state: string) => void) => {
+        device.resume = heard;
+        return { remove: () => undefined };
+      },
+    },
     Linking: { openSettings: device.openSettings },
     Platform: {
       get OS() {
@@ -121,12 +130,19 @@ vi.mock('expo-crypto', () => ({
 vi.mock('expo-camera', () => ({
   CameraView: ({ onBarcodeScanned }: { onBarcodeScanned?: Scan }) => {
     device.scan = onBarcodeScanned;
-    return null;
+    return <div data-testid="camera" />;
   },
-  useCameraPermissions: () => [
-    { status: device.permission, granted: device.permission === 'granted' },
-    vi.fn(),
-  ],
+  useCameraPermissions: () => {
+    const now = () => ({ status: device.permission, granted: device.permission === 'granted' });
+    const [permission, setPermission] = useState(now);
+    const read = async () => setPermission(now());
+    const ask = async () => {
+      await device.ask();
+      device.permission = device.answer ?? device.permission;
+      await read();
+    };
+    return [permission, ask, read];
+  },
 }));
 vi.mock('./CheckInView.tsx', () => ({
   ArrivedButton: ({ under, onPress }: { under: boolean; onPress: () => void }) => (
@@ -237,6 +253,7 @@ beforeEach(() => {
   device.large = true;
   device.refused = 0;
   device.permission = 'granted';
+  device.answer = undefined;
   device.kept.clear();
   device.laid.clear();
   device.sized.clear();
@@ -380,7 +397,8 @@ describe('Scan a code at the accessibility text sizes (sc-213380)', () => {
     expect(onSearch).toHaveBeenCalledOnce();
 
     device.permission = 'denied';
-    await open('tabletPortrait');
+    await act(async () => device.resume!('active'));
+    await settle();
     expect(at('scan.searchByName')!.dataset.grows).toBe('true');
     expect(at('scan.openSettings')!.dataset.grows).toBe('true');
     await tap('scan.openSettings');
@@ -437,5 +455,82 @@ describe('the panel beside the camera on an Android tablet on its side (sc-22252
     await measure(800, 500);
 
     expect(scrolls()).toBe('true');
+  });
+});
+
+describe('camera access that changes (sc-225423)', () => {
+  const comeBack = async (permission: string) => {
+    device.permission = permission;
+    await act(async () => device.resume!('background'));
+    await act(async () => device.resume!('active'));
+    await settle();
+  };
+
+  beforeEach(() => {
+    device.os = 'android';
+    device.large = false;
+  });
+
+  it.each(['phone', 'tabletPortrait', 'tabletLandscape'] as const)(
+    'asks once for an expired or a first grant on %s, then opens the camera',
+    async (kind) => {
+      device.permission = kind === 'phone' ? 'undetermined' : 'denied';
+      device.answer = 'granted';
+      await open(kind);
+
+      expect(device.ask).toHaveBeenCalledOnce();
+      expect(at('camera')).not.toBeNull();
+      expect(at('scan.openSettings')).toBeNull();
+    },
+  );
+
+  it('holds the refusal back while the prompt is open, and never asks again behind it', async () => {
+    let refuse = () => {};
+    device.ask.mockReturnValue(new Promise<void>((resolve) => (refuse = resolve)));
+    device.permission = 'denied';
+    await open('phone');
+    expect(device.ask).toHaveBeenCalledOnce();
+    expect(at('scan.openSettings')).toBeNull();
+
+    await act(async () => refuse());
+    await settle();
+    expect(at('scan.openSettings')).not.toBeNull();
+
+    await comeBack('denied');
+    expect(at('scan.openSettings')).not.toBeNull();
+    expect(at('scan.searchByName')).not.toBeNull();
+    expect(device.ask).toHaveBeenCalledOnce();
+  });
+
+  it('opens the camera on the way back from Settings, and reads a code', async () => {
+    device.permission = 'denied';
+    await open('phone');
+    expect(at('camera')).toBeNull();
+
+    await comeBack('granted');
+    expect(at('camera')).not.toBeNull();
+    expect(at('scan.openSettings')).toBeNull();
+    await scan(CODE);
+    expect(at('scan.result.guest')).not.toBeNull();
+    expect(api.arrive).not.toHaveBeenCalled();
+    expect(device.ask).toHaveBeenCalledOnce();
+  });
+
+  it('shows the refusal without asking when access goes during the visit', async () => {
+    await open('phone');
+    await comeBack('denied');
+
+    expect(at('scan.openSettings')).not.toBeNull();
+    expect(device.ask).not.toHaveBeenCalled();
+  });
+
+  it('keeps the camera closed to staff who cannot check guests in', async () => {
+    vi.mocked(api.checkIn).mockRejectedValue(
+      new ApiError({ type: 'about:blank', title: 'Refused', status: 403 }),
+    );
+    await open('phone');
+
+    expect(at('scan.accessEnded.back')).not.toBeNull();
+    expect(at('camera')).toBeNull();
   });
 });

@@ -103,7 +103,7 @@ def tester(p, db, stories):
 
 
 DESIGN_STEPS = (
-    ("Demo Failed", "answer the design lead's findings in the demo, then send it back to review"),
+    ("Demo Failed", "answer the demo reviewer's findings in the demo, then send it back"),
     ("Design Failed", "answer the design lead's findings on the board, then send it back"),
     ("Design Passed", "build the demo, or move it to Ready For Dev when it has none to build"),
     ("In Demo", "being built: finish it, then send it to Demo Review"),
@@ -113,13 +113,27 @@ DESIGN_STEPS = (
 )
 
 
-def design_lead(p, db, stories):
+def reviewer(p, db, stories):
     waiting = sorted([s for s in stories if s["state"] in R.ROLES[p.role]["queue"]],
                      key=lambda s: s["moved_at"] or "")
     p.add(f"Waiting for your review ({len(waiting)}), longest first:", *[line(s) for s in waiting])
 
 
-def designer(p, db, stories):
+def owners_drawings(p, db, stories):
+    """The open stories the owner's design session draws, and which hold a comment for it."""
+    theirs = [s for s in ordered(stories) if R.owner_draws(s)]
+    if not theirs:
+        return
+    handled = store.handled(db)
+    asked = [f"sc-{s['id']}" for s in theirs if W.open_for("ux", s, handled)]
+    p.add("", f"The owner's design session draws {len(theirs)} more, in "
+              + ", ".join(sorted({s["epic"] or f"epic {s['epic_id']}" for s in theirs}))
+              + ": an unattended run leaves them alone.",
+          f"  [ux] comments waiting for that session: {', '.join(asked) or 'none'}")
+
+
+def designer(p, db, everything):
+    stories = [s for s in everything if not R.owner_draws(s)]
     failed = [s for s in ordered(W.queued(p.role, stories, prs=store.prs(db)))
               if s["state"] == "Failed QA"]
     if failed:
@@ -154,6 +168,7 @@ def designer(p, db, stories):
                 changed.append(story)
     if changed:
         p.add("", "AC changed since you designed them:", *[line(s) for s in changed])
+    owners_drawings(p, db, everything)
 
 
 def stuck(p, every, epics):
@@ -336,8 +351,8 @@ def ops_pick(p, db, stories):
               "leaves your queue rather than coming back each pick.")
 
 
-DIGESTS = {"pm": product_manager, "ux": designer, "uxr": design_lead,
-           "bm": business_manager, "cd": creative,
+DIGESTS = {"pm": product_manager, "ux": designer, "uxr": reviewer,
+           "demo": reviewer, "bm": business_manager, "cd": creative,
            "legal": counsel, "mkt": marketing, "studio": marketing,
            "ops": ops, **{d: developer for d in R.DEVS}, **{t: tester for t in R.TESTERS},
            **{lang: linguist for lang in R.LINGUISTS}}

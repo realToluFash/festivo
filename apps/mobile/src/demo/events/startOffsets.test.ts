@@ -2,7 +2,7 @@ import { zoneLabel } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
-import { NEW_YORK, typedFor } from './NewEventModel.ts';
+import { NEW_YORK } from './readableLabels.ts';
 import { offsetAt, zonesAtStart } from './startOffsets.ts';
 
 const at = (date: string, time: string) => ({ date, time });
@@ -20,18 +20,16 @@ describe('the event zone list at the draft start (sc-190508)', () => {
   it('takes the start’s offset across a clock change', () => {
     expect(offsetAt(NEW_YORK, at('2027-03-14', '01:30'))).toBe('-05:00');
     expect(offsetAt(NEW_YORK, at('2027-03-14', '03:30'))).toBe('-04:00');
-    expect(
-      heldZoneName(NEW_YORK, zonesAtStart(ZONE_LISTS.en, typedFor('newClockChange').start)),
-    ).toBe('New York (UTC-05:00)');
+    expect(heldZoneName(NEW_YORK, zonesAtStart(ZONE_LISTS.en, at('2027-03-14', '01:30')))).toBe(
+      'New York (UTC-05:00)',
+    );
   });
 
   it('keeps the list’s own, today’s, offset with no usable start', () => {
-    const blank = typedFor('newNoStart');
+    const blank = at('', '');
 
-    expect(zonesAtStart(ZONE_LISTS.en, blank.start)).toBe(ZONE_LISTS.en);
-    expect(heldZoneName(blank.timeZone, zonesAtStart(ZONE_LISTS.en, blank.start))).toBe(
-      'New York (UTC-05:00)',
-    );
+    expect(zonesAtStart(ZONE_LISTS.en, blank)).toBe(ZONE_LISTS.en);
+    expect(heldZoneName(NEW_YORK, zonesAtStart(ZONE_LISTS.en, blank))).toBe('New York (UTC-05:00)');
   });
 
   it('gives every row its own zone’s offset, quarter hours and the far side of the date line included', () => {

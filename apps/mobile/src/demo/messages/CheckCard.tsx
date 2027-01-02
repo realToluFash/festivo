@@ -11,12 +11,19 @@ import { TextAction } from '../../components/Summary.tsx';
 import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { BigButton } from '../../components/messages/BigButton.tsx';
 import { ChannelTick } from './Composers.tsx';
-import { UnconfirmedSend } from '../../components/messages/UnconfirmedSend.tsx';
-import { REFUSED_WORDS, UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
+import { REFUSED_WORDS } from './UnsureSend.ts';
+import { UnsureStatus } from './UnsureStatus.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import { UNSURE_SCHEDULE_WORDS, chosenShown } from './UnsureSchedule.ts';
 import type { Language } from './Unconfirmed.ts';
-import { type Draft, type Moment, dayWords, quietOf, shownCheckOf } from './MessagesModel.ts';
+import {
+  type Draft,
+  type Moment,
+  dayWords,
+  quietOf,
+  sendWaits,
+  shownCheckOf,
+} from './MessagesModel.ts';
 import { BALANCE } from './MessagesSample.ts';
 import { type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
@@ -102,6 +109,20 @@ function ChosenTime({ at, language, locale }: { at: Moment; language: Language; 
         style={[styles.line, styles.figures, styles.chosenLine]}
       >
         {line}
+      </Text>
+    </View>
+  );
+}
+
+/** sc-224837: why the check is greyed, from the press until Soirely answers. */
+function SendWaiting() {
+  return (
+    <View style={styles.chosen} testID="messages.check.waiting">
+      <View style={styles.chosenMark}>
+        <Glyph name="clock" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+      <Text size={14} weight="semibold" style={[styles.line, styles.chosenLine]}>
+        {W.sendWaiting}
       </Text>
     </View>
   );
@@ -245,14 +266,9 @@ export function CheckCard({
       )}
       {quiet != null && <QuietLine line={quiet} testID="messages.check.quiet" />}
       {chosen != null && <ChosenTime at={chosen.at} language={chosen.language} locale={locale} />}
+      {sendWaits(draft) && <SendWaiting />}
       {unsure != null ? (
-        <UnconfirmedSend
-          line={unsureLine(unsure)}
-          label={UNSURE_SEND_WORDS[unsure.language].check}
-          looking={unsure.lookIn != null}
-          statusRef={statusRef}
-          onCheck={() => onCheckStatus?.()}
-        />
+        <UnsureStatus unsure={unsure} statusRef={statusRef} onCheck={() => onCheckStatus?.()} />
       ) : (
         <View style={styles.actions}>
           <BigButton

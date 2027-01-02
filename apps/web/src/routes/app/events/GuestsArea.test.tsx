@@ -217,8 +217,14 @@ function addButton(): HTMLElement {
   return within(form()).getAllByRole('button', { name: 'Add guest' }).at(-1)!;
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 

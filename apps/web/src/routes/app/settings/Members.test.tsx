@@ -798,7 +798,8 @@ describe('a person at a desk (sc-34200)', () => {
     ).toBeDefined();
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
 
-    expect(await page().findByText('Bisi Adeyemi is now Member.')).toBeDefined();
+    const said = await page().findByText('Bisi Adeyemi is now Member.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     expect(sent.find((one) => one.line.startsWith('PATCH'))?.body).toMatchObject({
       roleId: 'role_5',
     });
@@ -845,8 +846,27 @@ describe('a person at a desk (sc-34200)', () => {
     expect(page().getByText(/^Their role is kept while they’re suspended\./)).toBeDefined();
     fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
 
-    expect(await page().findByText('Bisi Adeyemi has access again, as Admin.')).toBeDefined();
+    const said = await page().findByText('Bisi Adeyemi has access again, as Admin.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     expect(sent.some((one) => one.line.endsWith('/restore'))).toBe(true);
+  });
+
+  it('leaves one gap above Change role while the card has nothing to say (sc-225807)', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    const parts = stylesheet(import.meta.dirname, '../../../components/SettingsParts.css');
+    const empty = '.desk-card.is-person .desk-said-lines:empty';
+    const step = page().getByRole('button', { name: 'Change role' });
+
+    expect(step.previousElementSibling?.matches(empty)).toBe(true);
+    expect(cssRule('.desk-card-inner', parts)).toContain('gap: var(--spaceLg);');
+    expect(cssRule(empty, parts)).toContain('margin-top: calc(-1 * var(--spaceLg));');
   });
 
   it('wraps Remove’s whole label, its last letters held with the “…”, and leaves Suspend on one line', async () => {
@@ -1374,6 +1394,203 @@ describe('when somebody else changed their access first (sc-9549)', () => {
     expect(await page().findByText(CONFLICT)).toBeDefined();
     expect(await page().findByRole('button', { name: 'Restore access' })).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the Suspend result and the focus (sc-225951)', () => {
+  const SUSPEND = 'POST /api/orgs/org_1/members/m_bisi/suspend';
+  const SAYS = {
+    en: { open: 'Suspend…', go: 'Suspend', said: /listed under Suspended in Members/ },
+    fr: { open: 'Suspendre…', go: 'Suspendre', said: /figure dans Suspendus, sous Membres/ },
+  };
+  const result = () => document.querySelector<HTMLElement>('.desk-card.is-person .desk-said-lines');
+
+  afterEach(async () => {
+    await act(() => setLanguage('en'));
+  });
+
+  /** Suspends Bisi with the reads after it held, recording what each element that takes focus then says. */
+  async function suspending(
+    language: keyof typeof SAYS = 'en',
+    answers: Parameters<typeof answering>[0] = {},
+  ) {
+    await act(() => setLanguage(language));
+    signedIn();
+    let bisi = ACTIVE_BISI;
+    let failing = false;
+    let release = () => {};
+    let held: Promise<void> | null = null;
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': async () => {
+        await held;
+        return failing ? json({ title: 'Down', status: 500 }, 500) : json(listWith(bisi));
+      },
+      [SUSPEND]: () => {
+        bisi = SUSPENDED_BISI;
+        held = new Promise((resolve) => (release = resolve));
+        return done();
+      },
+      ...answers,
+    });
+    open();
+    await openPerson('Bisi Adeyemi');
+    fireEvent.click(page().getByRole('button', { name: SAYS[language].open }));
+    const go = within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: SAYS[language].go,
+    });
+    go.focus();
+    const focused: { onResult: boolean; text: string | null; covered: boolean }[] = [];
+    const record = ({ target }: FocusEvent) => {
+      const on = target as HTMLElement;
+      focused.push({
+        onResult: on === result(),
+        text: on.textContent,
+        covered: on.closest('[inert]') != null,
+      });
+    };
+    document.addEventListener('focusin', record);
+    fireEvent.click(go);
+    await waitFor(() => expect(sent.at(-1)?.line).toMatch(/^GET .*\/members(\/m_bisi)?$/));
+
+    return {
+      focused,
+      go,
+      sent,
+      release: () => release(),
+      fail: () => (failing = true),
+      recover: () => (failing = false),
+      restoredElsewhere: () => {
+        failing = false;
+        bisi = { ...ACTIVE_BISI };
+      },
+      stop: () => document.removeEventListener('focusin', record),
+    };
+  }
+
+  it.each(['en', 'fr'] as const)(
+    'moves the focus once, to the whole confirmation, however late the read is (%s)',
+    async (language) => {
+      const { focused, go, release, stop } = await suspending(language);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+
+      expect(screen.getByRole('alertdialog')).toBeDefined();
+      expect(document.activeElement).toBe(go);
+      expect(result()?.textContent).toBe('');
+      expect(focused).toEqual([]);
+
+      release();
+      await page().findByText(SAYS[language].said);
+      await waitFor(() => expect(document.activeElement).toBe(result()));
+      stop();
+
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(focused).toHaveLength(1);
+      expect(focused[0]).toMatchObject({ onResult: true, covered: false });
+      expect(focused[0]?.text).toMatch(SAYS[language].said);
+    },
+  );
+
+  it('still says it on a Suspended card when the read after it fails', async () => {
+    const { focused, fail, release, stop } = await suspending();
+    fail();
+    release();
+
+    await page().findByText(SAYS.en.said);
+    await waitFor(() => expect(document.activeElement).toBe(result()));
+    stop();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(focused).toHaveLength(1);
+    expect(focused[0]?.text).toMatch(SAYS.en.said);
+    expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain('Suspended');
+    expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Suspend…' })).toBeNull();
+  });
+
+  it('shows a later read that says Active, after the read after it failed', async () => {
+    const { fail, release, restoredElsewhere, stop } = await suspending();
+    fail();
+    release();
+    await page().findByText(SAYS.en.said);
+    stop();
+
+    restoredElsewhere();
+    await act(() => setLanguage('fr'));
+
+    expect(await page().findByRole('button', { name: SAYS.fr.open })).toBeDefined();
+    expect(result()?.textContent).toBe('');
+    expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain(
+      'Avec accès',
+    );
+  });
+
+  it('stays Suspended through a hand over whose read fails too', async () => {
+    let led: unknown = { events: [{ id: 'evt_owambe', title: 'Owambe' }] };
+    const { fail, recover, release, sent, stop } = await suspending('en', {
+      'GET /api/orgs/org_1/members/m_bisi/work': () => json(led),
+      'POST /api/orgs/org_1/members/m_bisi/handover': () => {
+        led = { events: [] };
+        return done();
+      },
+    });
+    fail();
+    release();
+    await page().findByText(SAYS.en.said);
+    stop();
+
+    recover();
+    fireEvent.click(await page().findByRole('button', { name: 'Hand over now' }));
+    const ask = within(
+      await screen.findByRole('alertdialog', { name: 'Hand over Bisi Adeyemi’s event?' }),
+    );
+    fail();
+    fireEvent.click(ask.getByRole('button', { name: 'Hand over' }));
+    await page().findByText('Their 1 event is now led by you.');
+    const handed = sent.findIndex((one) => one.line.endsWith('/handover'));
+    await waitFor(() =>
+      expect(sent.slice(handed).some((one) => /\/members(\/m_bisi)?$/.test(one.line))).toBe(true),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(document.querySelectorAll('.desk-glass-tags li')[1]?.textContent).toContain('Suspended');
+    expect(page().getByRole('button', { name: 'Restore access' })).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Change role' })).toBeNull();
+    expect(page().queryByRole('button', { name: 'Suspend…' })).toBeNull();
+  });
+
+  it('goes back to Active once Restore access succeeds, though every read still fails', async () => {
+    const { fail, release, stop } = await suspending('en', {
+      'POST /api/orgs/org_1/members/m_bisi/restore': done,
+    });
+    fail();
+    release();
+    await page().findByText(SAYS.en.said);
+    stop();
+
+    fireEvent.click(page().getByRole('button', { name: 'Restore access' }));
+
+    expect(await page().findByRole('button', { name: 'Change role' })).toBeDefined();
+    expect(page().queryByRole('button', { name: 'Restore access' })).toBeNull();
+  });
+
+  it('says nothing and stays Active when Suspend is cancelled', async () => {
+    signedIn();
+    const sent = answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(ACTIVE_BISI)),
+    });
+    open();
+    await openPerson('Bisi Adeyemi');
+    const opener = page().getByRole('button', { name: 'Suspend…' });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Keep/ }),
+    );
+
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(result()?.textContent).toBe('');
+    expect(sent.some((one) => one.line === SUSPEND)).toBe(false);
   });
 });
 
@@ -2734,7 +2951,8 @@ describe('handing over a departing member’s events (sc-614)', () => {
     expect(ask.getByText('Restoring Bisi Adeyemi won’t give it back.')).toBeDefined();
     fireEvent.click(ask.getByRole('button', { name: 'Hand over' }));
 
-    expect(await page().findByText('Their 1 event is now led by you.')).toBeDefined();
+    const said = await page().findByText('Their 1 event is now led by you.');
+    await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     await waitFor(() =>
       expect(page().queryByRole('heading', { name: 'Leads 1 event' })).toBeNull(),
     );

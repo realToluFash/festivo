@@ -4,7 +4,7 @@ import { StageDestination } from '../../src/demo/overviewStages/StageDestination
 import { destinationOf } from '../../src/demo/overviewStages/overviewStagesRules.ts';
 
 export default function DemoOverviewStagesTo() {
-  const { what } = useLocalSearchParams<{ what?: string }>();
+  const { what, event } = useLocalSearchParams<{ what?: string; event?: string }>();
 
-  return <StageDestination to={destinationOf(what)} />;
+  return <StageDestination to={destinationOf(what)} event={event} />;
 }

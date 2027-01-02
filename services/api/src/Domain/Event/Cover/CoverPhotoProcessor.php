@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event\Cover;
 
 use App\Domain\Event\Cover\Exception\CoverPhotoRefused;
+use App\Storage\JpegStream;
 use Imagick;
 use ImagickException;
 use Psl\Iter;

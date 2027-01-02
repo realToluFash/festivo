@@ -23,6 +23,7 @@ import { Wording } from '../WholeLine.tsx';
 import { Chip, FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
 import { Box, Labelled, LinkButton } from './AddingGuestsParts.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
+import { useGuidance } from './AddingGuestsTip.tsx';
 
 type OtherField = 'otherAllergy' | 'otherDiet' | 'otherAccess';
 
@@ -41,6 +42,7 @@ interface NeedsProps {
   onPressed: (next: NeedsTyped) => void;
   onTyped: (next: NeedsTyped) => void;
   onLeft: (field: FormField) => void;
+  under?: (list: NeedsList) => ReactNode;
   testID: string;
 }
 
@@ -122,6 +124,7 @@ function Section({
   onPressed,
   onTyped,
   onLeft,
+  under,
   testID,
 }: SectionProps & NeedsProps & { children?: ReactNode }) {
   const { t } = useSpeech();
@@ -131,14 +134,20 @@ function Section({
     onPressed(needPressed(needs, list, code)),
   );
   const error = marked.lineOf(field);
+  const guided = useGuidance({ words: hint, of: title, testID: `${testID}.${id}.tip` });
   const [row, setRow] = useState(0);
+  const below = under?.(list);
 
   return (
     <View style={[styles.needs, id === 'allergy' && styles.needsFirst]}>
-      <Wording size={15} weight="semibold" accessible heading>
-        {title}
-      </Wording>
-      <Helper whole>{hint}</Helper>
+      <View style={styles.title}>
+        <Wording size={15} weight="semibold" accessible heading style={styles.titleWords}>
+          {title}
+        </Wording>
+        {guided.mark}
+      </View>
+      {guided.help != null && <Helper whole>{guided.help}</Helper>}
+      {guided.tip}
       <View style={styles.chips} onLayout={(event) => setRow(event.nativeEvent.layout.width)}>
         {chips.map(({ code, words }) => (
           <Chip
@@ -174,6 +183,7 @@ function Section({
           </Labelled>
         </View>
       )}
+      {below != null && <View style={styles.below}>{below}</View>}
     </View>
   );
 }
@@ -181,6 +191,9 @@ function Section({
 const styles = StyleSheet.create({
   needs: { gap: 4, paddingTop: 8, paddingBottom: 6 },
   needsFirst: { paddingTop: 14 },
+  below: { paddingBottom: 8 },
+  title: { flexDirection: 'row', alignItems: 'center', columnGap: 8 },
+  titleWords: { flexShrink: 1, minWidth: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 },
   allOf: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   other: { paddingTop: 10, paddingBottom: 12 },

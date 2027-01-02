@@ -12,7 +12,7 @@ export type PlanAmount = number | null;
 
 export interface PlanLimits {
   liveEvents: PlanAmount;
-  peoplePerEvent: PlanAmount;
+  peoplePerEvent: number;
   teamSeats: PlanAmount;
   email: PlanAmount;
   assistantDrafts: PlanAmount;
@@ -31,7 +31,8 @@ export interface PlanDifference {
   peopleOver: { events: number; allowed: number } | null;
   seatsOver: { have: number; allowed: number } | null;
   eventsFreed: { have: number; allowed: number } | null;
-  peopleFreed: { events: number; allowed: number } | null;
+  /** `most` is how many people an event on the other plan can hold (sc-223959). */
+  peopleFreed: { events: number; allowed: number; most: number } | null;
   seatsFreed: { have: number; allowed: number } | null;
   monthly: MonthlyAmounts;
   monthlyWas: MonthlyAmounts;

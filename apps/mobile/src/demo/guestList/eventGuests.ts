@@ -59,6 +59,15 @@ export function guestsAlone(guests: readonly Guest[]): GuestCounts {
   return peopleOf(guests.map((guest) => ({ ...guest, companions: [] })));
 }
 
+/** Who the bell's Guest replies row is about: 3 coming, 1 not coming and 1 changed, as `CHANGES` has them. */
+export const REPLIED: ReadonlySet<string> = new Set([
+  'Lucía Ortega',
+  'Inês Duarte',
+  'Amaka Eze',
+  'Camille Dubois',
+  'Alhaji Musa Bello',
+]);
+
 const AT_A_TABLE = 8;
 
 /** Who sits where, for an event with some of those coming still to seat: the guests the boards draw, who are drawn without a seat, are the first of them. */
@@ -146,7 +155,11 @@ export function guestsFrom({ id, type, counts, without }: Asked): readonly Guest
   const accompanied = bringing(placed, counts, free);
   const guests = placed.map(({ one, state }, at) =>
     asGuest(
-      { ...one, companions: accompanied.has(at) ? [one.companions?.[0] ?? null] : [] },
+      {
+        ...one,
+        companions: accompanied.has(at) ? [one.companions?.[0] ?? null] : [],
+        changed: REPLIED.has(one.name),
+      },
       `${id}.g${at + 1}`,
       state,
     ),

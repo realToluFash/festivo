@@ -34,6 +34,7 @@ import { BellRow, EventFrame } from '../events/EventFrame.tsx';
 import { clockOf, shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { RUN_EVENT } from '../runView/runViewModel.ts';
 import { RunCardView } from './LockScreenCard.tsx';
@@ -177,6 +178,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
   const [pushOn, setPushOn] = useState(true);
   const [more, setMore] = useState(false);
+  const behind = useBehind();
 
   useEffect(() => {
     if (back == null) return;
@@ -342,6 +344,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
       onMore={setMore}
       fill
       phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
+      behind={behind}
     >
       <View style={styles.split}>
         <ScrollView

@@ -1225,8 +1225,8 @@ describe('the three pages behind This event', () => {
     expect([listed, edits]).toEqual([156, true]);
     expect(manage).toEqual(manageOf(TOLD.planning.event, 'live', new Date(TOLD.planning.now)));
     expect(flows).toEqual({
-      allDates: '/demo/overview-stages-to?what=allDates',
-      duplicate: '/demo/overview-stages-to?what=duplicate',
+      allDates: '/demo/overview-stages-to?what=allDates&event=evt-wed-4',
+      duplicate: '/demo/overview-stages-to?what=duplicate&event=evt-wed-4',
     });
   });
 
@@ -1341,7 +1341,10 @@ describe('what a row opens, and the demo’s list', () => {
   it('opens the page that says what the product opens, never another event’s demo', () => {
     for (const to of Object.keys(DESTINATIONS) as Destination[]) {
       expect(hrefOf(to, null)).toBe(`/demo/overview-stages-to?what=${to}`);
-      if (to !== 'floor') expect(hrefOf(to, 'weddingDinner', 'evt-wed-4')).toBe(hrefOf(to, null));
+      if (to !== 'floor')
+        expect(hrefOf(to, 'weddingDinner', 'evt-wed-4')).toBe(
+          `${hrefOf(to, null)}&event=evt-wed-4`,
+        );
     }
     expect(hrefOf('floor', 'weddingDinner')).toBe('/demo/service-room?state=weddingDinner');
     expect(hrefOf('floor', 'weddingDinner', 'evt-wed-4')).toBe(
@@ -1351,6 +1354,9 @@ describe('what a row opens, and the demo’s list', () => {
     expect(destinationOf('nope')).toBeNull();
     expect(destinationOf(undefined)).toBeNull();
     expect(opensSentence('seating')).toBe('In the product, this opens Seating for the same event.');
+    expect(opensSentence('checkIn', 'Halden Bank client dinner')).toBe(
+      'In the product, this opens Check-in for Halden Bank client dinner.',
+    );
     expect(opensSentence('floor')).toBe(
       'In the product, this opens Service, on Floor for the same event.',
     );
@@ -1543,8 +1549,11 @@ describe('the page at rest, and at the accessibility sizes', () => {
     expect(assistantKeepsWord({ bar: 331, ...usual })).toBe(false);
 
     const frame = readFileSync(join(import.meta.dirname, 'StageFrame.tsx'), 'utf8');
-    const icon = frame.slice(frame.indexOf('{worded ? ('), frame.indexOf('label="More actions"'));
-    expect(icon).toContain('label="Assistant"');
+    const icon = frame.slice(
+      frame.indexOf('{worded ? ('),
+      frame.indexOf("label={word('actions')}"),
+    );
+    expect(icon).toContain("label={word('assistant')}");
     expect(icon.match(/testID="demo.overviewStages.assistant"/g)).toHaveLength(2);
     expect(frame).toContain('width: tokens.sizeHit,\n    height: tokens.sizeHit,');
   });

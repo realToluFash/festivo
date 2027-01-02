@@ -31,7 +31,15 @@ export interface FormStart {
   draft: GuestDraft;
   /** Add has been pressed, so what is wrong is marked. */
   refused: boolean;
-  open: 'tip' | 'allergens' | 'duplicate' | 'discard' | 'leaving' | { companion: number } | null;
+  open:
+    | 'tip'
+    | 'greetTip'
+    | 'allergens'
+    | 'duplicate'
+    | 'discard'
+    | 'leaving'
+    | { companion: number }
+    | null;
   cursor: FormField | null;
   /** The card further down the page that the link opens on. */
   card: 'needs' | 'companions' | null;
@@ -92,6 +100,13 @@ export const STARTS = {
     what: 'Open over the line it belongs to; it closes when Greet as takes the cursor. An iPad upright has both sentences on one line and no tip',
     boards: [22],
     open: 'tip',
+  },
+  greetTip: {
+    ...START,
+    title: 'The tip at Greet as',
+    what: 'The examples and the full-name rule, under the field and pushing the rest down. Language, Allergies and Private note have the same tip where their guidance takes more than a line (sc-190495)',
+    draft: EMPTY_DRAFT,
+    open: 'greetTip',
   },
   filled: {
     ...START,

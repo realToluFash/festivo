@@ -44,6 +44,7 @@ const EDITS = [
 const PERMISSIONS: Partial<Record<OutsideEvent['role'], string[]>> = {
   can_edit: EDITS,
   can_work_floor: ['events.read', 'service.work'],
+  can_work_pass: ['events.read', 'service.work'],
   can_run_floor: ['events.read', 'service.work', 'service.manage'],
 };
 
@@ -163,6 +164,7 @@ function areas(): string[] {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   __forgetTab();
 });
@@ -193,6 +195,55 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
     expect(screen.getByText('Names and replies only, no contact details')).toBeDefined();
     expect(await screen.findByText('3 people on this event')).toBeDefined();
     expect(screen.queryByRole('button', { name: /Edit details/u })).toBeNull();
+  });
+
+  describe.each([
+    ['can_work_floor', 'Can work the floor'],
+    ['can_work_pass', 'Can work the pass'],
+    ['can_run_floor', 'Can run the floor'],
+  ] as const)('at %s (sc-225256)', (role, level) => {
+    const shift = { ...WEDDING, role };
+
+    it('opens Overview as its card alone, with no Guests, People or count, and never asks for the people', async () => {
+      outside([shift]);
+      answering([shift]);
+      app('/app/events/ev_1');
+
+      await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+      const main = within(screen.getByRole('main'));
+      expect(main.getByText(new RegExp(`^${level} · Cloakroom · until `, 'u'))).toBeDefined();
+      expect(await main.findByRole('button', { name: 'Assistant' })).toBeDefined();
+      expect(main.queryAllByRole('link')).toEqual([]);
+      expect(main.queryByRole('list')).toBeNull();
+      expect(screen.queryByText(/on this event/u)).toBeNull();
+      expect(areas()).toEqual(['Overview', 'Service']);
+      const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+      expect(asked.some((url) => url.endsWith('/people'))).toBe(false);
+    });
+
+    it.each(['guests', 'people'])('sends a link to %s to Overview', async (area) => {
+      outside([shift]);
+      answering([shift]);
+      const router = app(`/app/events/ev_1/${area}`);
+
+      await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+      expect(router.state.location.pathname).toBe('/app/events/ev_1');
+    });
+  });
+
+  it('keeps Guests and People, each opening its area, at Can check guests in (sc-225256)', async () => {
+    const door: OutsideEvent = { ...WEDDING, role: 'can_check_in' };
+    outside([door]);
+    answering([door]);
+    app('/app/events/ev_1');
+
+    const main = within(await screen.findByRole('main'));
+    const guests = await main.findByRole('link', { name: /^Guests/u });
+    expect(guests.getAttribute('href')).toBe('/app/events/ev_1/guests');
+    expect(await main.findByText('3 people on this event')).toBeDefined();
+    expect(main.getByRole('link', { name: /^People/u }).getAttribute('href')).toBe(
+      '/app/events/ev_1/people',
+    );
   });
 
   it('gives Can edit every area but Budget, in the member sidebar’s order, and no Duplicate or Delete', async () => {
@@ -412,6 +463,8 @@ describe('an account with no organisation on two or more events (sc-68438)', () 
   });
 
   it('keeps the card of an event under way as Under way until its end', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
     const underWay = {
       ...WEDDING,
       startsAt: '2020-01-01T16:00:00+00:00',

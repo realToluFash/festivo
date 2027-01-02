@@ -15,6 +15,5 @@ export const PROPOSED = {
   sizeFactTile: 76,
   sizeEmptyMark: 64,
   sizeMenu: 264,
-  radiusMenu: 14,
   sizeReadingColumn: 600,
 } as const;

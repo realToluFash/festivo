@@ -73,7 +73,7 @@ describe('the states', () => {
       const { refused, draft, cursor } = startOf(key);
       const wrong = Object.keys(errorsOf(t, () => 'United Kingdom', draft));
       if (refused) expect(cursor, key).toBe(FORM_ORDER.find((field) => wrong.includes(field)));
-      else if (!['blank', 'otherTicked', 'otherBlank'].includes(key))
+      else if (!['blank', 'greetTip', 'otherTicked', 'otherBlank'].includes(key))
         expect(wrong, key).toEqual([]);
     }
   });

@@ -542,6 +542,7 @@ export function CheckInScreen({
         more={more}
         onMore={setMore}
         fill
+        phoneBack={{ label: backWord, onPress: leave }}
         overlay={told}
       >
         <View style={styles.panes}>

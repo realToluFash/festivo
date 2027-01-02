@@ -108,6 +108,7 @@ function showing() {
         account={METHOD as never}
         locale="en"
         onCount={counted}
+        onLoading={() => undefined}
         onAlone={alone}
       />
     </LayersContext.Provider>,
