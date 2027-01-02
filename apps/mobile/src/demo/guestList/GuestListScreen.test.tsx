@@ -98,6 +98,11 @@ vi.mock('../../components/screenReaderFocus.ts', () => ({
 vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: drawn.layout, tell: () => undefined }),
 }));
+vi.mock('../newDates/YetToConfirm.tsx', () => ({
+  DatesFigures: () => null,
+  YetToConfirm: () => null,
+  useAnswerArrives: () => undefined,
+}));
 vi.mock('../../offline.ts', () => ({ usePullToRefresh: () => ({}) }));
 vi.mock('../events/Route.tsx', () => ({
   EventsShell: ({ children }: { children: ReactNode }) => children,

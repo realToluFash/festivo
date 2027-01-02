@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { attemptRow, endedLines, missedIsWrong } from './scheduleAttempt.ts';
-import { type Act, type Flow, doneMessages, reduce } from './writeFlow.ts';
+import { type Act, type Flow, doneMessages, listedDrafts, looksOwed, reduce } from './writeFlow.ts';
 import { type StateKey, GOES_AT, STARTS, STATE_KEYS } from './writeStates.ts';
 import { LANGUAGES, speechIn } from './writeWords.ts';
 
@@ -70,15 +70,94 @@ describe('a schedule whose reply was lost (sc-219202)', () => {
     expect(run(left, { do: 'unanswered' }).drafts[0]?.attempt?.state).toBe('unsure');
   });
 
-  it('asks again where a check was left part-way', () => {
-    const left = run(
-      at('schedule-unsure'),
-      { do: 'checkStatus' },
-      { do: 'edit' },
-      { do: 'checked' },
-    );
+  describe('left while Check status looks (D9)', () => {
+    const LEAVE: readonly Act[] = [{ do: 'checkStatus' }, { do: 'edit' }];
+    const DONE: Act = { do: 'checked' };
+    const open = (flow: Flow) => run(flow, { do: 'openDraft', id: flow.drafts[0]?.id ?? '' });
 
-    expect([left.messages, left.drafts[0]?.attempt?.state]).toEqual([[], 'unsure']);
+    it('is still looking as its row is opened again, and no second check begins', () => {
+      const left = run(at('schedule-unsure'), ...LEAVE);
+      expect([left.page.kind, left.drafts[0]?.attempt?.state]).toEqual(['list', 'looking']);
+      const again = open(left);
+      expect(again).toMatchObject({ sheet: 'check', attempt: { state: 'looking' } });
+
+      expect(run(again, { do: 'checkStatus' })).toBe(again);
+      expect(looksOwed(again)).toEqual(looksOwed(left));
+      expect(looksOwed(again)).toHaveLength(1);
+    });
+
+    it('keeps that it could not tell, with the time, for the row', () => {
+      const done = run(at('schedule-unsure'), ...LEAVE, DONE);
+      expect([done.page.kind, done.sheet, looksOwed(done)]).toEqual(['list', null, []]);
+
+      expect(open(done)).toMatchObject({
+        sheet: 'check',
+        attempt: { state: 'unsure', tries: 1, goesAt: GOES_AT },
+      });
+    });
+
+    it('leaves a separate draft as it is while the record takes the row’s place', () => {
+      const writing = run(
+        at('schedule-unsure'),
+        ...LOOK,
+        ...LEAVE,
+        { do: 'new' },
+        { do: 'write', part: { wire: 'Another' } },
+      );
+      const done = run(writing, DONE);
+
+      expect(done).toMatchObject({
+        page: { kind: 'compose' },
+        sheet: null,
+        attempt: null,
+        written: writing.written,
+        drafts: [],
+        messages: [{ state: 'scheduled', goesAt: GOES_AT }],
+      });
+      expect(done.messages).toHaveLength(1);
+    });
+
+    it('keeps a refusal for the row, and one Schedule then makes one record', () => {
+      const done = run(at('schedule-unsure-refused'), ...LEAVE, DONE);
+      const missed = { why: 'refused', goesAt: GOES_AT };
+      expect([done.page.kind, done.drafts[0]?.attempt, done.drafts[0]?.missed]).toEqual([
+        'list',
+        undefined,
+        missed,
+      ]);
+      const again = open(done);
+      expect(again).toMatchObject({ sheet: 'check', attempt: null, missed });
+
+      expect(run(again, SCHEDULE)).toMatchObject({ messages: [{ goesAt: GOES_AT }], drafts: [] });
+    });
+
+    it('refuses a host who has lost access only as the row is opened', () => {
+      const done = run(at('schedule-no-access'), ...LEAVE, DONE);
+      expect([done.denied, looksOwed(done)]).toEqual([false, []]);
+
+      expect(open(done).denied).toBe(true);
+    });
+
+    it('gives each of two checks its own answer', () => {
+      const first = run(at('schedule-unsure'), ...LEAVE);
+      const other = { ...at('schedule-unsure-refused'), made: first.made, drafts: first.drafts };
+      const both = run(other, ...LEAVE);
+      expect(looksOwed(both)).toHaveLength(2);
+      const one = run(both, DONE);
+      expect(one.drafts.map(({ attempt }) => attempt?.state)).toEqual(['looking', 'unsure']);
+
+      expect(run(one, DONE).drafts.map(({ missed }) => missed?.why)).toEqual([
+        'refused',
+        undefined,
+      ]);
+    });
+
+    it('keeps the row beside an open check in step with it', () => {
+      const again = open(run(at('schedule-unsure'), ...LEAVE));
+      const row = (flow: Flow) => listedDrafts(flow).map(({ attempt }) => attempt?.state);
+
+      expect([row(again), row(run(again, DONE))]).toEqual([['looking'], ['unsure']]);
+    });
   });
 
   it('finds the original after a check that could not tell', () => {

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { type ComponentProps, act, useContext, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 
+import type { PageToast } from '../../components/Summary.tsx';
+import { ToastTop } from '../toastTop.ts';
 import { EventsShell } from './Route.tsx';
 
 const device = vi.hoisted(() => ({ inset: 0 }));
@@ -25,7 +27,12 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../../layout/useLayout.ts', () => ({ useLayout: () => ({ kind: 'phone' }) }));
 vi.mock('../../components/EnquiriesWayIn.tsx', () => ({}));
 vi.mock('../../components/Summary.tsx', () => ({
-  PageToast: ({ bottom }: { bottom: number }) => <i data-testid="toast">{bottom}</i>,
+  PageToast: ({ bottom, onAt }: ComponentProps<typeof PageToast>) => {
+    const at = useRef(onAt);
+    useEffect(() => at.current?.({ words: '', top: 480 }), []);
+
+    return <i data-testid="toast">{bottom}</i>;
+  },
 }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64 }));
 vi.mock('../OrgSwitcher.tsx', () => ({ OrgSwitcherProvider: Drawn }));
@@ -66,3 +73,21 @@ it.each([
     vi.unstubAllGlobals();
   },
 );
+
+it('tells the page under it where its toast starts (sc-190508)', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const Page = () => <b>{useContext(ToastTop)}</b>;
+  act(() =>
+    root.render(
+      <EventsShell told="Live">
+        <Page />
+      </EventsShell>,
+    ),
+  );
+
+  expect(host.querySelector('b')?.textContent).toBe('480');
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});

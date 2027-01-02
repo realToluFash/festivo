@@ -49,6 +49,9 @@ export type WhoWay =
   `who${'' | '.list' | '.filter' | '.resend' | '.review' | '.card' | '.lists'}` | `guest.${string}`;
 export type Hold = (way: Way) => RefCallback<ViewInstance>;
 
+/** iOS's two largest steps, where a mark beside words would leave too little of their line: it stands over them. */
+export const marksOver = (textScale: number): boolean => textScale >= 3;
+
 /** A sentence with its day kept on one line, until larger text needs every place to break, or at every size where its words step down instead. */
 export function useDayHeld(steps = false): (words: string, day: string) => string {
   const speech = useWords();

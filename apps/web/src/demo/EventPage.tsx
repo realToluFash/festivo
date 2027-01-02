@@ -1046,6 +1046,7 @@ function EventView({
           )}
           {telling != null && (
             <TellDialog
+              event={event.name}
               tell={tell}
               changes={telling.changes}
               figures={telling.figures ?? null}

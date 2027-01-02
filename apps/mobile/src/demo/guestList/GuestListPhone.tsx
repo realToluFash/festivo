@@ -142,6 +142,8 @@ export interface ListProps {
   pull: Pull;
   titleRef: RefObject<TextHandle | null> | undefined;
   returned: Returned | null;
+  /** Who has said yes to the event's new dates, and who has yet to: under the totals, over Find a guest. */
+  dates?: { figures: ReactNode; card: ReactNode } | null | undefined;
   onChangedAgain: (() => void) | null;
   /** What was added to the list or could not be, over its rows. */
   notices?: ((lands: Lands, reveals: Reveals) => ReactNode) | null | undefined;
@@ -1067,6 +1069,8 @@ export function PhoneList({
         expanded={false}
         onPress={() => setAsked((times) => times + 1)}
       />
+      {props.dates?.figures}
+      {!beside && props.dates?.card}
       <View style={styles.searchRow}>
         <SearchField value={view.typed} onChange={props.onTyped} field={field} />
         {caps.adds && !beside && (
@@ -1111,6 +1115,15 @@ export function PhoneList({
         </View>
       )}
       {checkIn}
+    </View>
+  );
+
+  const cardBeside = beside && props.dates?.card != null && (
+    <View
+      style={styles.cardBeside}
+      onLayout={({ nativeEvent }: LayoutChangeEvent) => heights.headed(nativeEvent.layout.height)}
+    >
+      {props.dates.card}
     </View>
   );
 
@@ -1178,7 +1191,7 @@ export function PhoneList({
             </Drawn>
           )}
           refreshControl={<RefreshControl {...props.pull} />}
-          ListHeaderComponent={beside ? undefined : top}
+          ListHeaderComponent={beside ? cardBeside || undefined : top}
           ListEmptyComponent={
             view.narrowed ? (
               <View onStartShouldSetResponderCapture={press.takesPress}>
@@ -1249,6 +1262,7 @@ const styles = StyleSheet.create({
   content: { paddingTop: LIST_TOP, paddingHorizontal: tokens.spaceXxl },
   head: { paddingBottom: tokens.spaceXxs },
   headBeside: { paddingTop: tokens.spaceSm, paddingHorizontal: tokens.spaceXxl },
+  cardBeside: { paddingBottom: tokens.spaceLg },
   draft: { marginTop: tokens.spaceLg },
   searchRow: {
     flexDirection: 'row',

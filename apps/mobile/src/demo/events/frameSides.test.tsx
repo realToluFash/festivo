@@ -14,6 +14,7 @@ interface Drawn {
   testID?: string;
   style?: unknown;
   contentContainerStyle?: unknown;
+  collapsable?: boolean;
 }
 
 const device = vi.hoisted(() => ({
@@ -26,7 +27,7 @@ const device = vi.hoisted(() => ({
 vi.mock('react-native', () => {
   const flat = (style: unknown): Record<string, number> =>
     Object.assign({}, ...[style].flat(9).filter(Boolean)) as Record<string, number>;
-  const Box = ({ children, testID, style, contentContainerStyle }: Drawn) => {
+  const Box = ({ children, testID, style, contentContainerStyle, collapsable }: Drawn) => {
     const {
       paddingHorizontal: both = 0,
       paddingLeft = both,
@@ -44,6 +45,7 @@ vi.mock('react-native', () => {
         data-left={paddingLeft + marginLeft}
         data-right={paddingRight + marginRight}
         data-scrolls={contentContainerStyle != null}
+        data-own-view={collapsable === false}
       >
         {children}
       </div>
@@ -53,7 +55,7 @@ vi.mock('react-native', () => {
   return {
     PixelRatio: { get: () => 1 },
     Platform: { OS: 'android', select: () => undefined },
-    Pressable: () => null,
+    Pressable: ({ testID }: Drawn) => <i data-testid={testID} />,
     ScrollView: Box,
     StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {}, hairlineWidth: 1 },
     View: Box,
@@ -200,6 +202,7 @@ function drawFrame(
     fill = false,
     children = (<i data-testid="body" />) as ReactNode,
     phoneBack = undefined as ComponentProps<typeof EventFrame>['phoneBack'],
+    overlay = undefined as ReactNode,
   } = {},
 ) {
   Object.assign(device, { layout, insets });
@@ -214,6 +217,7 @@ function drawFrame(
         onMore={() => undefined}
         fill={fill}
         phoneBack={phoneBack}
+        overlay={overlay}
       >
         {children}
       </EventFrame>,
@@ -329,6 +333,17 @@ it.each(['phone', 'portrait'])(
     expect(toEvent).toHaveBeenCalledOnce();
   },
 );
+
+it('keeps the page and its tab bar in a native view of their own, under a page drawn over them (sc-224596)', () => {
+  drawFrame('phone', { left: 24, right: 24 }, { fill: true, overlay: <i data-testid="pushed" /> });
+  const under = host.querySelector('[data-own-view="true"]');
+
+  expect(under?.querySelector('[data-testid="body"]')).not.toBeNull();
+  expect(under?.querySelector('[data-testid="bell"]')).not.toBeNull();
+  expect(under?.querySelector('[data-testid="tab-overview"]')).not.toBeNull();
+  expect(under?.querySelector('[data-testid="pushed"]')).toBeNull();
+  expect(under?.nextElementSibling?.getAttribute('data-testid')).toBe('pushed');
+});
 
 it.each([
   ['fr', '/demo/events?words=fr'],

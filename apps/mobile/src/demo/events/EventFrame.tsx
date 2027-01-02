@@ -490,77 +490,80 @@ export function EventFrame({
 
   return (
     <View style={styles.page}>
-      <View style={phone && sideInsets('phone', insets)}>
-        {assistant == null ? (
-          top(bell)
-        ) : (
-          <AssistantRows
-            under={assistantUnder}
-            top={top}
-            bell={bell}
-            assistant={
-              <AssistantButton
-                assistant={assistant}
-                fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
-              />
-            }
-            measureAssistant={<AssistantButton assistant={assistant} measure />}
-            inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
-            onAssistantWidth={widthOf(setAssistantWidth)}
-          />
+      {/* Its own native view: Android gives a raised view the touch first, so the tab bar and the cards here would take a swipe on a page drawn over them (sc-224596). */}
+      <View style={styles.grow} collapsable={false}>
+        <View style={phone && sideInsets('phone', insets)}>
+          {assistant == null ? (
+            top(bell)
+          ) : (
+            <AssistantRows
+              under={assistantUnder}
+              top={top}
+              bell={bell}
+              assistant={
+                <AssistantButton
+                  assistant={assistant}
+                  fitWidth={assistantUnder ? Math.max(0, room - headerInset * 2) : null}
+                />
+              }
+              measureAssistant={<AssistantButton assistant={assistant} measure />}
+              inset={phone ? styles.unavailablePhone : styles.unavailableUpright}
+              onAssistantWidth={widthOf(setAssistantWidth)}
+            />
+          )}
+          {assistant != null && (
+            <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+              <UnavailableLine assistant={assistant} />
+            </View>
+          )}
+        </View>
+        {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
+        {capped(
+          fill ? (
+            <View style={[styles.grow, phone && sideInsets('phone', insets)]}>{children}</View>
+          ) : (
+            <ScrollView
+              ref={scrollRef}
+              style={styles.grow}
+              contentContainerStyle={[
+                styles.blocks,
+                phone
+                  ? {
+                      ...sidePadding(tokens.spaceXxl, insets),
+                      paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2,
+                    }
+                  : {
+                      paddingTop: tokens.space3xl,
+                      paddingHorizontal: tokens.space5xl,
+                      paddingBottom: insets.bottom + tokens.space6xl * 2,
+                    },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {children}
+            </ScrollView>
+          ),
         )}
-        {assistant != null && (
-          <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
-            <UnavailableLine assistant={assistant} />
-          </View>
+        {phone && (
+          <>
+            <TabBarFade />
+            <EventBar
+              bottom={foot}
+              at={at}
+              badge={badge}
+              onTab={(chosen) => (chosen == null ? onMore(true) : onArea(chosen))}
+            />
+            <MoreSheet
+              open={more}
+              onClose={() => onMore(false)}
+              area={area}
+              onArea={onArea}
+              without={without}
+            />
+          </>
         )}
       </View>
-      {!phone && <AreaPills area={area} onArea={onArea} badge={badge} without={without} />}
-      {capped(
-        fill ? (
-          <View style={[styles.grow, phone && sideInsets('phone', insets)]}>{children}</View>
-        ) : (
-          <ScrollView
-            ref={scrollRef}
-            style={styles.grow}
-            contentContainerStyle={[
-              styles.blocks,
-              phone
-                ? {
-                    ...sidePadding(tokens.spaceXxl, insets),
-                    paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2,
-                  }
-                : {
-                    paddingTop: tokens.space3xl,
-                    paddingHorizontal: tokens.space5xl,
-                    paddingBottom: insets.bottom + tokens.space6xl * 2,
-                  },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {children}
-          </ScrollView>
-        ),
-      )}
-      {phone && (
-        <>
-          <TabBarFade />
-          <EventBar
-            bottom={foot}
-            at={at}
-            badge={badge}
-            onTab={(chosen) => (chosen == null ? onMore(true) : onArea(chosen))}
-          />
-          <MoreSheet
-            open={more}
-            onClose={() => onMore(false)}
-            area={area}
-            onArea={onArea}
-            without={without}
-          />
-        </>
-      )}
       {overlay}
       {bellPlace}
       {told}

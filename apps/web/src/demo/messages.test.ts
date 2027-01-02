@@ -95,58 +95,58 @@ import { UNCONFIRMED_STATES } from './messagesUnconfirmed.ts';
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 30, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 49 and sc-183315’s 3 with sc-171830’s 2 WhatsApp-only waits and #182411’s 2 texts-only waits, sc-46343’s 24, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 5 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, sc-178811’s 2 Invitation states with a guest list that did not load, sc-163997’s check with the reminders’ SMS box, #179022’s 8 requests that did not go, sc-182975’s 3 Write it once states with a guest list that did not load, sc-184409’s 3 follow-ups refused with nobody left, sc-181859’s 3 checks with the reminders’ WhatsApp box, sc-201616’s 15 for guests we can’t text, sc-203614’s 12 while To is counted, sc-203924’s 8 follow-ups whose Cancel is not yet confirmed, sc-204301’s 9 follow-up checks, sc-204340’s 9 for a new message and 12 for an invitation, sc-204243’s 19 while Preview waits for its guests, sc-205047’s 3 with a receipt under each message, sc-207882’s preview that loads late, sc-207881’s 5 in a short window, sc-216614’s 8 for guests who owe a meal choice, sc-216615’s 10 for guests whose party needs a seat and sc-224271’s 16, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 30, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 49, sc-219127’s 4 and sc-183315’s 3 with sc-171830’s 2 WhatsApp-only waits and #182411’s 2 texts-only waits, sc-46343’s 24, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 5 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, sc-178811’s 2 Invitation states with a guest list that did not load, sc-163997’s check with the reminders’ SMS box, #179022’s 8 requests that did not go, sc-182975’s 3 Write it once states with a guest list that did not load, sc-184409’s 3 follow-ups refused with nobody left, sc-181859’s 3 checks with the reminders’ WhatsApp box, sc-201616’s 15 for guests we can’t text, sc-203614’s 12 while To is counted, sc-203924’s 8 follow-ups whose Cancel is not yet confirmed, sc-204301’s 9 follow-up checks, sc-204340’s 9 for a new message and 12 for an invitation, sc-204243’s 19 while Preview waits for its guests, sc-205047’s 3 with a receipt under each message, sc-207882’s preview that loads late, sc-207881’s 5 in a short window, sc-216614’s 8 for guests who owe a meal choice, sc-216615’s 10 for guests whose party needs a seat and sc-224271’s 16, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(555);
-    expect(keys.slice(295, 300)).toEqual(REFUSAL_STATES.map((one) => one.key));
-    expect(keys.slice(300, 310)).toEqual(CHOOSE_STATES.map((one) => one.key));
-    expect(keys[310]).toBe('notLoaded');
-    expect(keys.slice(311, 316)).toEqual([
+    expect(keys).toHaveLength(559);
+    expect(keys.slice(299, 304)).toEqual(REFUSAL_STATES.map((one) => one.key));
+    expect(keys.slice(304, 314)).toEqual(CHOOSE_STATES.map((one) => one.key));
+    expect(keys[314]).toBe('notLoaded');
+    expect(keys.slice(315, 320)).toEqual([
       'automaticSent',
       'automaticSentOpen',
       'automaticSentLoading',
       'automaticSentBoth',
       'automaticSentWhatsApp',
     ]);
-    expect(keys.slice(316, 329)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
-    expect(keys.slice(329, 345)).toEqual(HELD_STATES.map((one) => one.key));
-    expect(keys.slice(345, 354)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
-    expect(keys.slice(354, 361)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
-    expect(keys.slice(361, 365)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
-    expect(keys.slice(365, 370)).toEqual(STOPPED_STATES.map((one) => one.key));
-    expect(keys.slice(370, 372)).toEqual(['toRowAll', 'toRowSaved']);
-    expect(keys.slice(372, 389)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
-    expect(keys.slice(389, 391)).toEqual(['resendLeftOut', 'resendShortAsk']);
-    expect(keys.slice(391, 393)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
-    expect(keys.slice(393, 398)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
-    expect(keys.slice(398, 400)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
-    expect(keys.slice(400, 402)).toEqual(['invitedGone', 'invitedGoneReached']);
-    expect(keys.slice(402, 405)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
-    expect(keys.slice(405, 411)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
-    expect(keys.slice(411, 413)).toEqual(['followFewer', 'followGone']);
-    expect(keys.slice(413, 421)).toEqual(FAILED_STATES.map((one) => one.key));
-    expect(keys.slice(421, 424)).toEqual([
+    expect(keys.slice(320, 333)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
+    expect(keys.slice(333, 349)).toEqual(HELD_STATES.map((one) => one.key));
+    expect(keys.slice(349, 358)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
+    expect(keys.slice(358, 365)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(365, 369)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(369, 374)).toEqual(STOPPED_STATES.map((one) => one.key));
+    expect(keys.slice(374, 376)).toEqual(['toRowAll', 'toRowSaved']);
+    expect(keys.slice(376, 393)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
+    expect(keys.slice(393, 395)).toEqual(['resendLeftOut', 'resendShortAsk']);
+    expect(keys.slice(395, 397)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
+    expect(keys.slice(397, 402)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
+    expect(keys.slice(402, 404)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
+    expect(keys.slice(404, 406)).toEqual(['invitedGone', 'invitedGoneReached']);
+    expect(keys.slice(406, 409)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
+    expect(keys.slice(409, 415)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
+    expect(keys.slice(415, 417)).toEqual(['followFewer', 'followGone']);
+    expect(keys.slice(417, 425)).toEqual(FAILED_STATES.map((one) => one.key));
+    expect(keys.slice(425, 428)).toEqual([
       'composeListFailed',
       'composeListFailedAgain',
       'composeListFailedNobody',
     ]);
-    expect(keys.slice(424, 428)).toEqual(FOLLOW_REFUSED_STATES.map((one) => one.key));
-    expect(keys.slice(428, 443)).toEqual(CANNOT_TEXT_STATES.map((one) => one.key));
-    expect(keys.slice(443, 455)).toEqual(COUNT_STATES.map((one) => one.key));
-    expect(keys.slice(455, 463)).toEqual(UNCONFIRMED_STATES.map((one) => one.key));
-    expect(keys.slice(463, 472)).toEqual(FOLLOW_CHECK_STATES.map((one) => one.key));
-    expect(keys.slice(472, 481)).toEqual(MESSAGE_CHECK_STATES.map((one) => one.key));
-    expect(keys.slice(481, 489)).toEqual(INVITE_CHECK_STATES.map((one) => one.key));
-    expect(keys.slice(489, 493)).toEqual(INVITE_ALL_CHECK_STATES.map((one) => one.key));
-    expect(keys.slice(493, 504)).toEqual(INVITE_COUNT_STATES.map((one) => one.key));
-    expect(keys.slice(504, 512)).toEqual(EDIT_COUNT_STATES.map((one) => one.key));
-    expect(keys.slice(512, 515)).toEqual(RECEIPT_STATES.map((one) => one.key));
-    expect(keys[515]).toBe('invitePreviewHeld');
-    expect(keys.slice(516, 521)).toEqual(SHORT_WINDOW_STATES.map((one) => one.key));
-    expect(keys.slice(521, 529)).toEqual(MEAL_STATES.map((one) => one.key));
-    expect(keys.slice(529, 539)).toEqual(SEAT_STATES.map((one) => one.key));
-    expect(keys.slice(539, 555)).toEqual(USE_ANSWER_STATES.map((one) => one.key));
+    expect(keys.slice(428, 432)).toEqual(FOLLOW_REFUSED_STATES.map((one) => one.key));
+    expect(keys.slice(432, 447)).toEqual(CANNOT_TEXT_STATES.map((one) => one.key));
+    expect(keys.slice(447, 459)).toEqual(COUNT_STATES.map((one) => one.key));
+    expect(keys.slice(459, 467)).toEqual(UNCONFIRMED_STATES.map((one) => one.key));
+    expect(keys.slice(467, 476)).toEqual(FOLLOW_CHECK_STATES.map((one) => one.key));
+    expect(keys.slice(476, 485)).toEqual(MESSAGE_CHECK_STATES.map((one) => one.key));
+    expect(keys.slice(485, 493)).toEqual(INVITE_CHECK_STATES.map((one) => one.key));
+    expect(keys.slice(493, 497)).toEqual(INVITE_ALL_CHECK_STATES.map((one) => one.key));
+    expect(keys.slice(497, 508)).toEqual(INVITE_COUNT_STATES.map((one) => one.key));
+    expect(keys.slice(508, 516)).toEqual(EDIT_COUNT_STATES.map((one) => one.key));
+    expect(keys.slice(516, 519)).toEqual(RECEIPT_STATES.map((one) => one.key));
+    expect(keys[519]).toBe('invitePreviewHeld');
+    expect(keys.slice(520, 525)).toEqual(SHORT_WINDOW_STATES.map((one) => one.key));
+    expect(keys.slice(525, 533)).toEqual(MEAL_STATES.map((one) => one.key));
+    expect(keys.slice(533, 543)).toEqual(SEAT_STATES.map((one) => one.key));
+    expect(keys.slice(543, 559)).toEqual(USE_ANSWER_STATES.map((one) => one.key));
     expect(keys.slice(103, 106)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(106, 112)).toEqual([
       'channelsWrite',
@@ -175,7 +175,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(keys.slice(136, 168)).toEqual(NOTICE_STATES.map((one) => one.key));
     expect(keys.slice(168, 187)).toEqual(INVITE_STATES.map((one) => one.key));
     expect(keys.slice(187, 194)).toEqual(SMS_STATES.map((one) => one.key));
-    expect(keys.slice(217, 271)).toEqual(TELL_STATES.map((one) => one.key));
+    expect(keys.slice(217, 275)).toEqual(TELL_STATES.map((one) => one.key));
     expect(keys.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
     expect(keys.slice(7, 11)).toEqual([
       'channelReply',
@@ -209,7 +209,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(555);
+    expect(new Set(keys).size).toBe(559);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
@@ -260,6 +260,20 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     );
     expect(rowOf(twoLines, 'ines', GROUPS).line).toBe('On the guest’s page · Of course.');
     expect(rowOf(answered, 'ines', GROUPS).line).not.toContain('You:');
+  });
+
+  it.each([
+    ['at 80 characters, whole', `${'a'.repeat(39)} ${'b'.repeat(40)}`, null],
+    ['over it, at a word', `${'a'.repeat(39)}, ${'b'.repeat(40)}`, `${'a'.repeat(39)}…`],
+    ['over it, where a word ends', `${'a'.repeat(80)} b`, `${'a'.repeat(80)}…`],
+    ['one long word', 'é'.repeat(10000), `${'é'.repeat(80)}…`],
+    ['a family emoji, never split', '👨‍👩‍👧'.repeat(81), `${'👨‍👩‍👧'.repeat(80)}…`],
+  ])('keeps a long answer’s preview short: %s (sc-224271)', (_, text, short) => {
+    const answered = seedOf('answered');
+    const ines = answered.answers.ines?.[0];
+    const long = { ...answered, answers: { ines: [{ ...ines!, text }] } };
+
+    expect(rowOf(long, 'ines', GROUPS).line).toBe(`On the guest’s page · ${short ?? text}`);
   });
 
   it('previews an answer to a matched sender as the guest’s page, not the email they wrote by (sc-3976, 18 Dec)', () => {
