@@ -11,12 +11,18 @@ import { OrgTile } from '../../../src/components/OrgTile.tsx';
 import { Text } from '../../../src/components/Text.tsx';
 import { Pending } from '../../../src/components/Pending.tsx';
 import { OrganisationStep } from '../../../src/demo/organisationBar/OrganisationStep.tsx';
-import { readingOf, READ_MS } from '../../../src/demo/organisationBar/organisationBarRules.ts';
+import { CountryFits, Heading } from '../../../src/demo/organisationBar/PageWords.tsx';
+import {
+  inputGrowth,
+  readingOf,
+  READ_MS,
+} from '../../../src/demo/organisationBar/organisationBarRules.ts';
 import { ManagedBanner } from '../../../src/demo/Managed.tsx';
 import { SAMPLE } from '../../../src/demo/samples.ts';
+import { useWindowDimensions } from '../../../src/layout/useWindowDimensions.ts';
 import { managedStateOf, managedStep } from '../../../src/demo/signUpEnd.ts';
-import { InsideField } from '../../../src/steps/InsideField.tsx';
-import { Heading, Plain, Says } from '../../../src/steps/Lines.tsx';
+import { InsideField, LABEL_LARGE } from '../../../src/steps/InsideField.tsx';
+import { Plain, Says } from '../../../src/steps/Lines.tsx';
 import { COUNTRY_BLANK, startCountry } from '../../../src/demo/signUpChecks.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 import { TermsLine } from '../../../src/demo/termsAtFounding/TermsLine.tsx';
@@ -209,20 +215,22 @@ function FoundOrganisation() {
           error={refused ?? (noCountry ? COUNTRY_BLANK : undefined)}
           errorAside={refused != null}
         >
-          <CountryPicker
-            label="Country"
-            value={country}
-            onChange={(code) => {
-              setCountry(code);
-              setNoCountry(false);
-              setAnnounce(true);
-              setAnswer({});
-            }}
-            disabled={saving}
-            wrong={noCountry || refused != null}
-            pickerRef={picker}
-            testID="demo.country"
-          />
+          <CountryFits code={country}>
+            <CountryPicker
+              label="Country"
+              value={country}
+              onChange={(code) => {
+                setCountry(code);
+                setNoCountry(false);
+                setAnnounce(true);
+                setAnswer({});
+              }}
+              disabled={saving}
+              wrong={noCountry || refused != null}
+              pickerRef={picker}
+              testID="demo.country"
+            />
+          </CountryFits>
           {refused != null && (
             <View style={styles.line}>
               <NotAvailableLine
@@ -252,6 +260,7 @@ function FoundOrganisation() {
 /** The organisation on its own step: its name, and its country set from the phone's region; Continue founds it, so sc-150522's Terms line sits over it, naming no organisation (pm, #153042), unless ?terms=unpublished; a Continue refused for the Terms (sc-158263) stays on the step, its words over the line. */
 function OwnOrganisation() {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
   const params = useLocalSearchParams<{
     via?: string;
     region?: string;
@@ -344,6 +353,7 @@ function OwnOrganisation() {
           autoComplete="organization"
           textContentType="organizationName"
           returnKeyType="done"
+          maxFontSizeMultiplier={inputGrowth(LABEL_LARGE, fontScale)}
           submitting={refusing != null}
           testID="demo.organisation"
         />
@@ -356,20 +366,22 @@ function OwnOrganisation() {
           error={refused ?? (noCountry ? COUNTRY_BLANK : undefined)}
           errorAside={refused != null}
         >
-          <CountryPicker
-            label="Country"
-            value={country}
-            onChange={(code) => {
-              setCountry(code);
-              setNoCountry(false);
-              setAnnounce(true);
-              setAnswer({});
-            }}
-            disabled={refusing != null}
-            wrong={noCountry || refused != null}
-            pickerRef={picker}
-            testID="demo.country"
-          />
+          <CountryFits code={country}>
+            <CountryPicker
+              label="Country"
+              value={country}
+              onChange={(code) => {
+                setCountry(code);
+                setNoCountry(false);
+                setAnnounce(true);
+                setAnswer({});
+              }}
+              disabled={refusing != null}
+              wrong={noCountry || refused != null}
+              pickerRef={picker}
+              testID="demo.country"
+            />
+          </CountryFits>
           {refused != null && (
             <View style={styles.line}>
               <NotAvailableLine

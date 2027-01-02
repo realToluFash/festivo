@@ -3,10 +3,9 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
-import { DemoBell } from './DemoBell.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { clockWords } from './tabKept.ts';
-import { EventsShell } from './EventParts.tsx';
+import { StaffShell, StaffTopEnd } from './StaffShell.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { Pill } from './GuestsParts.tsx';
@@ -82,7 +81,8 @@ function StationsAt({ id, raw }: { id: string | undefined; raw: string | null })
 
   return (
     <KeptArea eventId={event.id} area="staff" at={clockWords(clock, event.timeZone)}>
-      <EventsShell
+      <StaffShell
+        event={event}
         renderSide={(tell, covered) => (
           <EventSidebar
             event={event}
@@ -95,7 +95,7 @@ function StationsAt({ id, raw }: { id: string | undefined; raw: string | null })
         )}
       >
         {(tell) => <StationsView first={first} event={event} clock={clock} tell={tell} />}
-      </EventsShell>
+      </StaffShell>
     </KeptArea>
   );
 }
@@ -235,7 +235,7 @@ function StationsView({
               </li>
             </ol>
           </nav>
-          <DemoBell tell={tell} />
+          <StaffTopEnd tell={tell} />
         </div>
         <header className="gs-top">
           <div className="mn-head">

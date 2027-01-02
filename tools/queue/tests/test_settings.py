@@ -399,6 +399,7 @@ class Form(File):
             for role in config["roles"].values():
                 role.pop("effort", None)
                 role.pop("maxBudgetUsd", None)
+            config["roles"]["cd"] = {"compactTokens": 100_000}
         self.file.write_text(json.dumps(config))
         sent = self.root / f"sent-{len(defaults)}.json"
         sent.write_text(json.dumps(self.read()))
@@ -431,6 +432,13 @@ class Form(File):
         self.assertEqual(found["pmOnClaude"], {"codexHome": False, "claudeAccount": True})
         self.assertEqual(found["defaultsAllOnClaude"],
                          {"codexHome": False, "claudeAccount": True})
+
+    def test_the_summary_limit_shows_on_codex_alone_and_goes_when_the_role_leaves_it(self):
+        found = self.run_page()["limit"]
+        self.assertEqual((found["onClaude"], found["onCodex"]), (False, True))
+        self.assertEqual(found["changes"]["compactTokens"], 120_000)
+        self.assertEqual(found["held"], "100000")
+        self.assertIsNone(found["leaving"]["compactTokens"])
 
     def test_a_role_moved_to_codex_and_back_keeps_its_budget(self):
         found = self.run_page()

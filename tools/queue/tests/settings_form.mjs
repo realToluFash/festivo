@@ -102,6 +102,20 @@ out.pmOnCodex = {
 f = open('pm');
 out.pmOnClaude = { codexHome: f.has('codexHome'), claudeAccount: f.has('claudeConfigDir') };
 
+f = open('pm');
+const limit = { onClaude: f.has('compactTokens') };
+f.set('runtime', 'codex');
+limit.onCodex = f.has('compactTokens');
+f.field('compactTokens').value = '120000';
+limit.changes = f.changes().here;
+file = codexDefaults;
+f = open('cd');
+limit.held = f.value('compactTokens');
+f.set('runtime', 'claude');
+limit.leaving = f.changes().here;
+file = plain;
+out.limit = limit;
+
 f = open('defaults');
 out.defaultsAllOnClaude = {
   codexHome: f.has('codexHome'),

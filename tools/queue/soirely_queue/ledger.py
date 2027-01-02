@@ -19,8 +19,8 @@ def run_key(db, role, now=None):
 
 
 class Printer:
-    def __init__(self, db, role, again=False, now=None):
-        self.db, self.role, self.again = db, role, again
+    def __init__(self, db, role, again=False, now=None, home=None):
+        self.db, self.role, self.again, self.home = db, role, again, home
         self.now = now or time.time()
         self.run = run_key(db, role, self.now)
         self.lines = []

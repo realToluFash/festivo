@@ -13,6 +13,7 @@ import {
   EVENT_BEHIND,
   OPENERS,
   backName,
+  backHref,
   backScreenOf,
   openerOf,
   type Opened,
@@ -143,6 +144,16 @@ describe('‹ names the screen behind the event (sc-83008)', () => {
     expect(wayBack('auditLog', 'audit', opened('audit'))).toBe(
       '/demo/settings/data-and-control/audit-log',
     );
+  });
+
+  it('opens Events, Today and the Calendar in the event’s language, and the rest as they are (sc-190507)', () => {
+    expect(backHref('events', 'fr')).toBe('/demo/events?words=fr');
+    expect(backHref('events', 'en')).toBe('/demo/events');
+    expect(wayBack('today', 'today', opened('today'), 'fr')).toBe('/demo/today?words=fr');
+    expect(wayBack('calendar', 'calendar', opened('calendar'), 'pt')).toBe(
+      '/demo/calendar?words=pt',
+    );
+    expect(wayBack('settings', 'settings', opened('settings'), 'es')).toBe('/demo/settings');
   });
 
   it('goes straight to the screen the picker chose, whatever pushed the event', () => {

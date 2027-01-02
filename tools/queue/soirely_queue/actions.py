@@ -6,7 +6,7 @@ import re
 import socket
 import time
 
-from . import github, local, machine, store, sync
+from . import checkpoints, github, local, machine, store, sync
 from . import roles as R
 from . import text as T
 from . import work as W
@@ -259,6 +259,18 @@ def note(c, a):
     story_id = story_number(a.story)
     store.add_note(c.db, c.role, story_id, a.text)
     return f"noted on sc-{story_id}, for your next run"
+
+
+def checkpoint(c, a):
+    guard(c, "checkpoint")
+    story_id, text = story_number(a.story), a.text.strip()
+    if not text:
+        raise Refused("an empty checkpoint would lose the last one: nothing saved")
+    if len(text) > checkpoints.LIMIT:
+        raise Refused(f"{len(text)} characters, and a checkpoint takes {checkpoints.LIMIT}: "
+                      "keep what the next run needs and name where the rest is")
+    saved = checkpoints.save(c.cache.parent, c.role, story_id, text)
+    return f"checkpoint saved for your next run on sc-{story_id}: {saved}"
 
 
 def to_draw(c, a):

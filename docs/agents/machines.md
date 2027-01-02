@@ -107,6 +107,13 @@ own and none another machine holds. The run pays its start once, under the role'
 - **Anything but a whole number from 1** (`0`, `1.5`, `"3"`, `true`) refuses the role, and
   `sq status` names it, as a bad `workers` does.
 
+**A Codex role's conversation is summarised at a size you choose, `compactTokens`.** Every call
+sends the whole conversation again, so a long run costs more with each step. It is `80000` unless
+set, on the role or in `defaults`, where it reaches the Codex roles alone. Lower is not always
+cheaper, since each summary costs too: over the runs of 1 and 2 January 2027, `60000` would have
+cost the design lead more. Under `40000`, or set on a role that runs on Claude, it refuses the
+role.
+
 **Safeguards.** A typo in a model or effort is the costliest mistake this file can hold, so
 each is checked against a list in the repository, `tools/queue/models.json`: every model id
 `sq` accepts, with the effort levels that model takes.
@@ -558,8 +565,8 @@ in `<sq home>/runs/controls.jsonl` with the address it came from.
   updates from `main`.
 
 **Settings, on each role and on each machine's header, changes `agents.json` there**: a
-role's `model`, `effort`, `inboxEffort`, `wakeEvery`, `workers` and `maxBudgetUsd`, the same
-six in `defaults`, and the machine's `dailyBudgetUsd`, and the **Claude account**
+role's `model`, `effort`, `inboxEffort`, `wakeEvery`, `workers`, `maxBudgetUsd` and, on Codex,
+`compactTokens`, the same seven in `defaults`, and the machine's `dailyBudgetUsd`, and the **Claude account**
 (`claudeConfigDir`) of each role and of the machine. The rest of the file is changed by
 hand, since a mistake there stops the machine.
 

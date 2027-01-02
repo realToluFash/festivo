@@ -87,7 +87,7 @@ This section applies when `sq` starts the run, or when it is invoked as `/soirel
    | `screens/<board>/` | one PNG per frame. `<Screen>` is the proposal and the only one you review. `<Screen>-fd` is the approved design as drawn and `<Screen>-App` is the app today, both for comparison                                              |
    | `boards/`          | the boards’ source, for an exact colour, size or word                                                                                                                                                                          |
 
-3. Read the last round and your answer to it: `R<k-1>` beside this folder, `sq uxr comments sc-<n> --all`, and `sq uxr attachments sc-<n>` for your PDF.
+3. Start from your checkpoint, which `sq uxr next` prints. For what it leaves out, read the last round and your answer to it: `R<k-1>` beside this folder, `sq uxr comments sc-<n> --all`, and `sq uxr attachments sc-<n>` for your PDF.
 4. **No folder at that path** means it is on another machine. Look for it in `sq uxr attachments sc-<n>`. If it is not there either, that is a **Hold** for missing evidence: ask for the folder as a zip on the story.
 
 ### What is already settled
@@ -119,6 +119,7 @@ sq uxr move sc-<n> "Design Passed"
 
 - The reply is untagged because the move is what wakes the next role. Post the reply first, so the designer finds it. These are the only tracker updates this role makes, and the limit on them above does not stop them.
 - Make the PDF for a full review only, from HTML with headless Chrome, in `$SQ_RUN_DIR`. If Chrome does not start in your sandbox, put the full handoff in the reply and say so.
+- In a later round, look at the screens whose `since` is `new` or `changed`, and at each open finding. Carry the marks of the rest.
 - Raise everything you can see in the first round. In a later round, a new finding on a screen whose `since` is `same` needs new evidence.
 
-You do not edit the story’s description, draw, write code or review the pull request, which is the tech lead’s. Finish with `sq uxr done <id> --note "<verdict, round, score>"`.
+You do not edit the story’s description, draw, write code or review the pull request, which is the tech lead’s. Save your checkpoint with `sq uxr checkpoint sc-<n>`: the round, the score by dimension, the open findings with their closure tests, and what is approved. Finish with `sq uxr done <id> --note "<verdict, round, score>"`.

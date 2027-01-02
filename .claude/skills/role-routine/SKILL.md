@@ -197,6 +197,22 @@ fails>'`, note it on your story, do what you can without it, and move on. Only t
 - **Write a note at each milestone.** A branch pushed, a part built, a result found: one
   line with `sq <role> note sc-<n> --text "<what>"`, and push what you have. A run stopped by its
   time or memory limit writes no closing note, so these are what the next run picks up.
+- **Leave a checkpoint, and start from the one you find.** `sq <role> checkpoint sc-<n>` saves
+  one page for your next run on the story, which remembers nothing else of this one. It
+  replaces the last, so carry over what still holds. Write, in this order:
+  1. where the story stands: the state, the round, and the commit or file versions you saw;
+  2. what is checked and need not be again, and on which commit;
+  3. what is open, each with its id and what would close it;
+  4. decisions made, and who made them;
+  5. the commands, routes, accounts and file paths that worked;
+  6. the next step.
+
+  `next` and `story` print it back. Take it as read and checked: open what changed since, and
+  what it leaves out, and nothing else. A full pass your skill asks for, such as the tech
+  lead's re-review or a tester's AC, is still done in full. Where the page and the story
+  disagree, the story wins. It stays on this machine, so a story that moves to another
+  starts without it.
+
 - **The report is ten lines at most.** What you did, which stories moved, the questions
   you left and where, and anything waiting on the owner. The evidence lives on the story
   and the pull request, not in the report.
@@ -205,7 +221,7 @@ fails>'`, note it on your story, do what you can without it, and move on. Only t
   it once its item is done and its answer written, but an emulator outlives that, and a run
   by hand keeps everything it left until someone notices.
 - **Last step, always: `sq <role> done <id> --note "<one line>"`.** It retires the item and
-  the comments it covered, and the note is what your next run on the story sees. A run that
-  could not finish still runs it, with a note that says why. A story
+  the comments it covered, and your next run on the story sees the note under your
+  checkpoint. A run that could not finish still runs it, with a note that says why. A story
   still in the queue comes back with the role's next pick, and a released item would only
   wake the next tick into the same wall.

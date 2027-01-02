@@ -46,7 +46,7 @@ import {
   EventBellAt,
   EventFrame,
   type EventToast,
-  backToEvents,
+  backToEventsIn,
   useFrameWord,
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
@@ -197,7 +197,7 @@ import { DemoOnly } from '../../steps/Lines.tsx';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { RefreshingWords } from '../guests/RefreshingWords.tsx';
 import {
-  BACK_HREF,
+  backHref,
   BACK_KEY,
   type Opened,
   type Opener,
@@ -1523,20 +1523,18 @@ function useBehind(opened: Opened | undefined) {
   const [spanish, setSpanish] = useState(opened?.spanish ?? false);
   // A French or Portuguese frame names its opener in that language too (sc-3983, qa3's #192295).
   const frameIn = useAssistant()?.titleIn ?? 'en';
-  const words = useMemo(
-    () => i18n.getFixedT(backLanguageOf(spanish, frameIn)),
-    [i18n, spanish, frameIn],
-  );
+  const language = backLanguageOf(spanish, frameIn);
+  const words = useMemo(() => i18n.getFixedT(language), [i18n, language]);
   const [over, setOver] = useState<Opener>(opened?.opener ?? 'events');
   const [refreshing, setRefreshing] = useState(opened?.refreshing ?? false);
   const [beside, setBeside] = useState(false);
   const upright = shell.layout !== 'landscape';
   const screen = backScreenOf(over, shell.layout);
   const leave = () => {
-    const way = wayBack(screen, over, opened);
-    if (way === 'events') backToEvents();
+    const way = wayBack(screen, over, opened, language);
+    if (way === 'events') backToEventsIn(language);
     else if (way === 'back' && router.canGoBack()) router.back();
-    else router.dismissTo((way === 'back' ? BACK_HREF[screen] : way) as Href);
+    else router.dismissTo((way === 'back' ? backHref(screen, language) : way) as Href);
   };
   const name = backName(screen, words);
   const node = refreshing ? (
