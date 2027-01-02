@@ -9,6 +9,7 @@ import { CheckSheet } from './WriteCheck.tsx';
 import type { LayerBody } from './WriteLayer.tsx';
 import { CancelQuestion } from './WriteQuestion.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
+import { slow } from './sendAttempt.ts';
 import { WhenSheet } from './WriteWhen.tsx';
 import { type Act, type Flow, reduce } from './writeFlow.ts';
 import type { Language } from './writeWords.ts';
@@ -236,6 +237,35 @@ describe('a Send that has no answer yet (sc-224837)', () => {
     ]);
     expect([find('chosen'), find('status')]).toEqual([null, null]);
     expect(host.textContent).not.toContain('10 seconds');
+  });
+
+  it('keeps what the message costs, with its buttons greyed, as it waits', () => {
+    const held = { ...STARTS['check-few-credits']().flow, sendAnswers: slow('open') };
+    const without = () => [find('waits') != null, find('without')?.disabled];
+    const show = (flow: Flow) =>
+      act(() => root.render(<SpeechProvider language="en">{LAYERS.check(flow)}</SpeechProvider>));
+    show(held);
+    expect(without()).toEqual([true, false]);
+    show(reduce(held, { do: 'confirm', at: GOES_AT, without: null }));
+
+    expect(without()).toEqual([true, true]);
+  });
+
+  it('takes a screen reader to its heading where the check opens again on the wait', () => {
+    const arrives = (flow: Flow) => {
+      act(() => root.render(null));
+      device.arrivals = [];
+      act(() => root.render(<SpeechProvider language="en">{LAYERS.check(flow)}</SpeechProvider>));
+
+      return device.arrivals[0] === false;
+    };
+    const lost = STARTS['slow-check']().flow;
+
+    expect([pressed, reduce(lost, { do: 'checkStatus' }), lost].map(arrives)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   it('has Check status in place of Send once its answer is lost', () => {

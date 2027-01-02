@@ -266,7 +266,7 @@ export function MessagesList({
           titleLines={opens ? 2 : undefined}
           line={
             asked?.shown ??
-            (/[.]./u.test(status) ? line.shown : line.shown.replace(status, unbroken(status)))
+            (attempt == null ? line.shown.replace(status, unbroken(status)) : line.shown)
           }
           lineWhole
           said={`${heard} ${asked?.said ?? line.said}`}

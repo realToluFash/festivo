@@ -9,7 +9,8 @@ import { LayerBody } from './WriteLayer.tsx';
 import { MessagesList } from './WriteList.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { type Act, type Flow, reduce } from './writeFlow.ts';
-import { STARTS } from './writeStates.ts';
+import { type StateKey, STARTS } from './writeStates.ts';
+import { LANGUAGES, type Language, speechIn, story } from './writeWords.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 
@@ -99,10 +100,10 @@ const at = (testID: string) => {
 
   return view;
 };
-const draw = (page: ReactElement, tall: number | null) =>
+const draw = (page: ReactElement, tall: number | null, language: Language = 'en') =>
   act(() =>
     root.render(
-      <SpeechProvider language="en">
+      <SpeechProvider language={language}>
         <PhoneFoot tall={tall}>
           {page}
           <TabFade testID="fade" />
@@ -155,6 +156,22 @@ it('says in a message’s row where its Send is, and how long is left to cancel 
 
   expect(open).toContain('To Coming · Sending in 9…');
   expect(open).not.toContain('Waiting for confirmation');
+});
+
+it.each(LANGUAGES)('lets a whole sentence wrap in a message’s row: %s (sc-224837)', (language) => {
+  const row = (state: StateKey, ...acts: readonly Act[]) => {
+    draw(<List flow={acts.reduce(reduce, STARTS[state]().flow)} />, null, language);
+
+    return at('demo.write.list').textContent ?? '';
+  };
+  const { t } = speechIn(language);
+  const left = { do: 'edit' } as const;
+
+  expect(row('slow-check', left)).toContain(t('eventMessages.sendUnconfirmed'));
+  expect(row('slow-check', { do: 'checkStatus' }, left)).toContain(
+    t('eventMessages.checkingStatus'),
+  );
+  expect(row('slow-unread-reopened')).toContain(story(t, 'sendClosedUnread'));
 });
 
 describe.each([

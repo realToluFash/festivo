@@ -102,6 +102,7 @@ function Countdown({ message, onCancel }: { message: Message; onCancel: () => vo
   const words = t('eventMessages.sendingIn', { count: left });
   const cancel = useRef<ViewInstance>(null);
   const [first] = useState(words);
+  const [from] = useState(left);
   const side = useMarkSize(44);
   const round = 2 * Math.PI * 18;
 
@@ -112,8 +113,8 @@ function Countdown({ message, onCancel }: { message: Message; onCancel: () => vo
     return () => clearTimeout(wait);
   }, [first]);
   useEffect(() => {
-    if (left === HEARD_AT) readOut(words);
-  }, [left, words]);
+    if (left === HEARD_AT && from > HEARD_AT) readOut(words);
+  }, [left, words, from]);
 
   return (
     <Card style={[styles.counting, stacked && styles.countingStacked]}>

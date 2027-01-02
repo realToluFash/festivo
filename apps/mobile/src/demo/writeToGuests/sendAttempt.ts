@@ -37,6 +37,10 @@ export const slow = (finds: SendFinds): SlowAnswer => ({
 
 export const isOwed = ({ state }: Pick<SendAttempt, 'state'>): boolean => state !== 'unsure';
 
+export const isSendOwed = (
+  attempt: Pick<SendAttempt, 'state'> & { goesAt: string | null },
+): boolean => attempt.goesAt == null && isOwed(attempt);
+
 export function sendLine(t: Say, { state, tries, closed }: SendAttempt): string {
   if (state === 'waiting') return story(t, 'sendWaiting');
   if (state === 'looking') return t('eventMessages.checkingStatus');

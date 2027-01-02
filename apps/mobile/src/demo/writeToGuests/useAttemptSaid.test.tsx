@@ -105,6 +105,7 @@ it('says it was not scheduled, then goes to Later', () => {
 it('says once that a Send waits, then goes to Check status where it is too late to cancel (sc-224837)', () => {
   const pressed = STARTS['slow-check-unread']().flow.attempt as SendAttempt;
   const waiting: SendAttempt = { ...pressed, ...slow('unread'), state: 'waiting' };
+  draw({});
   draw({ attempt: waiting });
   draw({ attempt: { ...waiting } });
   act(() => vi.advanceTimersByTime(5000));
@@ -116,3 +117,19 @@ it('says once that a Send waits, then goes to Check status where it is too late 
     'Your message can no longer be cancelled. We could not load its status.',
   ]);
 });
+
+it.each(['waiting', 'looking'] as const)(
+  'leaves what is heard to the heading where the check opens again on a Send still %s (sc-224837)',
+  (state) => {
+    const pressed = STARTS['slow-check-unread']().flow.attempt as SendAttempt;
+    const owed: SendAttempt = { ...pressed, ...slow('unread'), state };
+    draw({ attempt: owed });
+    act(() => vi.advanceTimersByTime(5000));
+    expect(done).toEqual([]);
+    draw({ attempt: closedUnread(owed) });
+
+    expect(done.at(-1)).toBe(
+      'Your message can no longer be cancelled. We could not load its status.',
+    );
+  },
+);
