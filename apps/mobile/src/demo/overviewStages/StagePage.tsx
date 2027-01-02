@@ -103,7 +103,7 @@ function Page({ page, state, event = null, forms: from }: PageProps) {
       <Behind covered={covered} style={styles.fill}>
         <OverviewPageScreen
           page={page}
-          shown={pageShownOf(told)}
+          shown={pageShownOf(told, from?.language)}
           switches={{ ...start, onChange }}
           ways={{
             ...guestWays(told),
