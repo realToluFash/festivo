@@ -1,0 +1,35 @@
+# sc-124136: Events' two tiles in the account's language, each chosen in turn with its Shown line, then the rows' not-replied counts. Needs ${METRO_URL} and at least one live event with guests, so its row shows the not-replied link; the wait is by id and holds in every language.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 20000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- takeScreenshot: tiles
+- tapOn: { id: 'events.guests.replied' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- takeScreenshot: replied-chosen
+- swipe: { start: '50%, 80%', end: '50%, 35%', duration: 900 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events\.line\..*\.notReplied' }, timeout: 5000 }
+- takeScreenshot: replied-chosen-rows
+- swipe: { start: '50%, 35%', end: '50%, 85%', duration: 600 }
+- swipe: { start: '50%, 35%', end: '50%, 85%', duration: 600 }
+- waitForAnimationToEnd
+- tapOn: { id: 'events.guests.replied' }
+- tapOn: { id: 'events.guests.invited' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- takeScreenshot: invited-chosen
+- tapOn: { id: 'events.guests.invited' }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 80%', end: '50%, 30%', duration: 900 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events\.line\..*\.notReplied' }, timeout: 5000 }
+- takeScreenshot: rows-1
+- swipe: { start: '50%, 80%', end: '50%, 30%', duration: 900 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'events\.line\..*\.notReplied' }, timeout: 5000 }
+- takeScreenshot: rows-2

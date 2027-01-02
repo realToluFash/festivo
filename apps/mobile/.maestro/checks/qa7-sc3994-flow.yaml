@@ -1,0 +1,133 @@
+# sc-3994 (qa7): Messages' assistant on ${EV}: chips, a card from `!draft`, Discard, Use it, beside with Use this draft, Undo, Keep mine, and both Left out cases. ${P} prefixes the screenshots; ${GROUP} is another event's group.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: draft.chips }, timeout: 10000 }
+- takeScreenshot: ${P}-chipsReminder
+- tapOn: { id: assistant.input }
+- inputText: '!draft'
+- tapOn: { id: assistant.ask }
+- extendedWaitUntil: { visible: { id: draft.card }, timeout: 20000 }
+- hideKeyboard
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: draft.card }, timeout: 10000 }
+- takeScreenshot: ${P}-card
+- tapOn: { id: draft.discard }
+- waitForAnimationToEnd
+- repeat:
+    while: { notVisible: { id: draft.discarded } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.discarded }, timeout: 10000 }
+- assertVisible: { id: draft.discarded }
+- takeScreenshot: ${P}-discarded
+- tapOn: { id: assistant.startAgain }
+- tapOn: { id: assistant.input }
+- inputText: '!draft'
+- tapOn: { id: assistant.ask }
+- repeat:
+    while: { notVisible: { id: draft.useIt } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.useIt }, timeout: 20000 }
+- hideKeyboard
+- tapOn: { id: draft.useIt }
+- waitForAnimationToEnd: { timeout: 4000 }
+- repeat:
+    while: { notVisible: { id: draft.opened } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.opened }, timeout: 10000 }
+- assertVisible: { id: draft.opened }
+- takeScreenshot: ${P}-used
+- tapOn: { id: assistant.startAgain }
+- tapOn: { id: assistant.input }
+- inputText: '!draft'
+- tapOn: { id: assistant.ask }
+- repeat:
+    while: { notVisible: { id: draft.useThis } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.useThis }, timeout: 20000 }
+- hideKeyboard
+- waitForAnimationToEnd
+- repeat:
+    while: { notVisible: { id: draft.useThis } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.useThis }, timeout: 10000 }
+- assertVisible: { id: draft.useThis }
+- takeScreenshot: ${P}-beside
+- tapOn: { id: draft.useThis }
+- waitForAnimationToEnd
+- repeat:
+    while: { notVisible: { id: draft.replaced } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.replaced }, timeout: 10000 }
+- assertVisible: { id: draft.replaced }
+- takeScreenshot: ${P}-undo
+- tapOn: { id: draft.undo }
+- waitForAnimationToEnd
+- repeat:
+    while: { notVisible: { id: draft.useThis } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.useThis }, timeout: 10000 }
+- assertVisible: { id: draft.useThis }
+- takeScreenshot: ${P}-undone
+- tapOn: { id: assistant.startAgain }
+- tapOn: { id: assistant.input }
+- inputText: '!draft'
+- tapOn: { id: assistant.ask }
+- repeat:
+    while: { notVisible: { id: draft.keepMine } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.keepMine }, timeout: 20000 }
+- hideKeyboard
+- tapOn: { id: draft.keepMine }
+- waitForAnimationToEnd
+- repeat:
+    while: { notVisible: { id: draft.kept } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,88%', end: '50%,72%', duration: 500 }
+- extendedWaitUntil: { visible: { id: draft.kept }, timeout: 10000 }
+- assertVisible: { id: draft.kept }
+- takeScreenshot: ${P}-kept
+- tapOn: { id: assistant.startAgain }
+- tapOn: { id: assistant.input }
+- inputText: '!draft {"message":"Hi {first name}, see you"}'
+- tapOn: { id: assistant.ask }
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 20000 }
+- hideKeyboard
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 10000 }
+- takeScreenshot: ${P}-leftOutIncomplete
+- tapOn: { id: assistant.startAgain }
+- tapOn: { id: assistant.input }
+- inputText: '!draft {"conditions":[{"type":"inGroup","groupId":"${GROUP}"}],"message":"Hello"}'
+- tapOn: { id: assistant.ask }
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 20000 }
+- hideKeyboard
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 10000 }
+- takeScreenshot: ${P}-leftOutOutOfReach

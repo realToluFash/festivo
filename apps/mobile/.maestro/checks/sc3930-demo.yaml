@@ -1,0 +1,35 @@
+# sc-3930: the app demo's /demo/limit-reached at the states sc-3930 is compared against, at ${ORIENT}. Needs ${METRO_URL}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveManage
+- extendedWaitUntil:
+    { visible: '(Your plan allows|Every team seat|An event can).*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveManage
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=liveOther
+- extendedWaitUntil:
+    { visible: '(Your plan allows|Every team seat|An event can).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: liveOther
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=guestManage
+- extendedWaitUntil:
+    { visible: '(Your plan allows|Every team seat|An event can).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestManage
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=guestOther
+- extendedWaitUntil:
+    { visible: '(Your plan allows|Every team seat|An event can).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestOther
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=accept
+- extendedWaitUntil:
+    { visible: '(Your plan allows|Every team seat|An event can).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: accept
+- openLink: ${METRO_URL}/--/demo/limit-reached?state=ceilingGuest
+- extendedWaitUntil:
+    { visible: '(Your plan allows|Every team seat|An event can).*', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: ceilingGuest

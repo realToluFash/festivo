@@ -1,0 +1,4 @@
+# sc-66580: send Expo Go to the background.
+appId: host.exp.Exponent
+---
+- pressKey: Home
