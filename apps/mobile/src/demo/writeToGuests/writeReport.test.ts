@@ -156,11 +156,11 @@ describe('who one sent message reached', () => {
     const review = press(press(who, { do: 'resend' }), { do: 'tick', channel: 'sms' });
     const { says, saying = -1 } = review.who?.resend ?? {};
     if (says == null) throw new Error('there is no review');
-    expect(resendWords(speechIn('en'), says, null).cost).toEqual([
-      'Texts use 6 credits.',
-      'Email goes either way.',
-      '52 SMS messages will wait for credits.',
-    ]);
+    expect(resendWords(speechIn('en'), says, null, null).cost).toEqual({
+      uses: 'Texts use 6 credits.',
+      changed: false,
+      rest: ['Email goes either way.', '52 SMS messages will wait for credits.'],
+    });
 
     const { live } = press(review, { do: 'sendAll', saying });
     const { written, credits } = live.setup;

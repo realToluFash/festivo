@@ -9,14 +9,23 @@ import { TickBox } from './WriteParts.tsx';
 /** A channel to tell guests by, ticked or not. */
 export function ChannelChip({
   word,
+  spoken = word,
   on,
   alone = false,
+  over = false,
+  reason,
   ...press
 }: Omit<ComponentProps<typeof Pressable>, 'style' | 'children'> & {
   word: string;
+  /** The word aloud, where what is drawn has more in it. */
+  spoken?: string;
   on: boolean;
   /** In a card of its own, with no line of a form around it. */
   alone?: boolean;
+  /** Its box stands over its word, which has the whole width. */
+  over?: boolean;
+  /** Why it stays ticked. As its value, which is read with hints off too. */
+  reason?: string | undefined;
 }) {
   return (
     <Pressable
@@ -25,12 +34,14 @@ export function ChannelChip({
       style={({ pressed }) => [
         styles.chip,
         alone && styles.chipAlone,
+        over && styles.chipOver,
         on && styles.chipOn,
         alone && on && styles.chipFilled,
         pressed && styles.pressed,
       ]}
       accessibilityRole="checkbox"
-      accessibilityLabel={word}
+      accessibilityLabel={spoken}
+      {...(reason != null && { accessibilityValue: { text: reason } })}
       accessibilityState={{ checked: on, ...(press.disabled === true && { disabled: true }) }}
     >
       <TickBox on={on} small />
@@ -68,6 +79,13 @@ const styles = StyleSheet.create({
     paddingRight: 11,
     borderWidth: 1,
     borderColor: tokens.colorBorder,
+  },
+  chipOver: {
+    maxWidth: '100%',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingVertical: 10,
   },
   chipOn: { borderColor: '#DBD4FC', backgroundColor: tokens.colorAccentTint },
   chipFilled: { borderColor: tokens.colorAccentTint },

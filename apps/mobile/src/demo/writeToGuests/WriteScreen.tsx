@@ -216,7 +216,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     () => (who == null ? null : whoPageOf(words, setup, who.receipt, who.picked)),
     [words, setup, who],
   );
-  const { room, foot: standing } = useWhoFoot(who, report, automatic.act, automatic.hold);
+  const standing = useWhoFoot(who, report, automatic.act, automatic.hold);
   const unplaced = useRef(undefined);
   // A press in the report still lands once its page is left, so this does not wait on it being open.
   useEffect(() => {
@@ -482,7 +482,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
           }
           backWords={who == null ? undefined : { name: t('frame.back'), said: t('frame.back') }}
           alone={who != null}
-          over={standing}
+          over={standing.foot}
           leave={about?.root === true ? undefined : about?.leave}
           ways={about?.ways}
           offlineAsOf={asOf}
@@ -597,8 +597,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                       automatic={automatic}
                       who={who}
                       page={report}
-                      room={room}
-                      over={standing}
+                      standing={standing}
                       placeRef={unplaced}
                       onMessage={toList}
                       onElse={onElse}

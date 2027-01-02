@@ -13,11 +13,12 @@ import {
   Words,
   useMarkSize,
   useStacked,
+  useTextScale,
 } from '../overviewStages/StageMarks.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act } from './automaticFlow.ts';
-import { type Hold, INK2 } from './AutomaticParts.tsx';
+import { type Hold, INK2, marksOver } from './AutomaticParts.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import type { WhoGuest, WhoLine } from './automaticWho.ts';
 import type { Pressed, Who } from './automaticWhoFlow.ts';
@@ -57,6 +58,7 @@ export function Guest({
   const { t } = speech;
   const stacked = useStacked();
   const { id, name, lines, updated, told, actions } = guest;
+  const over = marksOver(useTextScale());
   const waits = who.waits?.guest === id;
   const press = (pressed: Pressed) => act({ do: 'who', act: { do: 'press', pressed, guest: id } });
   const offered = who.offers === id;
@@ -109,6 +111,7 @@ export function Guest({
               glyph="plane"
               hugs
               starts
+              over={over}
               dim={waits ? ON_ITS_WAY : undefined}
               onPress={() => press('send')}
               testID="demo.automatic.who.send"
@@ -144,6 +147,7 @@ export function Guest({
                       glyph={GLYPH[action]}
                       hugs
                       starts
+                      over={over}
                       onPress={() => onElse(label)}
                     />
                   );
@@ -168,11 +172,18 @@ export function Guest({
   );
 }
 
+/** A mark beside its words, or over them at the largest text. */
+function useLine() {
+  const over = marksOver(useTextScale());
+
+  return [styles.line, useStacked() && styles.lineStacked, over && styles.lineOver];
+}
+
 function Line({ line: { mark, word, more } }: { line: WhoLine }) {
   const side = useMarkSize(16);
 
   return (
-    <View style={[styles.line, useStacked() && styles.lineStacked]}>
+    <View style={useLine()}>
       <AtFirstLine on words={LINE} line={1.4} mark={side}>
         <WhoMark mark={mark} side={side} />
       </AtFirstLine>
@@ -192,7 +203,7 @@ function Updated({ head, words }: { head: string; words: string }) {
   const side = useMarkSize(16);
 
   return (
-    <View style={[styles.line, styles.updated, useStacked() && styles.lineStacked]}>
+    <View style={[useLine(), styles.updated]}>
       <AtFirstLine on words={LINE} line={1.4} mark={side}>
         <WhoMark mark="updated" side={side} />
       </AtFirstLine>
@@ -211,9 +222,11 @@ function Updated({ head, words }: { head: string; words: string }) {
 /** Why nothing went, in red beside what it is about. The page says it aloud once, as it comes. */
 export function Refused({ words, testID }: { words: string; testID?: string }) {
   const side = useMarkSize(16);
+  const over = marksOver(useTextScale());
+  const line = [styles.line, over && styles.lineOver];
 
   return (
-    <View style={[styles.line, styles.refused]} testID={testID ?? 'demo.automatic.who.refused'}>
+    <View style={[line, styles.refused]} testID={testID ?? 'demo.automatic.who.refused'}>
       <AtFirstLine on words={LINE} line={1.4} mark={side}>
         <Mark name="warn" size={side} ink={tokens.colorBrokenText} weight={2.2} />
       </AtFirstLine>
@@ -293,6 +306,7 @@ const styles = StyleSheet.create({
   caption: { paddingTop: 2 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   lineStacked: { gap: 10 },
+  lineOver: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
   updated: { paddingTop: 6 },
   refused: { paddingTop: 4 },
   actions: { alignItems: 'flex-start', gap: 8, paddingTop: 10 },
