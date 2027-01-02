@@ -730,6 +730,12 @@ describe('the room proposed', () => {
     expect(screen.getByText('Charged 0 credits · 240 credits left')).toBeTruthy();
     expect(button(/^Accept all/)).toBeNull();
     expect(button(TITLE)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Nothing to add from this floor plan. Everything on it was left out, so it was not charged. Left out: the room editor has none. Left out: it falls outside the room.',
+        { selector: '[aria-live]' },
+      ),
+    ).toBeTruthy();
   });
 
   it('answers in words, charging nothing, when the file shows no table and no feature', async () => {
