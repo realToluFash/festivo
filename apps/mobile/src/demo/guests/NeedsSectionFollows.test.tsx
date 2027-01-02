@@ -36,6 +36,7 @@ vi.mock('react-native', () => ({
   ScrollView: Drawn,
   View: Drawn,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+  useWindowDimensions: () => ({ fontScale: 1 }),
 }));
 vi.mock('../../components/Field.tsx', () => ({
   Field: Drawn,
