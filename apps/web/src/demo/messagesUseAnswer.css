@@ -43,6 +43,12 @@
   border-radius: var(--radiusInset);
 }
 
+/* Scrolled into view, the reply box stops short of the window's edge, which would cut its focus ring. */
+.mg-answer,
+.mg-answer-field {
+  scroll-margin-bottom: var(--spaceLg);
+}
+
 .mg-use-list {
   min-height: 0;
   overflow-y: auto;
