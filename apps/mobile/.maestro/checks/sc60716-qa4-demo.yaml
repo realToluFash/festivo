@@ -1,0 +1,11 @@
+# sc-60716 (qa4): the app demo's Seating A on a tablet in STATE, then a screenshot named SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- extendedWaitUntil: { visible: { id: seating.view.Floor plan }, timeout: 30000 }
+- tapOn: { id: seating.view.Floor plan, optional: true }
+- swipe: { duration: 5000, start: '99%,99%', end: '99%,98%' }
+- assertVisible: { id: seating.view.Floor plan }
+- takeScreenshot: ${SHOT}

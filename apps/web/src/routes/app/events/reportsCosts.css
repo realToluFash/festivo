@@ -1,0 +1,59 @@
+/* What it costs on Reports (sc-106), as its demo draws it: the card in place of the coming panel, each row a 44 px way into Budget. */
+.rc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceLg);
+}
+
+.rc-title {
+  margin: 0;
+  color: var(--colorInk);
+  font: 700 19px/1.3 var(--fontFamily);
+}
+
+.rc-range .bt-card {
+  min-height: 150px;
+}
+
+.rc-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.rc-pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--spaceMd);
+  margin: 0;
+}
+
+.rc-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--radiusRow);
+  background: var(--colorInset);
+}
+
+.rc-pair dt,
+.rc-pair-sub {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+}
+
+.rc-pair dd {
+  margin: 0;
+}
+
+.rc-pair-figure {
+  color: var(--colorInk);
+  font: 700 22px/1.2 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.rc-foot {
+  display: flex;
+}

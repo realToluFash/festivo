@@ -1,0 +1,32 @@
+# sc-114856 (iPad portrait): the audit log's Type menu, top and foot, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'audit.menu.type.messages'
+- takeScreenshot: menu-top
+- scrollUntilVisible:
+    element:
+      id: 'audit.menu.type.audit_log'
+    timeout: 10000
+- assertVisible:
+    id: 'audit.menu.type.service'
+    optional: true
+- takeScreenshot: menu-foot
+- tapOn:
+    id: 'audit.menu.type.audit_log'
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 15000
+- takeScreenshot: picked-audit-log

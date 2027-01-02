@@ -1,0 +1,81 @@
+/* sc-203585: a host's own invitation card, on the guest's page, opened whole, and in the cover's editor. */
+
+.ic-art {
+  --icGreen: color-mix(in srgb, var(--optionGreen) 45%, var(--colorInk));
+
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ic-art.is-crop {
+  position: absolute;
+  inset: 0;
+}
+
+.ic-paper {
+  fill: color-mix(in srgb, var(--optionAmber) 9%, var(--colorCard));
+}
+
+.ic-rule {
+  fill: none;
+  stroke: var(--optionAmber);
+  stroke-width: 3;
+}
+
+.ic-rule.is-fine {
+  stroke-width: 1;
+}
+
+.ic-leaf {
+  fill: var(--icGreen);
+}
+
+.ic-art text {
+  fill: var(--icGreen);
+  font-family: var(--fontFamily);
+  text-anchor: middle;
+}
+
+.ic-small {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.ic-names {
+  font-size: 72px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ic-and {
+  font-size: 26px;
+  font-style: italic;
+}
+
+.ic-line {
+  font-size: 21px;
+  font-weight: 500;
+}
+
+.gp-cover .ic-art.is-crop,
+.gp-band .ic-art.is-crop {
+  z-index: 0;
+}
+
+.gp .gp-cover.is-card,
+.gp .gp-band.is-card {
+  --evScrim: var(--colorInk);
+}
+
+/* ── The host's side: the cover's editor and New event ── */
+
+.ic-frame.is-photo:has(.ic-art, .ev-photo) {
+  background: var(--colorInset);
+}
+
+.ic-frame > .ic-art.is-crop {
+  position: absolute;
+  z-index: 0;
+}

@@ -1,0 +1,18 @@
+.fp-demo-only {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceXl);
+  margin-block-end: var(--spaceXl);
+  padding: var(--spaceLg) var(--spaceXl);
+  border: 1px dashed var(--colorMarkEmpty);
+  border-radius: var(--radiusRow);
+}
+
+.fp-demo-only p {
+  flex: 1 1 20rem;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--colorInkSecondary);
+}
