@@ -373,7 +373,7 @@ function PickRow({
   const stacked = useStacked();
   const scale = useTextScale();
   const tick = useMarkSize(19);
-  const across = lineAcross && line != null;
+  const ownLine = lineAcross && line != null;
   const under = line != null && (
     <Words size={13} line={1.4} ink={INK2}>
       {line}
@@ -390,7 +390,7 @@ function PickRow({
       testID={testID}
     >
       {!first && <Between inset={WORDS_AT} />}
-      <View style={[styles.pick, tall && styles.pickTall, across && styles.pickOverLine]}>
+      <View style={[styles.pick, tall && styles.pickTall, ownLine && styles.pickOverLine]}>
         <View style={styles.tick}>
           {on && <KitMark name="tick" size={tick} ink={tokens.colorAccent} weight={2.6} />}
         </View>
@@ -416,7 +416,7 @@ function PickRow({
         </View>
         {chevron && <Chevron />}
       </View>
-      {across && <View style={styles.lineAcross}>{under}</View>}
+      {ownLine && <View style={styles.lineAcross}>{under}</View>}
     </Pressable>
   );
 }
