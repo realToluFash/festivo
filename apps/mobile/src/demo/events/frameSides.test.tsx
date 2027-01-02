@@ -55,7 +55,7 @@ vi.mock('react-native', () => {
   return {
     PixelRatio: { get: () => 1 },
     Platform: { OS: 'android', select: () => undefined },
-    Pressable: () => null,
+    Pressable: ({ testID }: Drawn) => <i data-testid={testID} />,
     ScrollView: Box,
     StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {}, hairlineWidth: 1 },
     View: Box,
@@ -340,6 +340,7 @@ it('keeps the page and its tab bar in a native view of their own, under a page d
 
   expect(under?.querySelector('[data-testid="body"]')).not.toBeNull();
   expect(under?.querySelector('[data-testid="bell"]')).not.toBeNull();
+  expect(under?.querySelector('[data-testid="tab-overview"]')).not.toBeNull();
   expect(under?.querySelector('[data-testid="pushed"]')).toBeNull();
   expect(under?.nextElementSibling?.getAttribute('data-testid')).toBe('pushed');
 });
