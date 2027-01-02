@@ -602,6 +602,11 @@ function Messages({
     if (onePane && !open && list.current != null) list.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
+  useLayoutEffect(() => {
+    if (state !== 'seatNobodyDue') return;
+    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'center' });
+  }, [state]);
+
   const counting = inbox.outs.find((out) => out.stage === 'countdown' && out.holding == null);
   const heldKey = inbox.outs
     .flatMap((out) => (out.stage === 'countdown' && out.holding != null ? [out.holding] : []))
