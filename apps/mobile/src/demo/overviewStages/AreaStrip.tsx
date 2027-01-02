@@ -12,7 +12,7 @@ import { BOARD } from './overviewStagesTokens.ts';
 const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', messages: 'request' };
 
 /** Enough of the next area to show that there is one. */
-const PAST_CHOSEN = 56;
+const PAST_CHOSEN = 130;
 
 /** The app's bar of areas on an upright iPad: one strip that scrolls, with no arrow. */
 export function AreaStrip({

@@ -109,8 +109,9 @@ describe('the lines on the boards', () => {
         'Savour Kitchen · Adaeze & Tunde’s wedding · £4,500.00 · due Wed 4 Nov',
       ],
       last: 'This is the last reminder about Bloom & Co: Balance.',
-      foot: 'Adaeze & Tunde’s wedding · 1 Nov',
+      foot: '1 Nov',
     });
+    expect(cardOf(en, 'one').foot).toBe('Adaeze & Tunde’s wedding · 1 Nov');
     expect(sublineOf(en, 'one')).toBe('From the reminder sent 1 Nov · 2 payments');
     expect(sublineOf(en, 'two')).toBe('From the reminder sent 1 Nov · 3 payments across 2 events');
   });

@@ -381,6 +381,7 @@ const WAS_DUE: Readonly<Record<string, string>> = { 'gala-flowers': '2026-11-04'
 export function cardOf(speech: Speech, reminder: Reminder) {
   const ids = REMINDERS[reminder];
   const late = ids.map(dueItemOf).find(isLate);
+  const sent = monthDay(speech, REMINDER_SENT);
 
   return {
     title: story(speech, 'reminderTitle', { count: ids.length - 1 }),
@@ -398,6 +399,6 @@ export function cardOf(speech: Speech, reminder: Reminder) {
     }),
     last:
       late == null ? null : story(speech, 'reminderLast', { vendor: late.vendor, what: late.what }),
-    foot: `${EVENT_NAME} · ${monthDay(speech, REMINDER_SENT)}`,
+    foot: ids.every((id) => dueItemOf(id).event === EVENT_NAME) ? `${EVENT_NAME} · ${sent}` : sent,
   };
 }

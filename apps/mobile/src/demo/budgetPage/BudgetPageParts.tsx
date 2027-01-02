@@ -4,7 +4,7 @@ import { type StyleProp, StyleSheet, View, type ViewInstance, type ViewStyle } f
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { CeilingState } from '../budget/BudgetModel.ts';
-import { CeilingMark, RingMark } from '../budget/BudgetParts.tsx';
+import { CeilingMark, RingMark, UndoMark } from '../budget/BudgetParts.tsx';
 import { KitMark, type KitGlyph, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import {
   AtFirstLine,
@@ -270,7 +270,11 @@ export function SmallPill({
       accessibilityLabel={spoken}
       testID={testID}
     >
-      {glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.3} />}
+      {glyph === 'undo' ? (
+        <UndoMark ink={ink} />
+      ) : (
+        glyph != null && <KitMark name={glyph} size={mark} ink={ink} weight={2.3} />
+      )}
       <PillWords size={15} line={1.25} weight="semibold" ink={ink} style={styles.pillWords}>
         {label}
       </PillWords>

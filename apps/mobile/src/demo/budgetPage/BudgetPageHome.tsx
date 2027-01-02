@@ -77,22 +77,17 @@ export function BudgetPageHome({
   const phone = layout === 'phone';
   const stacked = useStacked();
   const payers = <PayersCard book={book} row={refs.payers} onPress={acts.onPayers} />;
-  if (book.lines.length === 0)
-    return (
-      <>
-        <Card>
-          <Standing
-            glyph="wallet"
-            title={t('eventBudget.noCosts')}
-            line={t('eventBudget.costsOnComputer')}
-            testID="demo.budget.noCosts"
-          />
-        </Card>
-        {payers}
-      </>
-    );
-
-  const first = (
+  const empty = book.lines.length === 0;
+  const first = empty ? (
+    <Card>
+      <Standing
+        glyph="wallet"
+        title={t('eventBudget.noCosts')}
+        line={t('eventBudget.costsOnComputer')}
+        testID="demo.budget.noCosts"
+      />
+    </Card>
+  ) : (
     <>
       <HeadlineCard book={book} paired={phone && !stacked} />
       {!book.entitled && (
@@ -112,7 +107,7 @@ export function BudgetPageHome({
   const second = (
     <>
       {payers}
-      <Costs book={book} />
+      {!empty && <Costs book={book} />}
     </>
   );
   if (phone || stacked)
