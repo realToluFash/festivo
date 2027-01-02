@@ -470,7 +470,9 @@ function MessageRow({
       ? endedRow(speech, message.ended)
       : state === 'sent'
         ? reachedSaid(t, message)
-        : null;
+        : state === 'counting'
+          ? t('eventMessages.sendingIn', { count: message.left })
+          : null;
   const done = said == null || onItsWay || message.ended != null ? said : unbroken(said);
   const when =
     state === 'scheduled'

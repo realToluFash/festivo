@@ -8,6 +8,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { LayerBody } from './WriteLayer.tsx';
 import { MessagesList } from './WriteList.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
+import { type Act, type Flow, reduce } from './writeFlow.ts';
 import { STARTS } from './writeStates.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
@@ -58,12 +59,12 @@ let root: Root;
 
 const nothing = () => undefined;
 
-function List() {
+function List({ flow }: { flow?: Flow }) {
   const start = STARTS.scrolled();
 
   return (
     <MessagesList
-      flow={start.flow}
+      flow={flow ?? start.flow}
       stage={start.stage}
       conversations={start.conversations}
       automatic={null}
@@ -140,6 +141,20 @@ it('holds the event and the title over the list, or lets them go up with it', ()
   expect(inList()).toMatch(/^Adaeze & Tunde’s weddingMessages/u);
   expect(host.textContent?.match(/Adaeze/gu)).toHaveLength(1);
   room.stays = true;
+});
+
+it('says in a message’s row where its Send is, and how long is left to cancel (sc-224837)', () => {
+  const rows = (...acts: readonly Act[]) => {
+    draw(<List flow={acts.reduce(reduce, STARTS['slow-send']().flow)} />, null);
+
+    return (host.textContent ?? '').replaceAll('\u00a0', ' ');
+  };
+  const send: Act = { do: 'confirm', at: '2026-10-24T08:41:00Z', without: null };
+  expect(rows(send)).toContain('To Coming · 64 guests · Waiting for confirmation…');
+  const open = rows(send, { do: 'answered' }, { do: 'tick' });
+
+  expect(open).toContain('To Coming · Sending in 9…');
+  expect(open).not.toContain('Waiting for confirmation');
 });
 
 describe.each([
