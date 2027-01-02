@@ -1,8 +1,10 @@
 """What an agent reads. Every view prints one slice, through the ledger, so nothing a role
 already has is printed again."""
 
+import time
+
+from . import checkpoints, machine, store
 from . import roles as R
-from . import machine, store
 from . import text as T
 from . import work as W
 
@@ -16,9 +18,19 @@ def header(story):
 
 
 def notes(p, story):
-    rows = store.notes(p.db, p.role, story["id"])
+    """The role's checkpoint on the story, and the notes it wrote since; its last notes when
+    it has no checkpoint."""
+    saved = checkpoints.read(p.home, p.role, story["id"]) if p.home else None
+    if saved:
+        day = time.strftime("%d %b %H:%M", time.localtime(saved["at"]))
+        p.add("")
+        p.block(f"checkpoint:{story['id']}", T.digest(saved["text"]),
+                [f"Your checkpoint on sc-{story['id']}, saved {day}:",
+                 *("  " + line if line else "" for line in saved["text"].splitlines())],
+                f"Your checkpoint on sc-{story['id']}", always=True)
+    rows = store.notes(p.db, p.role, story["id"], since=saved["at"] if saved else 0)
     if rows:
-        p.add("", "Your notes from earlier runs:")
+        p.add("", "Your notes since it:" if saved else "Your notes from earlier runs:")
         for row in rows:
             p.add(f"  - {row['note']}")
 

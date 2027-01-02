@@ -1611,8 +1611,11 @@
         ['wakeEvery', 'Wakes every'],
         ['workers', 'Workers'],
         ['maxBudgetUsd', 'Budget per run, USD'],
+        ['compactTokens', 'Summarise at, tokens'],
       ];
-      const NUMBERS = ['workers', 'maxBudgetUsd', 'dailyBudgetUsd'];
+      const NUMBERS = ['workers', 'maxBudgetUsd', 'dailyBudgetUsd', 'compactTokens'];
+      const LEAST = { workers: 1, compactTokens: 40000 };
+      const STEP = { workers: 1, compactTokens: 5000 };
       const FROM = {
         role: 'set for this role',
         defaults: 'from defaults',
@@ -1627,9 +1630,12 @@
       }
 
       // A machine on an sq from before Codex sends no runtimes and no Codex homes, and
-      // would refuse a field it does not know.
+      // one from before compactTokens sends none: each would refuse a field it does not know.
       function shownFields(d) {
-        return FIELDS.filter(([key]) => key !== 'runtime' || d.runtimes);
+        return FIELDS.filter(
+          ([key]) =>
+            (key !== 'runtime' || d.runtimes) && (key !== 'compactTokens' || d.defaults[key]),
+        );
       }
 
       function accountFields(d) {
@@ -1662,7 +1668,8 @@
         );
       }
 
-      // Only the account of the runtime the form is set to, and the budget Claude has.
+      // Only the account of the runtime the form is set to, the budget Claude has, and the
+      // limit Codex has.
       function fieldsShown(s, fields) {
         const d = s.data;
         if (!d.runtimes) return fields;
@@ -1672,7 +1679,7 @@
             : new Set([formChosen(s, fields, 'runtime')]);
         return fields.filter((f) => {
           if (f.key === 'claudeConfigDir') return used.has('claude');
-          if (f.key === 'codexHome') return used.has('codex');
+          if (['codexHome', 'compactTokens'].includes(f.key)) return used.has('codex');
           if (f.key === 'maxBudgetUsd') return formChosen(s, fields, 'runtime') !== 'codex';
           return true;
         });
@@ -1686,7 +1693,7 @@
         s.draft = {};
         for (const f of fields) {
           const input = document.querySelector(`#settings-form [data-field="${f.key}"]`);
-          // The hidden budget clear is made by the form's runtime, and a number the browser
+          // A hidden clear is made by the form's runtime, and a number the browser
           // cannot parse is left out, so each falls back to the file's own value.
           if (!input || input.type === 'hidden') continue;
           if (input.validity && input.validity.badInput) continue;
@@ -1809,7 +1816,7 @@
         }
         const one = f.key === 'workers' && role && !d.parallel.includes(s.where);
         const kind = NUMBERS.includes(f.key)
-          ? ` type="number" min="${f.key === 'workers' ? 1 : 0}"${one ? ' max="1"' : ''} step="${f.key === 'workers' ? 1 : 'any'}"`
+          ? ` type="number" min="${LEAST[f.key] ?? 0}"${one ? ' max="1"' : ''} step="${STEP[f.key] ?? 'any'}"`
           : ' type="text" spellcheck="false" autocomplete="off"';
         return `<input ${attrs}${kind} value="${esc(shown ?? '')}" placeholder="${esc(blank)}" />`;
       }
@@ -1838,12 +1845,13 @@
         if (!s.fresh && document.getElementById('settings-form')) settleForm(s);
         s.fresh = false;
         const fields = fieldsShown(s, all);
-        // A budget the file holds is cleared as the form leaves Claude, as Codex refuses it.
-        const budget = all.find((f) => f.key === 'maxBudgetUsd');
-        const keepBudget =
-          budget && !fields.includes(budget) && budget.value != null
-            ? '<input type="hidden" data-field="maxBudgetUsd" value="" />'
-            : '';
+        // What the file holds for one runtime alone is cleared as the form leaves it, since
+        // the other refuses it. A limit in defaults stays, for the roles still on Codex.
+        const alone = s.where === 'defaults' ? ['maxBudgetUsd'] : ['maxBudgetUsd', 'compactTokens'];
+        const cleared = all
+          .filter((f) => alone.includes(f.key) && !fields.includes(f) && f.value != null)
+          .map((f) => `<input type="hidden" data-field="${f.key}" value="" />`)
+          .join('');
         const warn =
           s.where !== 'defaults' &&
           (s.data.reads_board || []).includes(s.where) &&
@@ -1856,7 +1864,7 @@
           (f) =>
             `<span>${esc(f.label)}</span>${settingsInput(s, f, all)}<span class="role-title">${esc(inForce(s, f))}</span>${f.key === 'runtime' ? warn : ''}`,
         )
-        .join('')}${keepBudget}</form>${said}
+        .join('')}${cleared}</form>${said}
       <div class="login-row">${controlsOn ? `<button class="copy" type="button" data-settings-save${s.saving ? ' disabled' : ''}>Save</button>` : ''}<button class="copy quiet" type="button" data-settings-close>Close</button></div>`;
       }
 

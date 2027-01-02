@@ -22,6 +22,10 @@ You run unattended, started by sq: nobody answers here. Draw this one story, wri
 section, and send it to Design Review as the skill's section 8 says. Ask `[pm]` on the story
 about anything you cannot settle, as the skill says, and draw your proposal meanwhile.
 
+`sq ux story sc-{story}` prints your checkpoint on it, if an earlier session left one: start from
+that, and open only what changed since or what it leaves out. Before you end, save a new one with
+`sq ux checkpoint sc-{story}`, for the session that draws the next round.
+
 End with one of these two commands, then a short last message that asks nothing:
 
 - `sq ux drawn sc-{story}` once it is in Design Review.

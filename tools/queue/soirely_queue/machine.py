@@ -19,14 +19,19 @@ HERE = pathlib.Path(__file__).resolve().parent
 EXAMPLE = HERE.parent / "agents.example.json"
 MODELS = HERE.parent / "models.json"
 SETTINGS = ("model", "effort", "inboxEffort", "inboxBatch", "memoryMax", "maxRuntime",
-            "maxBudgetUsd", "wakeEvery", "workers", "runtime")
+            "maxBudgetUsd", "wakeEvery", "workers", "runtime", "compactTokens")
 SIZE = re.compile(r"^\d+[KMG]$")
 RUNTIME = re.compile(r"^(\d+)(m|h)$")
 # Claude Code's own default folder, which keeps its account file beside it, not inside.
 CLAUDE_DEFAULT = pathlib.Path("~/.claude").expanduser()
 # Under everything in agents.json: a worker is never left without a time limit.
+# Every Codex call sends the whole conversation again, so it is summarised at `compactTokens`.
+# Replayed over the runs of 1 and 2 Jan 2027, 80k saves the demo reviewer a quarter and costs
+# no other role; at 60k the design lead pays more in summaries than it saves.
 BUILT_IN = {"maxRuntime": "90m", "wakeEvery": "3m", "workers": 1,
-            "runtime": runtimes.CLAUDE}
+            "runtime": runtimes.CLAUDE, "compactTokens": 80_000}
+# A run starts at about 23k, so a lower limit would have it summarise over and over.
+LEAST_COMPACT_TOKENS = 40_000
 # What every worker on the machine may use between them, the systemd slice's MemoryMax.
 SLICE_MEMORY = "16G"
 
@@ -395,6 +400,11 @@ def setting_problems(values, known, where):
     batch = values.get("inboxBatch")
     if batch is not None and (isinstance(batch, bool) or not isinstance(batch, int) or batch < 1):
         problems.append(f"{where}: inboxBatch {batch!r} is not a whole number from 1")
+    compact = values.get("compactTokens")
+    if compact is not None and (isinstance(compact, bool) or not isinstance(compact, int)
+                                or compact < LEAST_COMPACT_TOKENS):
+        problems.append(f"{where}: compactTokens {compact!r} is not a whole number from "
+                        f"{LEAST_COMPACT_TOKENS}")
     budget = values.get("maxBudgetUsd")
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, float))
                                or budget <= 0):
@@ -538,6 +548,11 @@ def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
         problems = setting_problems(values, known, role)
         if problems:
             refused[role] = "; ".join(problems)
+            continue
+        if values["runtime"] != runtimes.CODEX and \
+                (listed[role] or {}).get("compactTokens") is not None:
+            refused[role] = ("compactTokens is set on it, but it runs on claude, which has no "
+                             "such limit; set it to null")
             continue
         if values["runtime"] == runtimes.CODEX and role == "ux":
             refused[role] = ("runtime is codex, but ux draws on the design board, which "
