@@ -14,10 +14,10 @@ import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { TitleCap } from '../../components/Text.tsx';
 import { MeasuredWords, Title, useTitleCap } from '../../components/Title.tsx';
-import { tabBarFoot } from '../../components/TodayCover.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { W } from '../whosHere/WhosHereModel.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { useCovering, useVisitEvent } from './StageCovering.tsx';
 import { StageDestination } from './StageDestination.tsx';
 import {
@@ -172,7 +172,7 @@ function Page({
     if (router.canGoBack()) router.back();
     else router.replace(`/demo/overview-stages?event=${encodeURIComponent(told.event.id)}` as Href);
   };
-  const foot = tabBarFoot(insets.bottom);
+  const foot = tabFoot(insets.bottom);
   const barBottom = phone ? foot + NAV + tokens.spaceLg : Math.max(insets.bottom, tokens.space3xl);
 
   return (

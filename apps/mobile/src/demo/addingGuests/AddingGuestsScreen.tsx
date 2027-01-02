@@ -167,9 +167,11 @@ export function Adding({ start, form, before, language }: AddingProps) {
   );
 
   return start.list === 'view' ? (
-    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+    <EventsShell uplifted looking={VIEWER_LOOKING}>
+      {page}
+    </EventsShell>
   ) : (
-    <EventsShell>{page}</EventsShell>
+    <EventsShell uplifted>{page}</EventsShell>
   );
 }
 

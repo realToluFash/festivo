@@ -4,13 +4,14 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import { Words } from '../overviewStages/StageMarks.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useStepsAsideForKeys } from '../underKeys.ts';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { AskGuests, AskHead, AskInPlace, AskIntro, askedItem } from './AskPage.tsx';
 import {
   AskCard,
@@ -172,7 +173,7 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
   const tabs = aside
     ? 0
     : phone
-      ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR
+      ? tabFoot(insets.bottom) + PHONE_TAB_BAR
       : BAR_TOP + PHONE_TAB_BAR + barFoot;
   const undoAt = tabs + ABOVE_TABS;
   const without = tabs + (phone ? ABOVE_LINE : 0);
@@ -255,7 +256,7 @@ export function NextPage({ event, now, reading, lost, moved, acts, control, list
     <ServiceTabBar
       phone
       onTab={acts.elsewhere}
-      style={[styles.tabsPhone, { bottom: tabBarFoot(insets.bottom) }]}
+      style={[styles.tabsPhone, { bottom: tabFoot(insets.bottom) }]}
     />
   ) : (
     <View style={[styles.bar, { height: tabs }]}>

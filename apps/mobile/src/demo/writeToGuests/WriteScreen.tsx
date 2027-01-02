@@ -149,9 +149,11 @@ export function WriteShell({
   return (
     <SpeechProvider language={language} event={about?.facts ?? start.event}>
       {!start.sends ? (
-        <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+        <EventsShell uplifted looking={VIEWER_LOOKING}>
+          {page}
+        </EventsShell>
       ) : (
-        <EventsShell>{page}</EventsShell>
+        <EventsShell uplifted>{page}</EventsShell>
       )}
     </SpeechProvider>
   );

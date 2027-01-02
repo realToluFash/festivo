@@ -1,5 +1,4 @@
 import type { EventPlace } from '../../kit/eventNav.ts';
-import { tokens } from '../../theme/tokens.ts';
 
 export type BarsState = 'top' | 'scrolled' | 'tabs' | 'fits' | 'start' | 'end';
 export type BarsLanguage = 'en' | 'es' | 'fr' | 'pt';
@@ -50,10 +49,6 @@ export function highlightRadius(barHeight: number, border: number, inset: number
   return barHeight / 2 - border - inset;
 }
 
-export function tabBarFootProposed(bottomInset: number): number {
-  return Math.max(bottomInset - tokens.spacePillEnd, tokens.spaceLg);
-}
-
 /** On an iPhone the home indicator's top sits 13 above the foot; the bar's bottom edge, and so every tab's target, stays above it. */
 export const HOME_INDICATOR_TOP = 13;
 
@@ -85,6 +80,14 @@ export function placesFor(state: BarsState): readonly EventPlace[] {
 }
 
 export const CUE = 44;
+
+/** What a screen reader calls each cue: the linguist's words (sc-190505, #226501). */
+export const CUE_NAMES: Record<BarsLanguage, { start: string; end: string }> = {
+  en: { start: 'Show earlier tabs', end: 'Show more tabs' },
+  es: { start: 'Mostrar las pestañas anteriores', end: 'Mostrar las pestañas siguientes' },
+  fr: { start: 'Afficher les onglets précédents', end: 'Afficher les onglets suivants' },
+  pt: { start: 'Mostrar os separadores anteriores', end: 'Mostrar os separadores seguintes' },
+};
 
 export interface Strip {
   spans: readonly (readonly [number, number])[];

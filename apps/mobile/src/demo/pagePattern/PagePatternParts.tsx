@@ -56,23 +56,12 @@ export function PageTopBar({
       style={[styles.bar, { paddingHorizontal: side }]}
       onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
     >
-      <Pressable
+      <BackPill
+        word={back}
+        label={back === 'Back' ? back : `Back to ${back}`}
         onPress={onBack}
-        style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={back === 'Back' ? back : `Back to ${back}`}
         testID="demo.pattern.back"
-      >
-        <Glyph name="back" size={tokens.sizeMark} ink={tokens.colorInk} weight={2.4} />
-        <Text
-          size={tokens.typeBodyPhone.size}
-          weight="semibold"
-          numberOfLines={1}
-          maxFontSizeMultiplier={BAR_GROWS_TO}
-        >
-          {back}
-        </Text>
-      </Pressable>
+      />
       <View style={styles.ends}>
         {onActions != null && (
           <BarButton
@@ -90,7 +79,39 @@ export function PageTopBar({
   );
 }
 
-function BarButton({
+export function BackPill({
+  word,
+  label,
+  onPress,
+  testID,
+}: {
+  word: string;
+  label: string;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID={testID}
+    >
+      <Glyph name="back" size={tokens.sizeMark} ink={tokens.colorInk} weight={2.4} />
+      <Text
+        size={tokens.typeBodyPhone.size}
+        weight="semibold"
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_GROWS_TO}
+      >
+        {word}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function BarButton({
   glyph,
   label,
   lit = false,
