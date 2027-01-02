@@ -1148,7 +1148,10 @@ export function EventMessages({
         ? undefined
         : followUpRecipientCount(conversation, followPeople);
   const followingOpen =
-    open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
+    open?.kind === 'message' &&
+    open.resend == null &&
+    draft?.follows?.id === openId &&
+    followRecipients !== 0;
   const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
   const followToFolded = phone && followCheck != null;
   const pinsComposer = !composerInList && !followToFolded;

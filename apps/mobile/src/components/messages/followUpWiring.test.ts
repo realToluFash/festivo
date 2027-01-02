@@ -151,7 +151,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
       'const followCount = followRecipients ?? draft?.follows?.people ?? followPeople;',
     );
     expect(opened).toContain('<FollowLine count={followCount} />');
-    expect(page).toContain('draft?.follows?.id === openId && followRecipients !== 0');
+    expect(page).toMatch(/draft\?\.follows\?\.id === openId &&\s*followRecipients !== 0/u);
     expect(opened).toMatch(
       /kept=\{\s*followRefusal\?\.body \?\?\s*\(draft\?\.follows\?\.id === openId \? draft\.written\.message : undefined\)/u,
     );
@@ -167,6 +167,12 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toMatch(/\{pinsComposer && \(\s*<View\s+style=\{\[styles\.phoneFoot,/u);
     expect(opened).toMatch(
       /detail=\{\s*followCheck != null \|\| scrollsWithComposer \|\| sendOnPage\s*\? null\s*:/,
+    );
+  });
+
+  it('puts a follow-up already started away while Resend has its check open (sc-199878)', () => {
+    expect(page).toMatch(
+      /const followingOpen =\s+open\?\.kind === 'message' &&\s+open\.resend == null &&/u,
     );
   });
 
