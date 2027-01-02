@@ -24,7 +24,11 @@ vi.mock('../../components/Field.tsx', async () => (await drawn()).FIELD);
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../../components/GuestInvitation.tsx', () => ({ MarkInvited: () => null }));
 vi.mock('../../components/ListPicker.tsx', () => ({ ListPicker: () => null }));
-vi.mock('../../components/ReadOut.tsx', async () => (await drawn()).READ_OUT);
+const readAloud = vi.hoisted(() => vi.fn());
+vi.mock('../../components/ReadOut.tsx', async () => ({
+  ...(await drawn()).READ_OUT,
+  useReadOut: readAloud,
+}));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
 vi.mock('../../components/Text.tsx', async () => {
@@ -150,6 +154,9 @@ const kept = () =>
     fullName.endsWith('Nwosu'),
   );
 
+const lastRead = () =>
+  readAloud.mock.calls.findLast(([words]) => /left to choose/u.test(words))?.[0];
+
 describe('each state a link opens', () => {
   it.each(STATE_KEYS)('%s', (state) => {
     draw(state);
@@ -209,6 +216,16 @@ describe('two hosts at once', () => {
     expect(said).toBe('Email address. Your version: emeka.n@example.com. Their version: Empty.');
     press(`${FORM}.email.use`);
     expect(valueOf('email')).toBe('');
+  });
+
+  it('reads out how many are left to choose after a choice', () => {
+    draw('contacts');
+    const before = lastRead();
+    expect(get(`${FORM}.changed`).textContent).toContain(before);
+
+    press(`${FORM}.email.use`);
+    expect(lastRead()).not.toBe(before);
+    expect(get(`${FORM}.changed`).textContent).toContain(lastRead());
   });
 
   it('asks again only about what a newer save changed', () => {

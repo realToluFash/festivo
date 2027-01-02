@@ -3,6 +3,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { backToField } from '../../components/backToField.ts';
 import { focusChecked } from '../../components/Field.tsx';
+import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
@@ -273,6 +274,8 @@ function ChangedNotice({ form }: { form: EditForm }) {
 
     return () => clearTimeout(settled);
   }, [left]);
+  const toChoose = left > 0 ? editSays(t, 'left', { count: left }) : null;
+  useReadOut(toChoose, { quietAtMount: true });
   const line = conflicts.length === 0 ? 'carried' : left === 0 ? 'allChosen' : 'choose';
   const rest = (side: 'mine' | 'theirs') => () => {
     pressed.current = true;
@@ -290,11 +293,11 @@ function ChangedNotice({ form }: { form: EditForm }) {
       <View style={styles.detail}>
         <Helper whole>{editSays(t, line)}</Helper>
       </View>
-      {left > 0 && (
+      {toChoose != null && (
         <>
-          <View style={styles.detail} accessibilityLiveRegion="polite">
+          <View style={styles.detail}>
             <Wording size={15} line={1.35} weight="semibold" figures accessible>
-              {editSays(t, 'left', { count: left })}
+              {toChoose}
             </Wording>
           </View>
           <View style={styles.both}>
