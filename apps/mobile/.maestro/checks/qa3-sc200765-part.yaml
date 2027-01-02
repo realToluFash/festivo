@@ -1,0 +1,70 @@
+# sc-200765: one picker, from a fresh form. The first search of the visit is zzqq; then clear, spaces, ' ZzQq ', 40 characters, and a match.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: '${ID}' }, timeout: 15000 }
+- tapOn: { id: '${ID}', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: '${ID}.search' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- runFlow:
+    when: { true: '${DEEP == "true"}' }
+    commands:
+      - swipe: { start: '50%, 75%', end: '50%, 35%', duration: 300 }
+      - swipe: { start: '50%, 75%', end: '50%, 35%', duration: 300 }
+      - swipe: { start: '50%, 75%', end: '50%, 35%', duration: 300 }
+      - waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: '${ROWS}' }
+- takeScreenshot: ${WAY}-${SHOT}-0-opened
+- tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- inputText: 'zzqq'
+- extendedWaitUntil: { visible: { text: '${MSG}' }, timeout: 15000 }
+- assertNotVisible: { id: '${ROWS}' }
+- waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: '${ID}.search' }
+- takeScreenshot: ${WAY}-${SHOT}-1-first-keysup
+- eraseText: 6
+- extendedWaitUntil: { visible: { id: '${ROWS}' }, timeout: 15000 }
+- assertNotVisible: { id: '${ID}.noMatch' }
+- takeScreenshot: ${WAY}-${SHOT}-2-cleared
+- inputText: '   '
+- waitForAnimationToEnd: { timeout: 1000 }
+- assertVisible: { id: '${ROWS}' }
+- assertNotVisible: { id: '${ID}.noMatch' }
+- takeScreenshot: ${WAY}-${SHOT}-3-spaces
+- eraseText: 6
+- inputText: ' ZzQq '
+- extendedWaitUntil: { visible: { text: '.*(“ZzQq”|«ZzQq»|« ZzQq »).*' }, timeout: 15000 }
+- assertVisible: { text: '${MSG}' }
+- assertVisible: { id: '${ID}.search', text: ' ZzQq ' }
+- assertNotVisible: { id: '${ROWS}' }
+- takeScreenshot: ${WAY}-${SHOT}-4-padded-keysup
+- eraseText: 10
+- inputText: 'zzqqzzqqzzqqzzqqzzqqzzqqzzqqzzqqzzqqzzqq'
+- extendedWaitUntil: { visible: { text: '.*(“(zzqq){10}”|«(zzqq){10}»|« (zzqq){10} »).*' }, timeout: 15000 }
+- assertVisible: { text: '${MSG}' }
+- waitForAnimationToEnd: { timeout: 1000 }
+- assertVisible: { id: '${ID}.search' }
+- takeScreenshot: ${WAY}-${SHOT}-5-long-keysup
+- runFlow: { when: { platform: iOS }, commands: [{ pressKey: Enter }] }
+- runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { text: '${MSG}' }
+- takeScreenshot: ${WAY}-${SHOT}-6-long-keysdown
+- tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- eraseText: 45
+- inputText: 'zzqq'
+- extendedWaitUntil: { visible: { text: '${MSG}' }, timeout: 15000 }
+- eraseText: 6
+- inputText: '${MANY}'
+- extendedWaitUntil: { visible: { id: '${ROWS}' }, timeout: 15000 }
+- assertNotVisible: { id: '${ID}.noMatch' }
+- waitForAnimationToEnd: { timeout: 1000 }
+- assertVisible: { id: '${ID}.search' }
+- takeScreenshot: ${WAY}-${SHOT}-7-match
+- tapOn: { id: '${ID}.back', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }

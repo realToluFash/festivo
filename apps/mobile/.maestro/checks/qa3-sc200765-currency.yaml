@@ -1,0 +1,6 @@
+# sc-200765: currency's picker (qa3-sc200765-part.yaml). Vars: METRO_URL, ORIENT, WAY (shot prefix).
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: qa3-sc200765-part.yaml
+    env: { ID: 'organisation.currency', ROWS: 'organisation.currency.[A-Z]{3}', SHOT: 'currency', MSG: '{{t:eventEdit.noCurrency}}', MANY: 'an', DEEP: 'false' }

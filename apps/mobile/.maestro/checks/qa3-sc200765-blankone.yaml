@@ -1,0 +1,36 @@
+# sc-200765: one picker of qa3-sc200765-blank.yaml.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/organisation
+- runFlow:
+    when: { notVisible: { id: 'organisation.details' } }
+    commands:
+      - extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 45000 }
+      - tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }
+- tapOn: { id: '${ID}', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: '${ID}.${HELD}' }, timeout: 15000 }
+- tapOn: { id: '${ID}.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- inputText: '${Q}'
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: '${ID}.search', text: '${Q}' }
+- takeScreenshot: ${WAY}-blank-${SHOT}-1-first
+- eraseText: 8
+- inputText: 'zzqq'
+- extendedWaitUntil: { visible: { id: '${ID}.noMatch' }, timeout: 15000 }
+- takeScreenshot: ${WAY}-blank-${SHOT}-2-zzqq
+- eraseText: 6
+- extendedWaitUntil: { visible: { id: '${ID}.${HELD}' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: { id: '${ID}.${HELD}' }
+- takeScreenshot: ${WAY}-blank-${SHOT}-3-cleared
+- inputText: '${Q}'
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: '${ID}.search', text: '${Q}' }
+- takeScreenshot: ${WAY}-blank-${SHOT}-4-match-after-clear
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 5000, optional: true }
+- assertVisible: { id: '${ID}.search', text: '${Q}' }
+- takeScreenshot: ${WAY}-blank-${SHOT}-5-five-seconds-on
+- tapOn: { id: '${ID}.back', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }

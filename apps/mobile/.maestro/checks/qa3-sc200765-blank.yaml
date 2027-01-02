@@ -1,0 +1,5 @@
+# sc-200765: picker ${ID} opened on a held choice far down. A query with one match, as the first search, then after zzqq is cleared and the full list is back. Judge by the shots. Vars: METRO_URL, ORIENT, WAY.
+appId: host.exp.Exponent
+---
+- runFlow: { file: qa3-sc200765-blankone.yaml, env: { ID: 'organisation.country', HELD: 'GB', Q: 'mexi', SHOT: 'country' } }
+- runFlow: { file: qa3-sc200765-blankone.yaml, env: { ID: 'organisation.currency', HELD: 'ZMW', Q: 'NGN', SHOT: 'currency' } }

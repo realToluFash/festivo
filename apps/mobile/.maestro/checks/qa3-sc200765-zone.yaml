@@ -1,0 +1,6 @@
+# sc-200765: zone's picker (qa3-sc200765-part.yaml). Vars: METRO_URL, ORIENT, WAY (shot prefix).
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: qa3-sc200765-part.yaml
+    env: { ID: 'organisation.timezone', ROWS: 'organisation.timezone.[A-Z][A-Za-z_]+/.*', SHOT: 'zone', MSG: '{{t:timeZone.noneMatch}}', MANY: 'an', DEEP: 'true' }

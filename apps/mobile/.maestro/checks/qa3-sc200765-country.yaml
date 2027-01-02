@@ -1,0 +1,6 @@
+# sc-200765: country's picker (qa3-sc200765-part.yaml). Vars: METRO_URL, ORIENT, WAY (shot prefix).
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: qa3-sc200765-part.yaml
+    env: { ID: 'organisation.country', ROWS: 'organisation.country.[A-Z]{2}', SHOT: 'country', MSG: '{{t:orgGeneral.noCountryMatch}}', MANY: 'an', DEEP: 'false' }

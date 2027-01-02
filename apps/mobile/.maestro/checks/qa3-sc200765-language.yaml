@@ -1,0 +1,6 @@
+# sc-200765: language's picker (qa3-sc200765-part.yaml). Vars: METRO_URL, ORIENT, WAY (shot prefix).
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: qa3-sc200765-part.yaml
+    env: { ID: 'organisation.language', ROWS: 'organisation.language.(en|es|fr|pt).*', SHOT: 'language', MSG: '{{t:orgGeneral.noLanguageMatch}}', MANY: 'n', DEEP: 'false' }
