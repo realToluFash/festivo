@@ -26,7 +26,7 @@ import {
 } from './overviewStagesLinks.ts';
 import { eventHref } from './overviewStagesRules.ts';
 import type { Told } from './overviewStagesSample.ts';
-import { type Seen, visitNow } from './overviewStagesVisit.ts';
+import type { Seen } from './overviewStagesVisit.ts';
 
 export type Navigation = { getState: () => { routes: Route[] } | undefined };
 
@@ -43,11 +43,8 @@ export function useToMessages(told: Told, language = 'en'): () => void {
   return useCallback(() => {
     const { id } = told.event;
     const routes = pagesOpen(navigation);
-    const way = messagesWay(visitNow(), told, language);
-    const back =
-      boxBack(routes, id) ??
-      (way === areaHref(id, 'messages', language) ? areaBack(routes, id, 'messages') : null);
-    if (back == null) router.push(way as Href);
+    const back = boxBack(routes, id);
+    if (back == null) router.push(messagesWay(told, language) as Href);
     else router.dismiss(back);
   }, [navigation, told, language]);
 }

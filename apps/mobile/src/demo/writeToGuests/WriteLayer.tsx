@@ -28,6 +28,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { StayingBar } from '../../components/StayingBar.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
+import { wholeBarAt } from '../messages/heldAt.ts';
 import { TURNED_MS, useLayerScroll, usePullToClose, useRise } from '../layerHooks.ts';
 import { useStacked } from '../overviewStages/StageMarks.tsx';
 import { FootScroll } from '../phoneFoot.tsx';
@@ -109,6 +110,8 @@ const FOOT_KEPT = 25;
 
 export interface BodyHandle {
   toEnd: () => void;
+  /** To its end, and there again for as long as it is not touched. */
+  stayAtEnd: () => void;
   glideTo: (y: number) => void;
   /** To its top as a drag does it: what is typed in stays out of sight until more is typed. */
   toTop: () => void;
@@ -129,6 +132,8 @@ export function LayerBody({
   foot,
   hugs = false,
   startsAtEnd = false,
+  under = null,
+  atFoot = false,
   shows = false,
   onMore,
   onSized,
@@ -142,6 +147,10 @@ export function LayerBody({
   foot: number;
   hugs?: boolean;
   startsAtEnd?: boolean;
+  /** How tall a heading that scrolls with it is: where its end would cut through that, it starts at its top. */
+  under?: number | null;
+  /** What is too short to fill it stands at its foot. */
+  atFoot?: boolean;
   shows?: boolean;
   onMore?: (more: boolean) => void;
   onSized?: (room: number, content: number) => void;
@@ -161,11 +170,25 @@ export function LayerBody({
   const [bar, setBar] = useState({ top: 0, room: 0, content: 0 });
   const [down] = useState(() => new Animated.Value(0));
   const [place] = useState(keptPlace);
+  const settle = () => {
+    const { content, room } = seen.current;
+    if (under == null) scroll.current?.scrollToEnd({ animated: false });
+    else if (under > 0 && room > 0 && content > 0)
+      scroll.current?.scrollTo({
+        y: wholeBarAt({ end: Math.max(0, content - room), bar: under }),
+        animated: false,
+      });
+  };
   useLayoutEffect(() => {
     if (!startsAtEnd) return;
     toEnd.current = true;
-    scroll.current?.scrollToEnd({ animated: false });
+    settle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startsAtEnd]);
+  useLayoutEffect(() => {
+    if (toEnd.current && under != null) settle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [under]);
   const look = () => {
     const { content, room, more } = seen.current;
     const now = room > 0 && content - body.offset.current - room > blank;
@@ -199,6 +222,10 @@ export function LayerBody({
 
   useImperativeHandle(handle, () => ({
     toEnd: () => scroll.current?.scrollToEnd({ animated: true }),
+    stayAtEnd: () => {
+      toEnd.current = true;
+      scroll.current?.scrollToEnd({ animated: false });
+    },
     glideTo: (y) => scroll.current?.scrollTo({ y, animated: true }),
     toTop: () => {
       toEnd.current = false;
@@ -259,6 +286,7 @@ export function LayerBody({
         ref={scroll}
         foot={foot}
         style={hugs ? styles.shrink : styles.fill}
+        atFoot={atFoot}
         keyboardShouldPersistTaps="handled"
         scrollEnabled={!still}
         showsVerticalScrollIndicator={shows && Platform.OS === 'android'}
@@ -271,7 +299,7 @@ export function LayerBody({
           seen.current.content = content;
           if (shows) setBar((was) => ({ ...was, content }));
           body.laidOut();
-          if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          if (toEnd.current) settle();
           place.laidOut();
           look();
           if (seen.current.laid) onSized?.(seen.current.room, content);
@@ -282,7 +310,7 @@ export function LayerBody({
           Object.assign(seen.current, { room, laid: true });
           if (shows) setBar((was) => ({ ...was, top: y, room }));
           body.laidOut();
-          if (toEnd.current) scroll.current?.scrollToEnd({ animated: false });
+          if (toEnd.current) settle();
           place.laidOut();
           onSized?.(room, seen.current.content);
           body.resized();

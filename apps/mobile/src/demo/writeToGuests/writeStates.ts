@@ -1,5 +1,6 @@
 import type { Finds, ScheduleAttempt } from './scheduleAttempt.ts';
 import { type SendAttempt, type SendFinds, closedUnread, slow } from './sendAttempt.ts';
+import { MORE_TALKS, TALKS } from './talkSample.ts';
 import {
   type Act,
   type Draft,
@@ -203,6 +204,14 @@ export interface Start {
   offlineAsOf?: string;
   /** The reply to Schedule never comes, nor does the wait for it end. */
   replyHeld?: boolean;
+  /** Its list while it is first read: for good, for a few seconds, or not at all. */
+  load?: 'held' | 'slow' | 'failed';
+  /** What keeps a draft from being made live. */
+  blocked?: readonly ('dates' | 'hosts')[] | undefined;
+  /** In place of the sample's own draft. */
+  told?: 'setupEnded';
+  /** Assistant is open beside the page or over it. */
+  assistant?: boolean;
   /** How many times Try again finds none before it does. */
   fails?: number;
 }
@@ -222,7 +231,9 @@ const EMPTY = startFlow({
   added: ADDED,
   saved: SAVED,
   balance: BALANCE,
+  talks: TALKS,
 });
+const UNWRITTEN: Flow = { ...EMPTY, talks: [] };
 const BASE: Start = {
   flow: EMPTY,
   stage: 'planning',
@@ -412,10 +423,10 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'check-no-channel': () => ({ ...BASE, flow: checking({ channels: [] }) }),
   'not-sent': () => ({ ...BASE, flow: checking({}, { refused: true }) }),
   unfinished: () => ({ ...BASE, flow: { ...GOES_LATER, made: 1, drafts: [UNFINISHED] } }),
-  'draft-event': () => ({ ...BASE, stage: 'draft', conversations: false }),
-  'no-conversations': () => ({ ...BASE, conversations: false }),
+  'draft-event': () => ({ ...BASE, flow: UNWRITTEN, stage: 'draft', conversations: false }),
+  'no-conversations': () => ({ ...BASE, flow: UNWRITTEN, conversations: false }),
   'cannot-send': () => ({ ...BASE, flow: GOES_LATER, sends: false }),
-  scrolled: () => ({ ...BASE, flow: GOES_LATER, scrolled: true }),
+  scrolled: () => ({ ...BASE, flow: { ...GOES_LATER, talks: MORE_TALKS }, scrolled: true }),
   'same-guests': () => ({ ...BASE, area: 'guests' }),
   'check-three-small': () => ({
     ...BASE,

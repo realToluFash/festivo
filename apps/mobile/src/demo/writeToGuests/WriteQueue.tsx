@@ -9,19 +9,34 @@ import { JEWELS } from '../overviewStages/overviewStagesTokens.ts';
 import { Disc, waitingLine } from './WriteList.tsx';
 import { Between, Card, HelpLine } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
+import { BackPill } from './WriteStream.tsx';
 import { type Flow, heldNotices } from './writeFlow.ts';
 import { channelWord, titleOr } from './writeLines.ts';
 
 const [HELD] = JEWELS.topaz;
 
 /** Every notice held for credits, in the order it was held. */
-export function WaitingPage({ flow }: { flow: Flow }) {
+export function WaitingPage({
+  flow,
+  backName,
+  onBack,
+}: {
+  flow: Flow;
+  /** To the message it was opened from, where the bar has no way back to it. */
+  backName: string | null;
+  onBack: () => void;
+}) {
   const { t } = useSpeech();
   const clock = useMarkSize(15);
   const waiting = heldNotices(flow);
 
   return (
     <View testID="demo.write.queue">
+      {backName != null && (
+        <View style={styles.back}>
+          <BackPill name={backName} onPress={onBack} testID="demo.write.queue.back" />
+        </View>
+      )}
       <View style={styles.head}>
         <Disc glyph="coin" size={44} />
         <View style={styles.grow}>
@@ -86,6 +101,7 @@ export function WaitingPage({ flow }: { flow: Flow }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   list: { maxWidth: 480 },
+  back: { flexDirection: 'row', marginBottom: 14 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   helps: { gap: 4, marginTop: 12, marginBottom: 14, paddingHorizontal: 8 },
   row: {

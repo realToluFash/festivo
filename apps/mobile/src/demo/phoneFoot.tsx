@@ -170,6 +170,7 @@ export function FootScroll({
   foot,
   covered = none,
   tapGoesOn = never,
+  atFoot = false,
   style,
   contentContainerStyle,
   onScroll,
@@ -180,6 +181,8 @@ export function FootScroll({
   foot: number;
   covered?: () => number;
   tapGoesOn?: () => boolean;
+  /** What is too short to fill it stands at its foot. */
+  atFoot?: boolean;
 }) {
   const over = useContext(FootKept) != null;
   const own = useRef<ScrollViewInstance>(null);
@@ -197,7 +200,11 @@ export function FootScroll({
         {...rest}
         ref={own}
         style={style}
-        contentContainerStyle={[contentContainerStyle, { paddingBottom: foot }]}
+        contentContainerStyle={[
+          contentContainerStyle,
+          atFoot && styles.atFoot,
+          { paddingBottom: foot },
+        ]}
         onScroll={onScroll}
         onFocus={onFocus}
       >
@@ -210,7 +217,10 @@ export function FootScroll({
       {...rest}
       ref={own}
       style={[style, { marginBottom: endsOver }]}
-      contentContainerStyle={{ paddingBottom: Math.max(0, foot - endsOver) }}
+      contentContainerStyle={[
+        atFoot && styles.atFoot,
+        { paddingBottom: Math.max(0, foot - endsOver) },
+      ]}
       onScroll={(event) => {
         offset.current = event.nativeEvent.contentOffset.y;
         onScroll?.(event);
@@ -228,5 +238,6 @@ export function FootScroll({
 }
 
 const styles = StyleSheet.create({
+  atFoot: { flexGrow: 1, justifyContent: 'flex-end' },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

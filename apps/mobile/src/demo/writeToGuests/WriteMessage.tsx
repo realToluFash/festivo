@@ -1,3 +1,4 @@
+import { wallDay } from '@soirely/domain';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -8,22 +9,34 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
+import { KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
+import { type FollowBox, FollowTo, FollowUp } from './WriteFollowUp.tsx';
 import { Card, HelpLine, LinkButton, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
+import { BackPill, DayRule, SENT_GREEN, type Stand, StreamPage } from './WriteStream.tsx';
+import { Settle } from './WriteTalk.tsx';
 import { MessageWords } from './WriteWords.tsx';
 import { endedLines } from './scheduleAttempt.ts';
-import type { Act, Ending, Flow, Message } from './writeFlow.ts';
-import { goesLines, headLine, laterTime, reachedSaid, titleOr } from './writeLines.ts';
+import { byDay } from './talks.ts';
+import {
+  type Act,
+  type Ending,
+  type Flow,
+  type Message,
+  missedBy,
+  needsYou,
+  threadOf,
+} from './writeFlow.ts';
+import { goesLines, headLine, laterDate, laterTime, reachedSaid, titleOr } from './writeLines.ts';
 import { WRITER } from './writeSample.ts';
-import { story } from './writeWords.ts';
+import { type Speech, story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const SECONDS = 10;
 const HEARD_AT = 3;
 
-/** One message to many: its ten seconds, the time it waits for, or who it has reached. */
+/** One message to many and what followed it: its ten seconds, the time it waits for, or who it has reached. */
 export function MessagePage({
   message,
   flow,
@@ -32,7 +45,9 @@ export function MessagePage({
   cancelRef,
   whoRef,
   titleRef,
+  onBack,
   onWho,
+  box,
 }: {
   message: Message;
   flow: Flow;
@@ -41,46 +56,219 @@ export function MessagePage({
   cancelRef: Ref<ViewInstance>;
   whoRef: Ref<ViewInstance>;
   titleRef?: Ref<TextHandle>;
-  onWho: () => void;
+  /** Back to the list, which a phone has over the title. */
+  onBack: () => void;
+  onWho: (message: Message) => void;
+  box: FollowBox;
 }) {
-  const speech = useSpeech();
-  const { t } = speech;
-  const phone = useShellLayout() === 'phone';
-  const stacked = useStacked();
-  const { state, written } = message;
-  const head = headLine(speech, message, flow.saved);
+  const { t, event } = useSpeech();
+  const thread = threadOf(flow, message.id);
+  const days = byDay(thread, event.zone, (one) => atOf(one, event.now));
+  const first = thread[0]?.id;
+  const last = thread.at(-1);
+  const gone = message.state === 'sent';
+  const following = flow.under === message.id;
 
   return (
-    <View testID={`demo.write.page.${state}`}>
-      <Words
-        ref={titleRef}
-        size={28}
-        line={1.2}
-        weight="bold"
-        tracking={-0.03}
-        accessible
-        accessibilityRole="header"
-      >
-        {titleOr(t, written.title)}
+    <StreamPage
+      bar={null}
+      ends={`${thread.length}.${last?.state ?? ''}.${last?.waits.length ?? 0}.${following}`}
+      testID={`demo.write.page.${message.state}`}
+      renderHead={(stand) => (
+        <Head
+          message={message}
+          flow={flow}
+          act={act}
+          stand={stand}
+          settles={sends && gone && needsYou({ messages: thread }, { ...message, settled: false })}
+          titleRef={titleRef}
+          onBack={onBack}
+        />
+      )}
+      renderEntries={({ squeezed }) =>
+        days.map(({ day, entries }) => (
+          <View key={day} style={styles.day}>
+            <DayRule at={atOf(entries[0] ?? message, event.now)} />
+            {entries.map((one) => (
+              <One
+                key={one.id}
+                message={one}
+                under={one.id !== first}
+                act={act}
+                sends={sends}
+                cancelRef={cancelRef}
+                whoRef={one === last ? whoRef : null}
+                squeezed={squeezed}
+                onWho={() => onWho(one)}
+              />
+            ))}
+          </View>
+        ))
+      }
+      renderFoot={({ side }) =>
+        !sends ? (
+          <View style={{ paddingHorizontal: side + 4, paddingTop: 10 }}>
+            <HelpLine glyph="info" size={14} glyphSize={18} words={t('eventMessages.onlySend')} />
+          </View>
+        ) : gone ? (
+          <View style={{ paddingHorizontal: side, paddingTop: 10 }}>
+            <FollowUp
+              root={message}
+              flow={flow}
+              act={act}
+              off={last?.state === 'counting'}
+              box={box}
+            />
+          </View>
+        ) : null
+      }
+    />
+  );
+}
+
+/** The hour it went, after its day unless that is today. */
+function sentWhen(speech: Speech, at: string): string {
+  const { zone, now } = speech.event;
+  const time = laterTime(speech, at);
+
+  return wallDay(at, zone) === wallDay(now, zone) ? time : `${laterDate(speech, at)}, ${time}`;
+}
+
+/** When an entry stands in the event’s days: as it went, or as it is to go. */
+const atOf = ({ sentAt, goesAt, ended }: Message, now: string): string =>
+  sentAt ?? goesAt ?? ended?.at ?? now;
+
+function Head({
+  message,
+  flow,
+  act,
+  stand: { side, squeezed },
+  settles,
+  titleRef,
+  onBack,
+}: {
+  message: Message;
+  flow: Flow;
+  act: (one: Act) => void;
+  stand: Stand;
+  settles: boolean;
+  titleRef: Ref<TextHandle> | undefined;
+  onBack: () => void;
+}) {
+  const speech = useSpeech();
+  const { t, event } = speech;
+  const phone = useShellLayout() === 'phone';
+  const stacked = useStacked();
+  const line = headLine(speech, message, flow.saved);
+  const words = titleOr(t, message.written.title);
+  const settle = settles && (
+    <Settle
+      done={message.settled !== true}
+      onPress={() =>
+        act({ do: 'settle', id: message.id, done: message.settled !== true, at: event.now })
+      }
+    />
+  );
+  const toList = (
+    <BackPill name={t('eventNav.messages')} onPress={onBack} testID="demo.write.page.back" />
+  );
+  const title = (
+    <Words
+      ref={titleRef}
+      size={phone ? 17 : 20}
+      line={1.25}
+      weight="bold"
+      tracking={-0.02}
+      accessible
+      accessibilityRole="header"
+      style={styles.grow}
+    >
+      {words}
+    </Words>
+  );
+  const to =
+    flow.under === message.id ? (
+      <FollowTo root={message} flow={flow} />
+    ) : (
+      <Words size={14} line={1.4} ink={INK2} figures accessible accessibilityLabel={line.said}>
+        {line.shown}
       </Words>
-      <Words
-        size={14}
-        line={1.4}
-        ink={INK2}
-        figures
-        accessible
-        accessibilityLabel={head.said}
-        style={styles.under}
-      >
-        {head.shown}
-      </Words>
+    );
+  if (phone && !stacked)
+    return (
+      <View style={[styles.head, { paddingHorizontal: side }]}>
+        <View style={styles.headRow}>
+          {toList}
+          {title}
+          {settle}
+        </View>
+        {to}
+      </View>
+    );
+  if (stacked || squeezed)
+    return (
+      <View style={[styles.head, { paddingHorizontal: side, paddingTop: phone ? 6 : 16 }]}>
+        {phone && <View style={styles.row}>{toList}</View>}
+        <View style={styles.headTitle}>{title}</View>
+        {to}
+        {settle}
+      </View>
+    );
+
+  return (
+    <View style={{ paddingHorizontal: side }}>
+      <View style={[styles.head, styles.headPad]}>
+        <View style={styles.disc}>
+          <MessageGlyph name="group" size={22} ink={tokens.colorAccent} weight={2} />
+        </View>
+        <View style={styles.grow}>
+          {title}
+          {to}
+        </View>
+        {settle}
+      </View>
+    </View>
+  );
+}
+
+function One({
+  message,
+  under,
+  act,
+  sends,
+  cancelRef,
+  whoRef,
+  squeezed,
+  onWho,
+}: {
+  message: Message;
+  /** It follows the page’s own message, whose title stands over the page. */
+  under: boolean;
+  act: (one: Act) => void;
+  sends: boolean;
+  cancelRef: Ref<ViewInstance>;
+  whoRef: Ref<ViewInstance>;
+  squeezed: boolean;
+  onWho: () => void;
+}) {
+  const wide = useShellLayout() !== 'phone' && !squeezed;
+  const stacked = useStacked();
+  const { state, written } = message;
+
+  return (
+    <View>
       <View
         style={[
           styles.bubble,
-          !phone && !stacked && styles.bubblePad,
+          wide && !stacked && styles.bubblePad,
           state === 'sent' ? styles.bubbleSent : styles.bubbleWaits,
         ]}
       >
+        {under && written.title.trim() !== '' && (
+          <Words size={15} line={1.4} weight="semibold" accessible>
+            {written.title}
+          </Words>
+        )}
         <MessageWords wire={written.wire} />
       </View>
       {state === 'counting' && (
@@ -268,10 +456,11 @@ function Reached({
   const { t } = speech;
   const mark = useMarkSize(16);
   const { reached, people, waits, sentAt, sending } = message;
+  const missed = missedBy(message);
   const where = [
     t('eventMessages.onTheirPage'),
     WRITER,
-    sentAt == null ? '' : laterTime(speech, sentAt),
+    sentAt == null ? '' : sentWhen(speech, sentAt),
   ];
   const sms = waits.filter((one) => one.channel === 'sms').length;
   const whatsApp = waits.length - sms;
@@ -299,11 +488,12 @@ function Reached({
             {where.join(' · ')}
           </Words>
         </View>
-        <View style={styles.bar}>
-          <View
-            style={[styles.barDone, { width: `${people === 0 ? 0 : (reached / people) * 100}%` }]}
-          />
-        </View>
+        {sending == null && (
+          <View style={[styles.bar, reached === 0 && styles.barEmpty]}>
+            {reached > 0 && <View style={[styles.barDone, { flexGrow: reached }]} />}
+            {reached > 0 && missed > 0 && <View style={[styles.barMissed, { flexGrow: missed }]} />}
+          </View>
+        )}
         {sending == null ? (
           <>
             <Words
@@ -316,6 +506,22 @@ function Reached({
             >
               {reachedSaid(t, message)}
             </Words>
+            {missed > 0 && waits.length === 0 && (
+              <View style={styles.where}>
+                <MessageGlyph name="cross" size={mark} ink={tokens.colorBroken} weight={2.4} />
+                <Words
+                  size={14}
+                  line={1.4}
+                  weight="semibold"
+                  ink={tokens.colorBrokenText}
+                  figures
+                  accessible
+                  testID="demo.write.missed"
+                >
+                  {t('eventMessages.notReached', { count: missed })}
+                </Words>
+              </View>
+            )}
             <LinkButton
               ref={whoRef}
               label={t('eventMessages.whoItReached')}
@@ -360,7 +566,7 @@ function Reached({
             label={t('eventMessages.held.waitingForCredits')}
             size={16}
             chevron
-            onPress={() => act({ do: 'waiting' })}
+            onPress={() => act({ do: 'waiting', from: message.under ?? message.id })}
             style={wide && styles.middle}
             testID="demo.write.toWaiting"
           />
@@ -415,15 +621,33 @@ function HeldNotice({ words, fills }: { words: string; fills: boolean }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
-  under: { marginTop: 8 },
+  day: { gap: 10 },
+  row: { flexDirection: 'row' },
+  head: { paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#E4E4EC' },
+  headRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headTitle: { flexDirection: 'row', paddingVertical: 6 },
+  headPad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 16,
+    paddingBottom: 12,
+  },
+  disc: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 22,
+    backgroundColor: tokens.colorAccentTint,
+  },
   bubble: {
     alignSelf: 'flex-end',
     maxWidth: '92%',
-    marginTop: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 15,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: 18,
-    borderBottomRightRadius: 5,
+    borderBottomRightRadius: 6,
   },
   bubblePad: { maxWidth: '84%' },
   bubbleSent: { backgroundColor: tokens.colorAccentTint },
@@ -447,19 +671,21 @@ const styles = StyleSheet.create({
   goes: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 14 },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 14 },
   atEnd: { marginLeft: 'auto' },
-  receipt: { alignItems: 'flex-end', marginTop: 12 },
+  receipt: { alignItems: 'flex-end', marginTop: 8 },
   where: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   bar: {
     width: 200,
     maxWidth: '100%',
     height: 8,
-    marginTop: 13,
+    flexDirection: 'row',
+    gap: 3,
+    marginTop: 8,
     marginBottom: 6,
     borderRadius: 4,
-    overflow: 'hidden',
-    backgroundColor: '#EAEAF0',
   },
-  barDone: { height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
+  barEmpty: { backgroundColor: LOOK.hair },
+  barDone: { height: 8, borderRadius: 4, backgroundColor: SENT_GREEN },
+  barMissed: { minWidth: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorBroken },
   who: { alignSelf: 'flex-end' },
   queued: { marginTop: 14 },
   held: { gap: 6, marginTop: 14 },

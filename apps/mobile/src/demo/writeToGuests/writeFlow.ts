@@ -16,6 +16,7 @@ import {
   closedUnread,
   isOwed,
 } from './sendAttempt.ts';
+import { type Talk, type Talks, answeredTalk, arrivedTalk, newest, settledTalk } from './talks.ts';
 import {
   type Channel,
   type Check,
@@ -75,15 +76,19 @@ export interface Message {
   outcome: Outcome | null;
   /** Its place among the messages that have gone, from 1: the list puts the newest first, the queue the oldest. */
   turn: number;
+  /** The message it follows, whose page it is on. */
+  under?: string;
+  settled?: boolean;
   /** What Cancel puts back: the box as it was, its row in the list, or the message as it was scheduled. */
   cameFrom: { written: Written; draft: string | null; scheduled: Message | null };
 }
 
 export type Page =
-  | { kind: 'list' | 'waiting' }
+  | { kind: 'list' }
+  | { kind: 'waiting'; from?: string | undefined }
   /** `asked`: opened by another page, for one message, and not yet closed. */
   | { kind: 'compose'; asked?: true }
-  | { kind: 'message'; id: string };
+  | { kind: 'message' | 'guest'; id: string };
 export type Sheet = 'to' | 'insert' | 'as' | 'check' | 'when' | 'leaving' | 'cancelling';
 export type Problem = 'title' | 'message' | 'nobody' | 'choose';
 
@@ -112,6 +117,12 @@ export interface Flow {
   denied: boolean;
   drafts: readonly Draft[];
   messages: readonly Message[];
+  talks: Talks;
+  /** What is written to each guest and not sent. */
+  replies: Readonly<Record<string, string>>;
+  /** The message a follow-up is open under; `written` is the follow-up then. */
+  under: string | null;
+  follows: Readonly<Record<string, Written>>;
   /** Counts the Cancels, so that one said twice is still read out twice. */
   cancelled: number;
   made: number;
@@ -121,7 +132,12 @@ export interface Flow {
 export type Guests = Pick<Flow, 'people' | 'added' | 'refusals'>;
 
 export type Act =
-  | { do: 'new' | 'close' | 'list' | 'waiting' | 'send' | 'edit' | 'keep' | 'tick' }
+  | { do: 'new' | 'close' | 'list' | 'send' | 'edit' | 'keep' | 'tick' | 'unfollow' | 'arrive' }
+  | { do: 'waiting'; from?: string }
+  | { do: 'openTalk' | 'follow'; id: string }
+  | { do: 'reply'; id: string; words: string }
+  | { do: 'answer'; id: string; at: string }
+  | { do: 'settle'; id: string; done: boolean; at: string }
   | { do: 'write'; part: Partial<Written> }
   | { do: 'sheet'; sheet: Sheet | null }
   | { do: 'preview'; on: boolean }
@@ -163,6 +179,10 @@ export function startFlow(part: Partial<Flow> & Pick<Flow, 'people' | 'added' | 
     denied: false,
     drafts: [],
     messages: [],
+    talks: [],
+    replies: {},
+    under: null,
+    follows: {},
     cancelled: 0,
     made: 0,
     ...part,
@@ -227,8 +247,64 @@ export function heldNotices(flow: Flow): readonly (Notice & { message: Message }
 
 export function doneMessages(flow: Flow): readonly Message[] {
   return flow.messages
-    .filter((one) => one.state === 'sent' || one.state === 'ended')
+    .filter((one) => one.under == null && (one.state === 'sent' || one.state === 'ended'))
     .sort((one, other) => other.turn - one.turn);
+}
+
+/** A message and its follow-ups, oldest first. */
+export function threadOf({ messages }: Pick<Flow, 'messages'>, id: string): readonly Message[] {
+  return messages
+    .filter((one) => one.id === id || one.under === id)
+    .sort(
+      (one, other) => Number(one.under != null) - Number(other.under != null) || byTurn(one, other),
+    );
+}
+
+const AHEAD = Number.MAX_SAFE_INTEGER;
+const byTurn = (one: Message, other: Message) => (one.turn || AHEAD) - (other.turn || AHEAD);
+
+export function missedBy({ state, people, reached, onItsWay, sending }: Message): number {
+  return state === 'sent' && !onItsWay && sending == null ? people - reached : 0;
+}
+
+export function needsYou(flow: Pick<Flow, 'messages'>, message: Message): boolean {
+  return message.settled !== true && threadOf(flow, message.id).some((one) => missedBy(one) > 0);
+}
+
+export type Item =
+  { kind: 'talk'; talk: Talk } | { kind: 'message'; message: Message } | { kind: 'invitation' };
+
+export interface Groups {
+  needs: readonly Item[];
+  done: readonly Item[];
+}
+
+const atOf = (flow: Flow, message: Message): string =>
+  threadOf(flow, message.id).findLast((one) => one.sentAt != null)?.sentAt ??
+  message.ended?.at ??
+  '';
+
+/** The list's two groups, each newest first. An invitation is in Done, whoever it missed. */
+export function groupsOf(flow: Flow, invitedAt: string | null): Groups {
+  const all: { at: string; needs: boolean; item: Item }[] = [
+    ...doneMessages(flow).map((message) => ({
+      at: atOf(flow, message),
+      needs: needsYou(flow, message),
+      item: { kind: 'message', message } as const,
+    })),
+    ...flow.talks.map((talk) => ({
+      at: newest(talk)?.at ?? '',
+      needs: talk.waiting,
+      item: { kind: 'talk', talk } as const,
+    })),
+    ...(invitedAt == null
+      ? []
+      : [{ at: invitedAt, needs: false, item: { kind: 'invitation' } as const }]),
+  ];
+  all.sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
+  const of = (needs: boolean) => all.filter((one) => one.needs === needs).map(({ item }) => item);
+
+  return { needs: of(true), done: of(false) };
 }
 
 /** What there is to do is at a message's foot: Cancel, for its ten seconds, or the way to the notices that wait. */
@@ -243,9 +319,39 @@ function left(attempt: Attempt): Attempt {
     : attempt;
 }
 
+function laidBy(flow: Flow): Flow {
+  const { under, written } = flow;
+  if (under == null) return flow;
+  const { [under]: _, ...follows } = flow.follows;
+
+  return {
+    ...flow,
+    under: null,
+    written: FRESH,
+    sheet: null,
+    previewing: false,
+    problem: null,
+    refused: false,
+    follows: hasWords(written) ? { ...follows, [under]: written } : follows,
+  };
+}
+
+function follow(flow: Flow, id: string): Flow {
+  const root = flow.messages.find((one) => one.id === id);
+  if (root == null || flow.under === id) return flow;
+  const { to, channels } = root.written;
+
+  return {
+    ...flow,
+    page: { kind: 'message', id },
+    under: id,
+    written: flow.follows[id] ?? { to, channels, title: '', wire: '' },
+  };
+}
+
 /** The open message goes to the list as one row: its own where it came from one, none where it is blank. */
 function put(flow: Flow): Flow {
-  if (flow.page.kind !== 'compose') return flow;
+  if (flow.page.kind !== 'compose') return laidBy(flow);
   const { written, draft, scheduled } = flow;
   const attempt = flow.attempt == null ? {} : { attempt: left(flow.attempt) };
   const shut: Flow = {
@@ -278,10 +384,12 @@ function put(flow: Flow): Flow {
 }
 
 /** The event's messages with the box shut: what was written in it is a draft, however the page is left. */
-export function shut(flow: Flow): Pick<Flow, 'drafts' | 'messages' | 'made' | 'balance'> {
-  const { drafts, messages, made, balance } = put(flow);
+export function shut(
+  flow: Flow,
+): Pick<Flow, 'drafts' | 'messages' | 'made' | 'balance' | 'talks' | 'replies' | 'follows'> {
+  const { drafts, messages, made, balance, talks, replies, follows } = put(flow);
 
-  return { drafts, messages, made, balance };
+  return { drafts, messages, made, balance, talks, replies, follows };
 }
 
 /** The open message's row: its draft's own, or while its Send is unanswered the one it would leave. */
@@ -318,9 +426,18 @@ function withMessage(flow: Flow, message: Message): readonly Message[] {
 }
 
 function gone(flow: Flow, message: Message): Flow {
+  const { under } = message;
+  const { [under ?? '']: _, ...follows } = flow.follows;
+  const rest =
+    under == null
+      ? flow.messages
+      : flow.messages.map((one) => (one.id === under ? { ...one, settled: false } : one));
+
   return {
     ...flow,
-    page: { kind: 'message', id: message.id },
+    page: { kind: 'message', id: under ?? message.id },
+    under: null,
+    follows,
     written: FRESH,
     draft: null,
     scheduled: null,
@@ -331,7 +448,7 @@ function gone(flow: Flow, message: Message): Flow {
     attempt: null,
     missed: null,
     drafts: flow.drafts.filter((one) => one.id !== flow.draft),
-    messages: withMessage(flow, message),
+    messages: withMessage({ ...flow, messages: rest }, message),
     made: flow.made + 1,
   };
 }
@@ -351,6 +468,7 @@ function blankMessage(flow: Flow): Message {
     waits: [],
     outcome: null,
     turn: 0,
+    ...(flow.under != null && { under: flow.under }),
     cameFrom: { written: flow.written, draft: flow.draft, scheduled: flow.scheduled },
   };
 }
@@ -426,6 +544,15 @@ function cancel(flow: Flow, id: string): Flow {
   const { written, draft, scheduled } = message.cameFrom;
   const rest = put(flow);
   const cancelled = flow.cancelled + 1;
+  if (message.under != null)
+    return {
+      ...rest,
+      cancelled,
+      page: { kind: 'message', id: message.under },
+      under: message.under,
+      written,
+      messages: rest.messages.filter((one) => one.id !== id),
+    };
   if (scheduled != null)
     return {
       ...rest,
@@ -633,7 +760,40 @@ export function reduce(flow: Flow, act: Act): Flow {
         ? { ...put(flow), page: { kind: 'message', id: flow.scheduled.id } }
         : { ...put(flow), page: { kind: 'list' } };
     case 'waiting':
-      return { ...put(flow), page: { kind: 'waiting' } };
+      return { ...put(flow), page: { kind: 'waiting', from: act.from } };
+    case 'openTalk':
+      return { ...put(flow), page: { kind: 'guest', id: act.id } };
+    case 'follow':
+      return follow(flow, act.id);
+    case 'unfollow':
+      return laidBy(flow);
+    case 'reply':
+      return { ...flow, replies: { ...flow.replies, [act.id]: act.words } };
+    case 'answer': {
+      const words = flow.replies[act.id] ?? '';
+      if (isBlank(words)) return flow;
+      const { [act.id]: _, ...replies } = flow.replies;
+
+      return {
+        ...flow,
+        replies,
+        talks: flow.talks.map((one) =>
+          one.id === act.id ? answeredTalk(one, words, act.at) : one,
+        ),
+      };
+    }
+    case 'arrive':
+      return { ...flow, talks: flow.talks.map(arrivedTalk) };
+    case 'settle':
+      return {
+        ...flow,
+        talks: flow.talks.map((one) =>
+          one.id === act.id ? settledTalk(one, act.done, act.at) : one,
+        ),
+        messages: flow.messages.map((one) =>
+          one.id === act.id ? { ...one, settled: act.done } : one,
+        ),
+      };
     case 'openMessage':
       return { ...put(flow), page: { kind: 'message', id: act.id } };
     case 'write': {
@@ -664,7 +824,7 @@ export function reduce(flow: Flow, act: Act): Flow {
     case 'edit':
       if (flow.attempt != null) return { ...put(flow), page: { kind: 'list' } };
 
-      return flow.page.kind === 'compose'
+      return flow.page.kind === 'compose' || flow.under != null
         ? { ...flow, sheet: null, previewing: false, refused: false, missed: null }
         : { ...flow, sheet: null, refused: false, written: FRESH, scheduled: null };
     case 'keep': {

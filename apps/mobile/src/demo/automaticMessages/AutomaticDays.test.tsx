@@ -178,12 +178,12 @@ it('gives the title of a sent message its lines, and one to be sent a single lin
       conversations={false}
       sends
       scrolled={false}
-      longer={false}
       selected={null}
       acts={{
         onNew: nothing,
         onDraft: nothing,
         onMessage: nothing,
+        onTalk: nothing,
         onWaiting: nothing,
         onElse: nothing,
         onMakeLive: nothing,

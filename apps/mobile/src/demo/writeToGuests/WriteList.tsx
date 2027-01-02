@@ -1,3 +1,4 @@
+import { formatEventClock, wallDay } from '@soirely/domain';
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { type ScrollViewInstance, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,42 +11,54 @@ import { KitMark, LOOK, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { Avatar } from '../guestList/GuestListParts.tsx';
 import { useLayerScroll } from '../layerHooks.ts';
 import {
+  AtFirstLine,
   Chevron,
   BarWords,
   Hairline,
   JewelDisc,
   PillWords,
   Words,
+  useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
 import { jewelFill } from '../overviewStages/overviewStagesTokens.ts';
 import { FootScroll } from '../phoneFoot.tsx';
 import { Pressable } from '../pressedRow.tsx';
+import { type Blocker, BlockedSteps } from './WriteBlocked.tsx';
 import { useFoot } from './WriteFrame.tsx';
 import { useHeadRoom } from './useHeadRoom.ts';
 import { useWholeWindow } from './WriteLayer.tsx';
 import { Card, HelpLine, SectionWord, WideButton } from './WriteParts.tsx';
+import { FailedList, LoadingList } from './WriteLoad.tsx';
 import { BubblesPicture } from './WritePicture.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
+import { talkName } from './WriteTalk.tsx';
+import { type Talk, newest } from './talks.ts';
 import {
   type Draft,
   type Flow,
+  type Item,
   type Message,
-  doneMessages,
+  groupsOf,
   heldNotices,
   listedDrafts,
+  missedBy,
   nameAlone,
+  needsYou,
+  threadOf,
   writtenTo,
 } from './writeFlow.ts';
-import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
-import { MISSED_INVITATION } from './writeSample.ts';
-import { type Say, story } from './writeWords.ts';
+import { channelNames, draftLine, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
+import { MISSED_INVITATION, WRITER } from './writeSample.ts';
+import { type Say, type Speech, story } from './writeWords.ts';
 import { attemptLine, attemptRow, endedRow } from './scheduleAttempt.ts';
 import { unsentRow } from './unsentRow.ts';
-import { invitationReach, totalsOf } from './writeRules.ts';
+import { type Channel, invitationReach, totalsOf } from './writeRules.ts';
 
+const NONE: readonly never[] = [];
 const INK2 = tokens.colorInkSecondary;
-const GUEST_TALK = 'A guest’s conversation';
+const DAY_MS = 86_400_000;
+const INVITED_AT = '2026-10-01T10:00:00Z';
 const PINS_AT = 12;
 /** Where board 25 rests: the second conversation under the title that stays. */
 const SCROLLED_TO = 304;
@@ -57,48 +70,28 @@ export function useUnbroken(): (words: string) => string {
   return (words) => (stacked ? words : words.replaceAll(' ', '\u00a0'));
 }
 
-const day = (locale: string, at: string) =>
-  new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
-    new Date(`${at}T12:00:00Z`),
-  );
-const weekday = (locale: string, at: string) =>
-  new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(
-    new Date(`${at}T12:00:00Z`),
-  );
+/** When the newest of it came: the hour today, the weekday within the week, the date before that. */
+export function whenOf({ locale, event }: Speech, at: string): string {
+  const { zone, now } = event;
+  const day = wallDay(at, zone);
+  if (day === wallDay(now, zone)) return formatEventClock(at, zone, locale);
+  const days = (Date.parse(wallDay(now, zone)) - Date.parse(day)) / DAY_MS;
 
-/** What each guest wrote stays as they wrote it, whatever language the team reads the app in. */
-const ANSWERED = [
-  {
-    name: 'Kwame Mensah',
-    at: '2026-10-02',
-    by: 'whatsApp',
-    words: 'Thank you, see you both there!',
-  },
-  {
-    name: 'Ifeoma Nwosu',
-    at: '2026-10-02',
-    by: 'email',
-    words: 'We will be there, all four of us.',
-  },
-  { name: 'João Almeida', at: '2026-10-01', by: 'email', words: 'Obrigado! Até lá.' },
-  { name: 'Laila Rahman', at: '2026-10-01', by: 'sms', words: 'Lovely, thank you both.' },
-  {
-    name: 'Imani Njoroge',
-    at: '2026-10-01',
-    by: 'email',
-    words: 'Can’t wait. See you in November!',
-  },
-] as const;
-/** The rest of Done, further down the list than the boards that rest at its top draw. */
-const FIRST_ANSWERED = 1;
+  return new Intl.DateTimeFormat(locale, {
+    ...(days > 0 && days < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }),
+    timeZone: zone,
+  }).format(new Date(at));
+}
 
 export interface ListActs {
   onNew: () => void;
   onDraft: (id: string) => void;
   onMessage: (id: string) => void;
+  onTalk: (id: string) => void;
   onWaiting: () => void;
   onElse: (what: string) => void;
-  onMakeLive: () => void;
+  /** To where the event is made live, or to what it waits for, by the button’s word. */
+  onMakeLive: (what: string) => void;
 }
 
 const TITLE_ID = 'demo.write.title';
@@ -111,11 +104,13 @@ export function MessagesList({
   conversations,
   sends,
   scrolled,
-  longer,
   selected,
   acts,
   automatic,
   inbox,
+  load = null,
+  onRetry,
+  blocked = NONE,
   named,
   titleRef,
   newRef,
@@ -125,8 +120,6 @@ export function MessagesList({
   conversations: boolean;
   sends: boolean;
   scrolled: boolean;
-  /** Every conversation of the event, for the boards that scroll. */
-  longer: boolean;
   /** The row whose page is open beside the list on an iPad. */
   selected: string | null;
   acts: ListActs;
@@ -134,6 +127,11 @@ export function MessagesList({
   automatic: ReactNode;
   /** The conversations of a later day, in place of this day's. */
   inbox?: ReactNode;
+  /** Its first read, still out or failed: nothing of the event is told until it is in. */
+  load?: 'loading' | 'failed' | null;
+  onRetry?: () => void;
+  /** What keeps a draft from being made live. */
+  blocked?: readonly Blocker[];
   /** The event, over the list's title. */
   named?: ReactNode;
   titleRef: Ref<TextHandle>;
@@ -159,14 +157,13 @@ export function MessagesList({
   });
   const side = phone ? tokens.spaceXxl : 16;
   const live = stage === 'planning';
-  const begun = conversations || flow.messages.length > 0;
+  const begun = conversations || flow.messages.length + flow.talks.length > 0;
   const starts = live && sends && begun;
   const waiting = heldNotices(flow);
   const counting = flow.messages.filter((one) => one.state === 'counting');
   const scheduled = flow.messages.filter((one) => one.state === 'scheduled');
-  const sent = doneMessages(flow);
+  const { needs, done } = groupsOf(flow, conversations ? INVITED_AT : null);
   const drafts = listedDrafts(flow);
-  const answered = ANSWERED.slice(0, longer ? ANSWERED.length : FIRST_ANSWERED);
   const [first = '', ...rest] = t('eventMessages.noneLine').split(/(?<=\.)\s/u);
   const start = phone
     ? { label: story(t, 'write'), glyph: 'edit' as const }
@@ -278,6 +275,35 @@ export function MessagesList({
     );
   };
 
+  const itemRows = (items: readonly Item[]) =>
+    items.map((item, at) => (
+      <Listed key={idOf(item)} at={at}>
+        {item.kind === 'talk' ? (
+          <TalkRow talk={item.talk} selected={selected} onPress={() => acts.onTalk(item.talk.id)} />
+        ) : item.kind === 'message' ? (
+          <MessageRow message={item.message} flow={flow} selected={selected} acts={acts} />
+        ) : (
+          <Row
+            disc="group"
+            title={t('eventMessages.invite.title')}
+            titleLines={0}
+            when={whenOf(speech, INVITED_AT)}
+            line={dotted([
+              t('eventMessages.toAll'),
+              ...[
+                WRITER,
+                t('eventMessages.email'),
+                t('eventMessages.reached', invitationReach(flow.people, MISSED_INVITATION)),
+              ].map(unbroken),
+            ])}
+            lineWhole
+            onPress={() => acts.onElse(t('eventMessages.invite.title'))}
+            testID="demo.write.invitation"
+          />
+        )}
+      </Listed>
+    ));
+
   return (
     <View style={styles.grow} onLayout={room.onFrame}>
       {room.stays && head}
@@ -298,130 +324,95 @@ export function MessagesList({
         testID="demo.write.list"
       >
         {!room.stays && head}
-        <Words size={15} line={1.35} weight="semibold" figures accessible>
-          {totalsLine(t, totalsOf(flow.people))}
-        </Words>
-        {!sends && (
-          <View style={styles.cannot}>
-            <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
-          </View>
-        )}
-        {drafts.filter((one) => one.attempt?.goesAt != null).map(draftRow)}
-        {automatic}
-        {inbox}
-        {drafts.filter((one) => one.attempt?.goesAt == null).map(draftRow)}
-        {counting.map((message) => (
-          <Alone key={message.id} chosen={selected === message.id}>
-            <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
-          </Alone>
-        ))}
-        {waiting.length > 0 && (
-          <View style={[styles.waitingAt, styles.outlined, selected === 'waiting' && styles.open]}>
-            <Row
-              disc="coin"
-              title={t('eventMessages.held.waitingForCredits')}
-              bold
-              line={waitingLine(t, waiting)}
-              chevron
-              onPress={acts.onWaiting}
-              testID="demo.write.waiting"
-            />
-          </View>
-        )}
-        {inbox == null && live && begun && (
+        {load === 'loading' ? (
+          <LoadingList />
+        ) : load === 'failed' ? (
+          <FailedList onRetry={() => onRetry?.()} />
+        ) : (
           <>
-            {conversations && (
-              <Section word={t('eventMessages.needsYou')} count="2">
-                <Row
-                  title="Amara Okafor"
-                  bold
-                  when="09:12"
-                  line={`${t('eventMessages.email')} · Can we bring our daughter? She is four.`}
-                  onPress={() => acts.onElse(GUEST_TALK)}
-                  testID="demo.write.conversation.amara"
-                />
-                <Hairline inset={INSET} />
-                <Row
-                  unknown
-                  title={t('eventMessages.unknownSender')}
-                  bold
-                  when={weekday(locale, '2026-10-21')}
-                  line={`${t('eventMessages.sms')} · Is there parking at the venue?`}
-                  pill={t('eventMessages.notMatched')}
-                  onPress={() => acts.onElse(GUEST_TALK)}
-                  testID="demo.write.conversation.unknown"
-                />
-              </Section>
+            <Words size={15} line={1.35} weight="semibold" figures accessible>
+              {totalsLine(t, totalsOf(flow.people))}
+            </Words>
+            {!sends && (
+              <View style={styles.cannot}>
+                <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
+              </View>
             )}
-            {scheduled.length > 0 && (
-              <Section
-                word={t('eventMessages.scheduled')}
-                count={new Intl.NumberFormat(locale).format(scheduled.length)}
+            {drafts.filter((one) => one.attempt?.goesAt != null).map(draftRow)}
+            {automatic}
+            {inbox}
+            {drafts.filter((one) => one.attempt?.goesAt == null).map(draftRow)}
+            {counting.map((message) => (
+              <Alone key={message.id} chosen={selected === message.id}>
+                <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
+              </Alone>
+            ))}
+            {waiting.length > 0 && (
+              <View
+                style={[styles.waitingAt, styles.outlined, selected === 'waiting' && styles.open]}
               >
-                {scheduled.map((message, at) => (
-                  <Listed key={message.id} at={at}>
-                    <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
-                  </Listed>
-                ))}
-              </Section>
+                <Row
+                  disc="coin"
+                  title={t('eventMessages.held.waitingForCredits')}
+                  bold
+                  line={waitingLine(t, waiting)}
+                  chevron
+                  onPress={acts.onWaiting}
+                  testID="demo.write.waiting"
+                />
+              </View>
             )}
-            {(conversations || sent.length > 0) && (
-              <Section word={t('eventMessages.doneHeading')}>
-                {sent.map((message, at) => (
-                  <Listed key={message.id} at={at}>
-                    <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
-                  </Listed>
-                ))}
-                {conversations && (
+            {inbox == null && live && begun && (
+              <>
+                {needs.length > 0 && (
+                  <Section
+                    word={t('eventMessages.needsYou')}
+                    count={new Intl.NumberFormat(locale).format(needs.length)}
+                  >
+                    {itemRows(needs)}
+                  </Section>
+                )}
+                {scheduled.length > 0 && (
+                  <Section
+                    word={t('eventMessages.scheduled')}
+                    count={new Intl.NumberFormat(locale).format(scheduled.length)}
+                  >
+                    {scheduled.map((message, at) => (
+                      <Listed key={message.id} at={at}>
+                        <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
+                      </Listed>
+                    ))}
+                  </Section>
+                )}
+                {done.length > 0 && (
+                  <Section word={t('eventMessages.doneHeading')}>{itemRows(done)}</Section>
+                )}
+              </>
+            )}
+            {phone && !(live && begun) && (
+              <View style={styles.startAt}>
+                <StartCard
+                  live={live}
+                  line={first}
+                  button={story(t, 'write')}
+                  glyph="edit"
+                  sends={sends}
+                  blocked={blocked}
+                  acts={acts}
+                />
+                {live && (
                   <>
-                    {sent.length > 0 && <Hairline inset={INSET} />}
-                    <Row
-                      disc="group"
-                      title={t('eventMessages.invite.title')}
-                      when={day(locale, '2026-10-01')}
-                      line={`${t('eventMessages.toAll')} · ${unbroken(t('eventMessages.reached', invitationReach(flow.people, MISSED_INVITATION)))}`}
-                      onPress={() => acts.onElse(t('eventMessages.invite.title'))}
-                      testID="demo.write.invitation"
-                    />
-                    {answered.map((one) => (
-                      <View key={one.name}>
-                        <Hairline inset={INSET} />
-                        <Row
-                          title={one.name}
-                          when={day(locale, one.at)}
-                          line={`${t(`eventMessages.${one.by}`)} · ${one.words}`}
-                          onPress={() => acts.onElse(GUEST_TALK)}
-                          testID={`demo.write.conversation.${one.name.split(' ')[0]?.toLowerCase() ?? ''}`}
-                        />
-                      </View>
+                    <Words size={14} line={1.4} ink={INK2} accessible style={styles.ghostWords}>
+                      {rest.join(' ')}
+                    </Words>
+                    {[0, 1].map((at) => (
+                      <Ghost key={at} faint={at > 0} />
                     ))}
                   </>
                 )}
-              </Section>
+              </View>
             )}
           </>
-        )}
-        {phone && !(live && begun) && (
-          <View style={styles.startAt}>
-            <StartCard
-              live={live}
-              line={first}
-              button={story(t, 'write')}
-              glyph="edit"
-              sends={sends}
-              acts={acts}
-            />
-            {live && (
-              <>
-                <Words size={14} line={1.4} ink={INK2} accessible style={styles.ghostWords}>
-                  {rest.join(' ')}
-                </Words>
-                {[0, 1].map((at) => (
-                  <Ghost key={at} faint={at > 0} />
-                ))}
-              </>
-            )}
-          </View>
         )}
       </FootScroll>
     </View>
@@ -441,9 +432,11 @@ export function waitingLine(t: Say, waiting: ReturnType<typeof heldNotices>): st
 }
 
 export function Listed({ at, children }: { at: number; children: ReactNode }) {
+  const stacked = useStacked();
+
   return (
     <View>
-      {at > 0 && <Hairline inset={INSET} />}
+      {at > 0 && <Hairline inset={stacked ? 15 : INSET} />}
       {children}
     </View>
   );
@@ -461,41 +454,98 @@ function MessageRow({
   acts: ListActs;
 }) {
   const speech = useSpeech();
-  const { t, locale } = speech;
+  const { t } = speech;
   const unbroken = useUnbroken();
-  const { id, state, written, onItsWay } = message;
+  const { id, state, written, told } = message;
   const to = rowTo(t, written.to, flow.saved);
-  const said =
+  const thread = threadOf(flow, id);
+  const last = thread.findLast((one) => one.state === 'sent') ?? message;
+  const missed = thread.reduce((count, one) => count + missedBy(one), 0);
+  const needs = needsYou(flow, message);
+  const parts =
     message.ended != null
-      ? endedRow(speech, message.ended)
+      ? [endedRow(speech, message.ended)]
       : state === 'sent'
-        ? reachedSaid(t, message)
+        ? [
+            WRITER,
+            ...(told.length === 0 ? [] : [channelNames(speech, told)]),
+            reachedSaid(t, last),
+          ].map(unbroken)
         : state === 'counting'
-          ? t('eventMessages.sendingIn', { count: message.left })
-          : null;
-  const done = said == null || onItsWay || message.ended != null ? said : unbroken(said);
-  const when =
-    state === 'scheduled'
-      ? new Intl.DateTimeFormat(locale, {
-          day: 'numeric',
-          month: 'short',
-          timeZone: speech.event.zone,
-        }).format(new Date(message.goesAt ?? ''))
-      : state === 'sent' && message.sentAt != null
-        ? laterTime(speech, message.sentAt)
-        : undefined;
+          ? [unbroken(t('eventMessages.sendingIn', { count: message.left }))]
+          : [];
+  const at = state === 'scheduled' ? message.goesAt : state === 'sent' ? last.sentAt : null;
 
   return (
     <Row
       disc="group"
       title={titleOr(t, written.title)}
       titleLines={state === 'sent' ? 0 : undefined}
-      when={when}
-      line={done == null ? to.shown : `${to.shown} · ${done}`}
+      bold={needs}
+      when={
+        at == null ? undefined : state === 'scheduled' ? dateOf(speech, at) : whenOf(speech, at)
+      }
+      line={dotted([to.shown, ...parts])}
+      lineWhole={state === 'sent'}
+      missed={needs ? t('eventMessages.notReached', { count: missed }) : undefined}
       pill={state === 'scheduled' ? t('eventMessages.scheduled') : undefined}
       chosen={selected === id}
       onPress={() => acts.onMessage(id)}
       testID={`demo.write.message.${id}`}
+    />
+  );
+}
+
+const dateOf = ({ locale, event }: Speech, at: string) =>
+  new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: event.zone }).format(
+    new Date(at),
+  );
+
+/** A dot ends its line, and never starts the next. */
+const dotted = (parts: readonly string[]) => parts.join('\u00a0· ');
+
+const idOf = (item: Item): string =>
+  item.kind === 'talk' ? item.talk.id : item.kind === 'message' ? item.message.id : item.kind;
+
+const BY: Readonly<Record<Channel, string>> = {
+  email: 'eventMessages.email',
+  sms: 'eventMessages.sms',
+  whatsapp: 'eventMessages.whatsApp',
+};
+
+function TalkRow({
+  talk,
+  selected,
+  onPress,
+}: {
+  talk: Talk;
+  selected: string | null;
+  onPress: () => void;
+}) {
+  const speech = useSpeech();
+  const { t } = speech;
+  const last = newest(talk);
+  const line =
+    last == null
+      ? ''
+      : last.kind === 'guest'
+        ? dotted([t(BY[last.by]), last.words])
+        : dotted([
+            t('eventMessages.onGuestPage'),
+            last.kind === 'answer' ? last.words : t('eventMessages.invite.title'),
+          ]);
+
+  return (
+    <Row
+      unknown={talk.name == null}
+      title={talkName(t, talk)}
+      bold={talk.waiting}
+      when={last == null ? undefined : whenOf(speech, last.at)}
+      line={line}
+      pill={talk.matched ? undefined : t('eventMessages.notMatched')}
+      chosen={selected === talk.id}
+      onPress={onPress}
+      testID={`demo.write.conversation.${talk.id}`}
     />
   );
 }
@@ -545,6 +595,7 @@ export function Row({
   line,
   lineWhole = false,
   said,
+  missed,
   pill,
   chevron = false,
   chosen = false,
@@ -563,6 +614,8 @@ export function Row({
   line: string;
   lineWhole?: boolean;
   said?: string;
+  /** Whom it did not reach, in a line of its own. */
+  missed?: string | undefined;
   pill?: string | undefined;
   chevron?: boolean;
   chosen?: boolean;
@@ -571,8 +624,22 @@ export function Row({
   testID: string;
 }) {
   const stacked = useStacked();
-  const spoken = said ?? [title, when, line, pill].filter((part) => part != null).join('. ');
-  const wraps = stacked || (disc != null && disc !== 'coin');
+  const spoken =
+    said ?? [title, when, line, missed, pill].filter((part) => part != null).join('. ');
+  const wraps = disc != null && disc !== 'coin';
+  const cross = useMarkSize(15);
+  const face =
+    disc != null ? (
+      <Disc glyph={disc} />
+    ) : unknown ? (
+      <View style={[styles.disc, styles.unknown]}>
+        <BarWords size={14} weight="bold" ink={tokens.colorInkOnDark}>
+          ??
+        </BarWords>
+      </View>
+    ) : (
+      <Avatar name={title} size={40} />
+    );
   const time = when != null && (
     <Words size={13} line={1.3} ink={INK2} figures style={!stacked && styles.fixed}>
       {when}
@@ -597,23 +664,21 @@ export function Row({
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={spoken.replaceAll(' · ', '. ')}
+      accessibilityLabel={spoken.replaceAll(/[ \u00a0]· /gu, '. ')}
       accessibilityState={{ selected: chosen }}
       testID={testID}
     >
       {chosen && <View style={styles.edge} />}
-      {disc != null ? (
-        <Disc glyph={disc} />
-      ) : unknown ? (
-        <View style={[styles.disc, styles.unknown]}>
-          <BarWords size={14} weight="bold" ink={tokens.colorInkOnDark}>
-            ??
-          </BarWords>
+      {stacked ? (
+        <View style={styles.faceLine}>
+          {face}
+          {time}
+          {chevron && <Chevron />}
         </View>
       ) : (
-        <Avatar name={title} size={40} />
+        face
       )}
-      <View style={styles.grow}>
+      <View style={stacked ? styles.wide : styles.grow}>
         <View style={stacked ? null : styles.rowLine}>
           <Words
             size={17}
@@ -624,22 +689,41 @@ export function Row({
           >
             {title}
           </Words>
-          {time}
+          {!stacked && time}
         </View>
         <View style={stacked ? null : styles.rowLine}>
           <Words
             size={15}
             line={1.35}
             ink={INK2}
-            numberOfLines={stacked || lineWhole ? undefined : wraps ? 2 : 1}
+            numberOfLines={
+              lineWhole ? undefined : stacked ? (disc == null ? 3 : undefined) : wraps ? 2 : 1
+            }
             style={styles.shrink}
           >
             {line}
           </Words>
           {status}
         </View>
+        {missed != null && (
+          <View style={styles.missed}>
+            <AtFirstLine on words={13} line={1.4} mark={cross}>
+              <MessageGlyph name="cross" size={cross} ink={tokens.colorBroken} weight={2.2} />
+            </AtFirstLine>
+            <Words
+              size={13}
+              line={1.4}
+              weight="semibold"
+              ink={tokens.colorBrokenText}
+              figures
+              style={styles.shrink}
+            >
+              {missed}
+            </Words>
+          </View>
+        )}
       </View>
-      {chevron && (
+      {chevron && !stacked && (
         <View style={styles.middle}>
           <Chevron />
         </View>
@@ -668,6 +752,7 @@ export function StartCard({
   button,
   glyph,
   sends,
+  blocked = NONE,
   acts,
 }: {
   live: boolean;
@@ -675,6 +760,7 @@ export function StartCard({
   button: string;
   glyph: 'edit' | 'plus';
   sends: boolean;
+  blocked?: readonly Blocker[];
   acts: Pick<ListActs, 'onNew' | 'onMakeLive'>;
 }) {
   const { t } = useSpeech();
@@ -682,6 +768,7 @@ export function StartCard({
   const stacked = useStacked();
   const { height } = useWholeWindow();
   const { top, bottom } = useSafeAreaInsets();
+  const stopped = !live && blocked.length > 0;
   const low = phone && height - top - bottom < ALL_IN_SIGHT;
 
   return (
@@ -689,17 +776,21 @@ export function StartCard({
       <View style={[styles.picture, low && styles.pictureLow]}>
         <BubblesPicture size={low ? 76 : phone ? 150 : 178} />
       </View>
-      <Words
-        size={20}
-        line={1.25}
-        weight="bold"
-        tracking={-0.02}
-        accessible
-        accessibilityRole="header"
-        style={[styles.centredWords, low && styles.titleLow]}
-      >
-        {story(t, live ? 'firstMessage' : 'makeLive')}
-      </Words>
+      {stopped ? (
+        <BlockedSteps blocked={blocked} sends={sends} onWay={acts.onMakeLive} />
+      ) : (
+        <Words
+          size={20}
+          line={1.25}
+          weight="bold"
+          tracking={-0.02}
+          accessible
+          accessibilityRole="header"
+          style={[styles.centredWords, low && styles.titleLow]}
+        >
+          {story(t, live ? 'firstMessage' : 'makeLive')}
+        </Words>
+      )}
       {live && (
         <Words
           size={15}
@@ -711,14 +802,14 @@ export function StartCard({
           {line}
         </Words>
       )}
-      {sends && (
+      {sends && !stopped && (
         <View style={[styles.startButton, low && styles.startButtonLow]}>
           <WideButton
             label={live ? button : t('eventLive.makeLive')}
             kind="main"
             tall
             {...(live ? { glyph } : {})}
-            onPress={live ? acts.onNew : acts.onMakeLive}
+            onPress={live ? acts.onNew : () => acts.onMakeLive(t('eventLive.makeLive'))}
             testID={live ? 'demo.write.first' : 'demo.write.makeLive'}
           />
         </View>
@@ -754,6 +845,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
+    alignContent: 'center',
     justifyContent: 'space-between',
     columnGap: 12,
     rowGap: 6,
@@ -784,7 +876,7 @@ const styles = StyleSheet.create({
   },
   open: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorRowSelected },
   on: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  waitingAt: { marginTop: 8 },
+  waitingAt: { marginTop: 14 },
   aloneAt: { marginTop: 8, marginBottom: 8 },
   chosen: { backgroundColor: tokens.colorRowSelected },
   sectionAt: { marginTop: 15, gap: 11 },
@@ -803,7 +895,15 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 15,
   },
-  rowStacked: { alignItems: 'flex-start' },
+  rowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 4 },
+  faceLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  wide: { minWidth: 0 },
+  missed: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 2 },
   rowChosen: { backgroundColor: tokens.colorRowSelected },
   rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   edge: {
