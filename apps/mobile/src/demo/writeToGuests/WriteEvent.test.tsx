@@ -223,6 +223,18 @@ describe('a schedule that has no answer yet (sc-219202)', () => {
     }
   });
 
+  it.each([
+    ['waiting', 'schedule-waiting-check', {}],
+    ['unsure', 'schedule-unsure', {}],
+    ['looking', 'schedule-unsure', reduce(STARTS['schedule-unsure']().flow, { do: 'checkStatus' })],
+  ] as const)('goes back to Messages when that is pressed: %s', (attempt, state, part) => {
+    expect({ ...STARTS[state]().flow, ...part }.attempt?.state).toBe(attempt);
+    draw('check', state, 'phone', 'en', part);
+    press('demo.write.check.back');
+
+    expect(done).toEqual([{ do: 'edit' }]);
+  });
+
   it('has no such way back where the check has Change it', () => {
     draw('check', 'later', 'phone');
 
