@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, act, useImperativeHandle } from 'r
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CONTROL_TEXT_SIZE } from '../../layout/textSize.ts';
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
@@ -31,7 +32,11 @@ vi.mock('../../components/ReadOut.tsx', async () => ({
 }));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/SummaryRows.tsx', () => ({
-  NameText: ({ name }: { name: string }) => <span data-address>{name}</span>,
+  NameText: ({ name, size }: { name: string; size: number }) => (
+    <span data-address data-size={size}>
+      {name}
+    </span>
+  ),
 }));
 vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
 vi.mock('../../components/Text.tsx', async () => {
@@ -154,7 +159,8 @@ const save = () => {
   answered();
 };
 const valueOf = (field: string) => (get(`${FIELDS}.${field}`) as HTMLInputElement).value;
-const addressIn = (testID: string) => get(testID).querySelector('[data-address]')?.textContent;
+const savedAddress = (testID: string) => get(testID).querySelector<HTMLElement>('[data-address]');
+const addressIn = (testID: string) => savedAddress(testID)?.textContent;
 const canSave = () => get(`${FORM}.save`).dataset.disabled === 'false';
 const kept = () =>
   Object.values(visitNow().pages[LONG_LIST.id] ?? {}).find(({ fullName }) =>
@@ -246,13 +252,14 @@ describe('two hosts at once', () => {
   });
 
   it.each([false, true])(
-    'draws the saved address as the app draws one, never stepped down, and says and takes it as saved (large text: %s)',
+    'draws the saved address as the app draws one, at the size of a field, never stepped down, and says and takes it as saved (large text: %s)',
     (stacked) => {
       shell.stacked = stacked;
       draw('contacts');
       const asked = get(`${FORM}.email`);
 
       expect(addressIn(`${FORM}.email`)).toBe('dr.nwosu@example.com');
+      expect(savedAddress(`${FORM}.email`)?.dataset.size).toBe(String(CONTROL_TEXT_SIZE));
       expect(asked.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain(
         'Saved version: dr.nwosu@example.com.',
       );

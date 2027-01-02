@@ -5,6 +5,7 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { NameText } from '../../components/SummaryRows.tsx';
 import { addressRuns } from '../../kit/addressBreaks.ts';
+import { CONTROL_TEXT_SIZE } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { fieldLabel } from '../addGuest/guestFormRules.ts';
 import { useSpeech } from '../addingGuests/AddingGuestsSpeech.tsx';
@@ -109,7 +110,7 @@ export function Compare({ form, field }: { form: EditForm; field: Compared }) {
           {editSays(t, 'theirs')}
         </Wording>
         {theirs.length === 0 ? (
-          <Wording size={15} line={1.35} ink={tokens.colorInkSecondary}>
+          <Wording size={CONTROL_TEXT_SIZE} line={1.35} ink={tokens.colorInkSecondary}>
             {editSays(t, 'empty')}
           </Wording>
         ) : (
@@ -134,11 +135,11 @@ export function Compare({ form, field }: { form: EditForm; field: Compared }) {
   );
 }
 
-/** An address wraps at the size of the one typed above it, so the two can be compared. */
+/** At the size of a field's text, so it compares with what is typed above it; an address wraps rather than step down. */
 function Saved({ children }: { children: string }) {
   if (addressRuns(children) == null)
     return (
-      <Wording size={15} line={1.35}>
+      <Wording size={CONTROL_TEXT_SIZE} line={1.35}>
         {children}
       </Wording>
     );
@@ -146,7 +147,7 @@ function Saved({ children }: { children: string }) {
   return (
     <NameText
       name={children}
-      size={15}
+      size={CONTROL_TEXT_SIZE}
       wholeLines={1.35}
       accessible={false}
       style={{ color: tokens.colorInk }}
