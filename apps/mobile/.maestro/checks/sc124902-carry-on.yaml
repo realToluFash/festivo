@@ -1,0 +1,30 @@
+# sc-124902: Next of ${EV} with the tray in hand paused: press Carry on, so the tray is in hand again. Needs ${METRO_URL} and ${EV} with a paused tray.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.paused'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'next.carryOn'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.carryOn'
+- extendedWaitUntil:
+    visible:
+      id: 'next.pause'
+    timeout: 20000
+- assertNotVisible:
+    id: 'next.paused'
+- assertVisible:
+    id: 'next.inHand'
+- takeScreenshot: carried-on

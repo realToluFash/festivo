@@ -1,0 +1,27 @@
+# sc-141233: New event, type an address, the stand-in's suggestions list, pick the first. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil: { visible: { id: 'eventForm.name' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'eventForm.venueAddress' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venueAddress' }
+- inputText: 'oz'
+- evalScript: ${(function(){var t=Date.now()+2000;while(Date.now()<t){}return 0})()}
+- assertNotVisible: { text: 'Ozumba Mbadiwe Avenue.*' }
+- takeScreenshot: app-two-chars
+- inputText: 'umba'
+- extendedWaitUntil: { visible: { id: 'eventForm.venueSuggestion.0' }, timeout: 15000 }
+- takeScreenshot: app-suggestions
+- tapOn: { id: 'eventForm.venueSuggestion.0' }
+- evalScript: ${(function(){var t=Date.now()+2000;while(Date.now()<t){}return 0})()}
+- hideKeyboard
+- assertVisible:
+    {
+      id: 'eventForm.venueAddress',
+      text: 'Ozumba Mbadiwe Avenue, Victoria Island, Lagos 106104, Lagos, Nigeria',
+    }
+- takeScreenshot: app-picked
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venueZoneOffer' }, direction: DOWN, timeout: 10000 }
+- assertVisible: { id: 'eventForm.venueZoneOffer' }
+- takeScreenshot: app-zone-offer

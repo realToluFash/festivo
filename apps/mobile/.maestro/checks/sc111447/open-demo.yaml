@@ -1,0 +1,12 @@
+# sc-111447: the Design demo's Turn on two-factor, field empty, keys down.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/security?state=setup
+- extendedWaitUntil:
+    visible:
+      id: 'security.setup.code'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'security.setup.code'
+    direction: DOWN

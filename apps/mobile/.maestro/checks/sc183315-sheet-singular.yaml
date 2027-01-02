@@ -1,0 +1,23 @@
+# sc-183315: Tell guests shows each change's own audience count (singular fixture). Needs ${METRO_URL}, ${EVENT_ID}: an event with a singular guest-change notice.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.untold\.tell'
+    timeout: 40000
+- tapOn:
+    id: 'messages\.untold\.tell'
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell\.send'
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible: '.*(?<!\d)(?:1 guest affected|1 invitado afectado|1 invité concerné|Alteração para 1 convidado).*'
+- takeScreenshot: sheet-singular-product
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.tell\.note'
+    timeout: 5000
+- takeScreenshot: sheet-singular-product-scrolled

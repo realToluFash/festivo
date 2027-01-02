@@ -1,0 +1,45 @@
+# sc-173226 regression (sc-169930) on an Android release build: signs in as EMAIL, opens Settings › Security, taps Link Apple, confirms with PASSWORD, signs in as WHO on the sandbox's Apple page in the Custom Tab, and screenshots where the app lands; then Back.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- openLink: soirely://settings
+- extendedWaitUntil:
+    visible: 'Security'
+    timeout: 20000
+- tapOn: 'Security'
+- extendedWaitUntil:
+    visible: 'Ways to sign in'
+    timeout: 30000
+- tapOn:
+    id: 'security.apple'
+- waitForAnimationToEnd
+- tapOn: '.*Link Apple.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: 'Confirm it’s you'
+    timeout: 10000
+- tapOn:
+    point: 40%,31%
+- inputText: ${PASSWORD}
+- takeScreenshot: a-prove
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible: '.*signed in as.*'
+    timeout: 20000
+- tapOn:
+    point: 50%,70%
+- takeScreenshot: b-apple-page
+- tapOn:
+    point: 70%,16%
+- eraseText: 80
+- inputText: ${WHO}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: '(Apple is linked.*|.*did not work.*)'
+    timeout: 40000
+- takeScreenshot: c-landed
+- waitForAnimationToEnd
+- takeScreenshot: d-settled
+- back
+- waitForAnimationToEnd
+- takeScreenshot: e-after-back

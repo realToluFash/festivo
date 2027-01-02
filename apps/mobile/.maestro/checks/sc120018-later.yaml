@@ -1,0 +1,30 @@
+# sc-120018: the app's Later sheet names the event's city in the reader's language. ${EV} is a live event with one guest.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- inputText: 'Hello all'
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.later
+    timeout: 15000
+- tapOn:
+    id: messages.check.later
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: messages.when
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: later

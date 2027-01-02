@@ -1,0 +1,22 @@
+# Ticks the door code's 18-or-older box unless it is already ticked: a second tap would untick it.
+# On an iPhone Maestro never reads a checkbox as checked, only its value's words. sc-206778.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      platform: Android
+      visible:
+        id: 'redeem.event.adult'
+        checked: false
+    commands:
+      - tapOn:
+          id: 'redeem.event.adult'
+- runFlow:
+    when:
+      platform: iOS
+      visible:
+        id: 'redeem.event.adult'
+        text: '.*unchecked.*'
+    commands:
+      - tapOn:
+          id: 'redeem.event.adult'

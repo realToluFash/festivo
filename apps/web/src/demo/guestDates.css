@@ -1,0 +1,5 @@
+/* A date moves to the next line whole, and breaks inside only when it is wider than the line. */
+.gp-date {
+  display: inline-block;
+  max-width: 100%;
+}
