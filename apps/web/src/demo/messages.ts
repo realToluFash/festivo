@@ -55,6 +55,7 @@ import {
   toSeedOf,
   whoMatches,
 } from './messagesTo.ts';
+import { MEAL_GROUP, MEAL_STATES, asksMeals, isMealState } from './messagesMeal.ts';
 import { SEAT_GROUP, SEAT_STATES, holdsSeats, isSeatState } from './messagesSeats.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import {
@@ -534,6 +535,7 @@ export const MESSAGE_STATES = [
   ...RECEIPT_STATES,
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
+  ...MEAL_STATES,
   ...SEAT_STATES,
   ...USE_ANSWER_STATES,
 ] as const;
@@ -611,6 +613,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
         !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
         !isCountState(one.key) &&
+        !isMealState(one.key) &&
         !isInviteCountState(one.key) &&
         !isEditCountState(one.key) &&
         !isPreviewHeldState(one.key) &&
@@ -869,6 +872,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: MEAL_GROUP,
+    states: MEAL_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
     name: SEAT_GROUP,
@@ -1489,23 +1496,25 @@ export interface WhatsAppReach {
   credits: number;
 }
 
-/** Who the seating condition matches, one by one: too few for the boards' three samples to stand in for (sc-216615). */
-function seatlessOf(audience: Audience): readonly Matched[] | null {
-  return audience.kind === 'who' && holdsSeats(audience)
+/** Who the meal or the seating condition matches, one by one: too few for the boards' three samples to stand in for (sc-216614, sc-216615). */
+function fewOf(audience: Audience): readonly Matched[] | null {
+  return audience.kind === 'who' &&
+    audience.pick !== 'chosen' &&
+    (asksMeals(audience.conditions) || holdsSeats(audience))
     ? whoMatches(audience.conditions, GROUPS)
     : null;
 }
 
 export function whatsAppOf(audience: Audience): WhatsAppReach {
-  const seatless = seatlessOf(audience);
+  const few = fewOf(audience);
 
-  if (seatless != null) {
-    const notAgreed = seatless.filter((one) => one.mobile).length;
+  if (few != null) {
+    const notAgreed = few.filter((one) => one.mobile).length;
 
     return {
       reaches: 0,
-      of: seatless.length,
-      noMobile: seatless.length - notAgreed,
+      of: few.length,
+      noMobile: few.length - notAgreed,
       stopped: 0,
       notAgreed,
       usNumbers: 0,
@@ -1559,11 +1568,11 @@ export function figuresOf(
   if (audience.kind === 'who' && audience.pick === 'chosen')
     return chosenFiguresOf(audience, ticks, closed);
 
-  const seatless = seatlessOf(audience);
+  const few = fewOf(audience);
 
-  if (seatless != null)
+  if (few != null)
     return figuresFrom(
-      seatless.map((one) => ({
+      few.map((one) => ({
         name: one.name,
         email: one.email ? null : MW.noEmail,
         sms: one.mobile ? null : MW.noPhone,
@@ -1583,9 +1592,9 @@ export function figuresOf(
 
 /** SMS's reach for an audience: the sample's, or the chosen guests' own mobiles. */
 export function smsSampleOf(audience: Audience, closed?: Closed): SmsSample | SmsReach {
-  const seatless = seatlessOf(audience);
+  const few = fewOf(audience);
 
-  if (seatless != null) return mobilesOf(seatless);
+  if (few != null) return mobilesOf(few);
   if (audience.kind !== 'who' || audience.pick !== 'chosen') return sampleOf(audience);
 
   const people = pickedOf(chosenIds(audience));

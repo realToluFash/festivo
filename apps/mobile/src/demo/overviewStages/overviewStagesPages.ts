@@ -6,7 +6,7 @@ import { TYPE_WORDS } from '../events/EventsSample.ts';
 import type { PageShown } from '../overviewHome/overviewHomeRules.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
 import { type Language, speechIn } from '../replyBy/replyByWords.ts';
-import { isOver } from './overviewStagesLinks.ts';
+import { datesHref, isOver } from './overviewStagesLinks.ts';
 import { dayWords, hrefOf, timeWords, whenWords } from './overviewStagesRules.ts';
 import { type Told, isTheWedding } from './overviewStagesSample.ts';
 
@@ -76,7 +76,7 @@ export function pageShownOf(told: Told, language: Language = 'en'): PageShown {
     edits: reader.edits,
     manage: manage.filter((key) => (key === 'duplicate' ? reader.creates : reader.edits)),
     flows: {
-      allDates: hrefOf('allDates', null, event.id),
+      allDates: datesHref(event.id),
       duplicate: hrefOf('duplicate', null, event.id),
     },
   };

@@ -4310,7 +4310,7 @@
     "acceptAll_many": "Aceitar tudo ({{count, number}})",
     "added": "Na sala",
     "discarded": "Elemento descartado",
-    "notAdded": "Por adicionar",
+    "notAdded": "Adição recusada",
     "bringBack": "Recuperar",
     "bringBackAt": "Recuperar {{name}}",
     "planCalls": "Na planta, lê-se «{{label}}», um nome que já existe na sala.",

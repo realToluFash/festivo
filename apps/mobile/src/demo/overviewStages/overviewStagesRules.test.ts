@@ -1225,7 +1225,7 @@ describe('the three pages behind This event', () => {
     expect([listed, edits]).toEqual([156, true]);
     expect(manage).toEqual(manageOf(TOLD.planning.event, 'live', new Date(TOLD.planning.now)));
     expect(flows).toEqual({
-      allDates: '/demo/overview-stages-to?what=allDates&event=evt-wed-4',
+      allDates: '/demo/all-dates?event=evt-wed-4',
       duplicate: '/demo/overview-stages-to?what=duplicate&event=evt-wed-4',
     });
   });

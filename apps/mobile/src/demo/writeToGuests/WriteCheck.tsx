@@ -87,8 +87,9 @@ export function CheckSheet({
   const stacked = useStacked();
   const least = Math.max(bottom, FOOT);
   const edge = phone ? 10.5 : upright ? 19.5 : 24;
+  const over = attempt == null ? edge : 0;
   const fit = useHeldHeading(!stacked, {
-    under: edge + HELD_FOOT + 1,
+    under: over + HELD_FOOT + 1,
     clear: upright ? 0 : bottom,
   });
   const foot = !phone ? (upright ? 28 : 24) : scrolls ? least : bottom + FOOT;
@@ -161,14 +162,26 @@ export function CheckSheet({
       covered={covered}
       onClose={close}
       head={
-        fit.held && (
-          <>
-            <View style={[styles.side, { paddingTop: edge }, scrolls && styles.held]}>
-              {heading}
-            </View>
-            {scrolls && <Hairline />}
-          </>
-        )
+        <>
+          {attempt != null && (
+            <LinkButton
+              label={t('outsideEvent.backTo', { name: t('eventNav.messages') })}
+              size={17}
+              weight="regular"
+              onPress={close}
+              style={[styles.back, !phone && styles.backBeside]}
+              testID="demo.write.check.back"
+            />
+          )}
+          {fit.held && (
+            <>
+              <View style={[styles.side, { paddingTop: over }, scrolls && styles.held]}>
+                {heading}
+              </View>
+              {scrolls && <Hairline />}
+            </>
+          )}
+        </>
       }
       testID="demo.write.check"
     >
@@ -186,7 +199,7 @@ export function CheckSheet({
         }}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, !fit.held && { paddingTop: edge }]}>
+        <View style={[styles.side, !fit.held && { paddingTop: over }]}>
           {!fit.held && heading}
           {attempt != null ? (
             <View style={styles.bubble}>
@@ -466,6 +479,8 @@ function Row({ row, names }: { row: CheckRow; names: readonly PageOnly[] }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   side: { paddingHorizontal: 20 },
+  back: { marginHorizontal: 20 },
+  backBeside: { marginTop: 8 },
   event: { marginBottom: 3 },
   heading: { marginTop: 3 },
   held: { paddingBottom: HELD_FOOT },

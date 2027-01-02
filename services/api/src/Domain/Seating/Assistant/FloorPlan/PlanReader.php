@@ -72,7 +72,7 @@ final readonly class PlanReader
             $locale = $this->translator->getLocale();
             [$smallest, $largest] = $system->writtenWithin(SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MAXIMUM_CM, $locale);
 
-            return LeftOut::seen(ReadItem::TABLE, $shape->value, $label, $seats, LeftOut::SIDE, ['{side}' => $system->written($broken, $locale), '{min}' => $smallest, '{max}' => $largest], $size);
+            return LeftOut::seen(ReadItem::TABLE, $shape->value, $label, $seats, LeftOut::SIDE, ['{side}' => $system->writtenTableSide($broken, $locale), '{min}' => $smallest, '{max}' => $largest], $size);
         }
 
         [$x, $y] = $scale->centre((float) $drawn['x'], (float) $drawn['y']);

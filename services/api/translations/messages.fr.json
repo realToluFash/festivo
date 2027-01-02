@@ -500,7 +500,7 @@
     "assistant.left_out.room.long_name": "le nom dépasse 40 caractères",
     "assistant.left_out.room.unnamed": "aucun nom n’est indiqué sur le plan",
     "seating.proposed_outside": "Cet élément se trouverait désormais en dehors de la salle.",
-    "seating.proposed_overlaps_added": "Cet élément chevaucherait « {name} », qui a été ajouté à la salle depuis la proposition.",
+    "seating.proposed_overlaps_added": "Cet élément chevaucherait « {name} », qui ne se trouvait pas dans la salle au moment de la proposition.",
     "seating.proposed_overlaps_changed": "Cet élément chevaucherait « {name} », qui a changé depuis la proposition.",
     "validation.floor_plan_type": "Ce format n’est pas pris en charge. Envoyez une image JPEG, PNG ou HEIC, ou un PDF.",
     "validation.floor_plan_small": "L’image est trop petite. Envoyez une image dont le côté le plus long mesure au moins 1 000 pixels.",
