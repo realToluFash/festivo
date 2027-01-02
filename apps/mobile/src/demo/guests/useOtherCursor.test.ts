@@ -9,6 +9,14 @@ vi.mock('../../components/Field.tsx', () => ({
   },
 }));
 
+const keysBack = vi.hoisted(() => ({ count: 0, cancelled: 0 }));
+vi.mock('./useHiddenKeysBack.ts', () => ({
+  useHiddenKeysBack: () => () => {
+    keysBack.count += 1;
+    return () => (keysBack.cancelled += 1);
+  },
+}));
+
 const brought = vi.hoisted(() => vi.fn());
 const answers = vi.hoisted(() => ({ on: 0 }));
 vi.mock('../../components/Screen.tsx', () => ({ ScreenScroll: {} }));
@@ -98,6 +106,20 @@ describe('ticking Other puts the cursor in its box (sc-190502)', () => {
 
     tap('other');
     expect(focus.count).toBe(2);
+  });
+});
+
+describe('the keys an iPad’s hide key put away (D190502-02)', () => {
+  it('are looked for on each tick of Other, and no longer once the box goes', () => {
+    Object.assign(hook, { slots: [], due: [] });
+    Object.assign(keysBack, { count: 0, cancelled: 0 });
+    ticked = [];
+    leaving = [];
+    tap('other');
+    expect(keysBack).toEqual({ count: 1, cancelled: 0 });
+
+    leaving.forEach((leave) => leave?.());
+    expect(keysBack.cancelled).toBe(1);
   });
 });
 

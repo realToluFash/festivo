@@ -6,6 +6,7 @@ import { watchFocusedField } from '../../components/focusedField.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { SETTLED_MS } from '../../kit/keyboard.ts';
 import { otherTickTakesCursor } from './GuestNeeds.ts';
+import { useHiddenKeysBack } from './useHiddenKeysBack.ts';
 
 /** The box opening moves the field still focused, and the form would scroll after that one, away from the box. Holds the scroll until focus lands, or has had time to. */
 function holdUntilFocusLands(answering: (on: boolean) => void): () => void {
@@ -33,12 +34,19 @@ export function useOtherCursor<T extends string>(
   const scroll = useContext(ScreenScroll);
   const owed = useRef(false);
   const letGo = useRef(() => {});
+  const keysBack = useRef(useHiddenKeysBack());
 
   useEffect(() => {
     if (!otherOn || !owed.current) return;
     owed.current = false;
 
-    return focusNewField(field.current);
+    const unfocus = focusNewField(field.current);
+    const leaveKeys = keysBack.current(field.current);
+
+    return () => {
+      unfocus();
+      leaveKeys();
+    };
   }, [otherOn, field]);
 
   useEffect(() => () => letGo.current(), []);
