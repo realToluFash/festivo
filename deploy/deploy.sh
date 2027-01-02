@@ -39,10 +39,25 @@ if [ "$("$here/preflight.sh" --backup)" = on ]; then
   built+=(backup)
 fi
 
-"${compose[@]}" build "${built[@]}"
+# With DEPLOY_REGISTRY in .env (e.g. ghcr.io/<owner>/), api, web and render are the images CI
+# built from this commit and nothing of them is built here; unset, they are built on this host.
+registry="$(sed -n 's/^DEPLOY_REGISTRY=//p' "$here/.env" | tail -n1)"
+if [ -n "$registry" ]; then
+  export DEPLOY_REGISTRY="$registry"
+  # A failed pull stops here, before any migration or container change, so what serves keeps serving.
+  for image in api web render; do
+    "${compose[@]}" pull "$image" || { echo "Pull of the $image image for $sha failed; nothing was changed and nothing was built here." >&2; exit 1; }
+  done
+  built=()
+  if [ "$("$here/preflight.sh" --backup)" = on ]; then built=(backup); fi
+fi
+[ "${#built[@]}" -eq 0 ] || "${compose[@]}" build "${built[@]}"
 "${compose[@]}" up -d --wait postgres redis mercure
 "${compose[@]}" run --rm --no-deps api \
   php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 "${compose[@]}" up -d --wait --remove-orphans
+
+# Only reached when every container above came up healthy; a failed deploy exits before this.
+"$here/healthy.sh" record "$sha"
 
 echo "Deployed $sha ($(git log -1 --format=%s "$sha"))."
