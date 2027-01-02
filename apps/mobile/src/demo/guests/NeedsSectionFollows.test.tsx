@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fieldFocused, watchFocusedFieldReshaped } from '../../components/focusedField.ts';
 import { NO_NEEDS } from './GuestNeeds.ts';
 import { NeedsSection } from './GuestNeedsParts.tsx';
+import { otherBoxPadding } from './otherBox.ts';
 
 interface DrawnProps {
   children?: ReactNode;
@@ -15,9 +16,18 @@ interface DrawnProps {
   testID?: string;
 }
 
+interface FieldProps {
+  testID: string;
+  style?: unknown;
+  onChangeText: (typed: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+}
+
 const drawn = vi.hoisted(() => ({
   layOut: (_y: number) => {},
-  type: {} as Record<string, (typed: string) => void>,
+  fields: {} as Record<string, FieldProps>,
+  fontScale: 1,
 }));
 const { Drawn } = vi.hoisted(() => ({
   Drawn: ({ children, onPress, onLayout, testID }: DrawnProps) => {
@@ -36,13 +46,13 @@ vi.mock('react-native', () => ({
   ScrollView: Drawn,
   View: Drawn,
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
-  useWindowDimensions: () => ({ fontScale: 1 }),
+  useWindowDimensions: () => ({ fontScale: drawn.fontScale }),
 }));
 vi.mock('../../components/Field.tsx', () => ({
   Field: Drawn,
   FieldError: () => null,
-  TextField: (props: { testID: string; onChangeText: (typed: string) => void }) => {
-    drawn.type[props.testID] = props.onChangeText;
+  TextField: (props: FieldProps) => {
+    drawn.fields[props.testID] = props;
 
     return null;
   },
@@ -82,13 +92,16 @@ function Form() {
   );
 }
 
-const type = (field: string, typed: string) => act(async () => drawn.type[field]?.(typed));
+const type = (field: string, typed: string) =>
+  act(async () => drawn.fields[field]?.onChangeText(typed));
 const tap = (option: string) =>
   act(async () => host.querySelector<HTMLElement>(`[data-testid="${option}"]`)?.click());
 
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   followed.mockClear();
+  drawn.fontScale = 1;
+  drawn.fields = {};
   unwatch = watchFocusedFieldReshaped(followed);
   host = document.createElement('div');
   root = createRoot(host);
@@ -119,4 +132,16 @@ it('stays with an ordinary option ticked or unticked as the count rewraps, even 
   drawn.layOut(80);
 
   expect(followed).not.toHaveBeenCalled();
+});
+
+it('draws the Access box at the padding that keeps its label whole at the largest text size', async () => {
+  drawn.fontScale = 3.57;
+  await tap('needs.access.other');
+  const box = () => drawn.fields['needs.access.other'];
+
+  expect(box()?.style).toEqual(otherBoxPadding(3.57, false));
+  await act(async () => box()?.onFocus?.());
+  expect(box()?.style).toEqual(otherBoxPadding(3.57, true));
+  await act(async () => box()?.onBlur?.());
+  expect(box()?.style).toEqual(otherBoxPadding(3.57, false));
 });
