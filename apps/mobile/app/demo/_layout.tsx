@@ -6,7 +6,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { config } from '../../src/config.ts';
 import { useStepsInSheet } from '../../src/demo/DemoScreen.tsx';
-import { linkArrived } from '../../src/demo/fromOutside.ts';
+import { linkArrived, pagesChanged } from '../../src/demo/fromOutside.ts';
 import { demoOpens } from '../../src/demo/gate.ts';
 import { openedFrom } from '../../src/demo/openedFrom.ts';
 import { forgetName, startAgain } from '../../src/demo/settings/savedName.ts';
@@ -46,6 +46,7 @@ export default function DemoLayout() {
     >
       <DemoInSheet value={inSheet}>
         <Stack
+          screenListeners={{ state: ({ data }) => pagesChanged(data.state.routes) }}
           screenOptions={{
             headerShown: false,
             ...(reduced && { animation: 'fade', animationDuration: tokens.motionBase }),

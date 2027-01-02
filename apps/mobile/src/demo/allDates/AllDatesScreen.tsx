@@ -28,22 +28,31 @@ import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
 import { useStageBell } from '../overviewStages/useStageBell.tsx';
 import { allDatesOf, datesOfEvent } from './AllDatesModel.ts';
 
+type Asked = Partial<Record<'state' | 'event' | 'words', string | undefined>>;
+
 /** /demo/all-dates: Overview's All dates on the Diner sample, or on ?event=, pushed inside the event's frame with the night's top (sc-129079); ?state= is the event page's, for its clock and its run of show. Opened from an event's Overview, it is that event as it stands there. */
 export function AllDatesRoute() {
-  const params = useLocalSearchParams<{ state?: string; event?: string; words?: string }>();
-  const key = `${params.state ?? ''}|${params.event ?? ''}`;
-  const language = useLanguageUnder(params.words);
+  const { state, event, words } = useLocalSearchParams<Asked>();
+
+  return (
+    <DatesAsked key={`${state ?? ''}|${event ?? ''}`} state={state} event={event} words={words} />
+  );
+}
+
+/** Keyed on its link by the route, so a link to the page already open reads the event again. */
+function DatesAsked({ state, event, words }: Asked) {
+  const language = useLanguageUnder(words);
   const [seen] = useState(() =>
-    params.state == null && params.event != null ? visitNow().events[params.event] : undefined,
+    state == null && event != null ? visitNow().events[event] : undefined,
   );
 
   return (
     <EventsShell {...(seen?.told.reader === VIEWER && { looking: VIEWER_LOOKING })}>
       <FrameLanguage.Provider value={language}>
         {seen == null ? (
-          <DatesOfSample key={key} state={params.state} event={params.event} />
+          <DatesOfSample state={state} event={event} />
         ) : (
-          <DatesOfEvent key={key} seen={seen} language={language} />
+          <DatesOfEvent seen={seen} language={language} />
         )}
       </FrameLanguage.Provider>
     </EventsShell>

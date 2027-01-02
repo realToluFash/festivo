@@ -8,6 +8,7 @@ import { NightRoute } from '../night/NightScreen.tsx';
 import { openedFrom } from '../openedFrom.ts';
 import { TOLD } from '../overviewStages/overviewStagesSample.ts';
 import { arrive } from '../overviewStages/overviewStagesVisit.ts';
+import { allDatesOf } from './AllDatesModel.ts';
 import { AllDatesRoute } from './AllDatesScreen.tsx';
 
 const page = vi.hoisted(() => ({
@@ -126,4 +127,17 @@ it('All dates from an event’s Overview keeps that event, its minute and its ar
   expect(page.toMenu).toHaveBeenCalledOnce();
   page.frame?.onArea?.('overview');
   expect(page.goBack).toHaveBeenCalledOnce();
+});
+
+it('All dates open on an event starts again on what the next link asks for (sc-190507)', () => {
+  arrive('planning', null);
+  page.link = { event: 'evt-wed-4' };
+  act(() => root.render(<AllDatesRoute />));
+  const wedding = page.frame?.event?.name;
+  page.link = { state: 'live' };
+  act(() => root.render(<AllDatesRoute />));
+
+  expect(wedding).toBe(TOLD.planning.event.name);
+  expect(page.frame?.event?.name).toBe(allDatesOf('live', undefined).shown.name);
+  expect(page.frame?.event?.name).not.toBe(wedding);
 });
