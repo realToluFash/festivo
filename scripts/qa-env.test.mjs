@@ -166,6 +166,7 @@ import {
   adbAnnouncement,
   shouldAnnounce,
   keepAnnounced,
+  droppedSerialNotice,
   lostSessionReason,
   silentEmulatorReason,
   reannounceEmulator,
@@ -2742,6 +2743,30 @@ describe('an emulator on another computer', () => {
     expect(timers.cleared).toBe(9);
     expect(lostSessionReason('tolu-win', 5578)).toBe(
       'the emulator on tolu-win is gone: its ssh session, which forwards adb on ports 5578 and 5579, ended',
+    );
+  });
+
+  it('says once per drop that the serial left adb and is being announced again', async () => {
+    const timers = { setInterval: (fn) => ((timers.fn = fn), 13), clearInterval() {} };
+    let up = false;
+    let said = 0;
+    keepAnnounced({
+      remote: true,
+      online: () => up,
+      announce: () => {},
+      dropped: () => said++,
+      timers,
+    });
+    await timers.fn();
+    await timers.fn();
+    expect(said).toBe(1);
+    up = true;
+    await timers.fn();
+    up = false;
+    await timers.fn();
+    expect(said).toBe(2);
+    expect(droppedSerialNotice('tolu-win', 'emulator-5578')).toBe(
+      'emulator-5578 on tolu-win dropped off adb: announcing it again and restoring its reverses',
     );
   });
 

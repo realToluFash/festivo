@@ -3085,6 +3085,7 @@ export function keepAnnounced({
   announce,
   session = () => true,
   lost = () => {},
+  dropped = () => {},
   every = 1000,
   patience = 20,
   now = Date.now,
@@ -3104,7 +3105,10 @@ export function keepAnnounced({
       return;
     }
     if (!session()) return give('session');
-    goneSince ??= now();
+    if (goneSince === null) {
+      goneSince = now();
+      dropped();
+    }
     if (now() - goneSince > patience * 1000) return give('silent');
     busy = true;
     try {
@@ -3116,6 +3120,10 @@ export function keepAnnounced({
     }
   }, every);
   return () => timers.clearInterval(timer);
+}
+
+export function droppedSerialNotice(hostName, serial) {
+  return `${serial} on ${hostName} dropped off adb: announcing it again and restoring its reverses`;
 }
 
 export function lostSessionReason(hostName, port) {
@@ -3138,6 +3146,7 @@ function keepEmulatorReachable(
     online: () => emulatorOnline(tools),
     announce: () => reannounceEmulator(tools),
     session: () => unitState(`${CONFIG.project}-emulator`) === 'active',
+    dropped: () => console.error(`\n  ${droppedSerialNotice(host.name, emulatorSerial())}`),
     patience,
     lost: (cause) =>
       lost(
