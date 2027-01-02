@@ -6,7 +6,6 @@ import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
@@ -129,11 +128,11 @@ function PhonePage({ state }: { state: StateKey }) {
   const row = plan == null || sheet?.kind !== 'seats' ? null : rowOf(plan, sheet.placeId);
 
   useReturn(covered || short != null, openedBy, titleRef);
-  useSystemBack(covered || short != null || picked != null || chair != null, () =>
+  const closing = covered || short != null || picked != null || chair != null;
+  const back = () =>
     act({
       act: swap != null ? 'keep' : short != null ? 'notJust' : covered ? 'close' : 'cancel',
-    }),
-  );
+    });
 
   return (
     <View style={styles.fill}>
@@ -143,6 +142,7 @@ function PhonePage({ state }: { state: StateKey }) {
           named={held}
           onNamed={onTall}
           stays={overPage && stays}
+          closes={closing ? back : null}
           onElse={onElse}
         >
           <SeatingRoomPhone

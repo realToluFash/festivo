@@ -135,7 +135,7 @@ function asOfWords(at: number, now: Date, zone: string): string {
     : read;
 }
 
-/** One event of the list as its own pages have it, at the minute the list stands at. Offline they have only what the list still holds of it. */
+/** One event of the list as its own pages have it, at the minute the list stands at. Offline they have only what the list still holds of it; with a connection they read it afresh, whatever the list holds. */
 export function seenOf(event: Listed, at: AsListed): Seen & { first: Told } {
   const { now, reads, can, resumeFails } = at;
   const minute = Math.floor(now.getTime() / MINUTE) * MINUTE;
@@ -148,6 +148,7 @@ export function seenOf(event: Listed, at: AsListed): Seen & { first: Told } {
     arrived: peopleKnown == null ? null : state === 'planning' ? 0 : arrivedBy(event, peopleKnown),
     run: runAt(event, runKnown, at),
   });
+  const behind = under && [people, runs].some((key) => readOf(reads, key).kind !== 'fresh');
   const own = (under ? [people, runs] : []).flatMap((key) => keptAt(readOf(reads, key)) ?? []);
   const oldest = own.length > 0 ? Math.min(...own) : keptAt(reads.list);
   const first: Told = {
@@ -166,6 +167,6 @@ export function seenOf(event: Listed, at: AsListed): Seen & { first: Told } {
   return {
     ...{ state, told: first, first, bar: null, allOpen: false },
     ...(resumeFails != null && event.phase === 'paused' && { resumeFails }),
-    ...(offline && { since: liveBy(minute, minute) }),
+    ...((offline || behind) && { since: liveBy(minute, minute) }),
   };
 }

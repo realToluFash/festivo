@@ -168,11 +168,12 @@ HANDOFF = re.compile(r"PR #\d+ passed review at \w+:|Review of PR #\d+ at \w+: \
 def wakes(role, comment, story):
     """Whether a comment open for the role is a reason to run it now. A story in Ready For QA
     waits there until a tester picks it, and the pick shows every comment to the testers. A
-    round sent to the design lead is the same: the move into review queues it."""
+    round sent to the design lead or the demo reviewer is the same: the move into review
+    queues it."""
     body = (comment["text"] or "").partition("\n")[2]
     if HANDOFF.match(body):
         return False
-    if role == "uxr" and story["state"] in (R.DESIGN_REVIEW, R.DEMO_REVIEW):
+    if story["state"] == R.REVIEWED_IN.get(role):
         return False
     return not (role in R.TESTERS and story["state"] == "Ready For QA")
 

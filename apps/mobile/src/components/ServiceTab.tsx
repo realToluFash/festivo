@@ -604,7 +604,7 @@ function Room({
               onGoToTable={(alert) => onGoToTable(alert.table)}
               onTeam={onTeam}
               queue={{
-                selected: null,
+                selected: queueSheet,
                 onSelect: (section, row) => {
                   queueOpener.current = row;
                   setQueueSheet(section);

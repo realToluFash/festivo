@@ -257,6 +257,32 @@ describe('Send refused by the composer, the whole page scrolling (lead, on #6239
   });
 });
 
+describe('Send refused by Soirely’s stop, the whole page scrolling (sc-199878)', () => {
+  const writing = { heldAtTop: false, measured: false };
+  const refused = { kind: 'refused', at: 'stop' } as const;
+
+  it('opens at the whole refusal, dropping a drag, whichever field has the focus', () => {
+    const hold = after({ kind: 'drag', kept: true }, { kind: 'sendPressed' }, refused);
+
+    expect(settleTo({ ...writing, hold, sideways: { footFirst: false } })).toBe('refusalTop');
+    expect(settleTo({ ...writing, hold, sideways: { footFirst: true } })).toBe('refusalTop');
+  });
+
+  it('leaves it to a drag, and follows the field once the words change', () => {
+    const sideways = { footFirst: false };
+    const drag = { kind: 'drag', kept: true } as const;
+
+    expect(settleTo({ ...writing, hold: after(refused, drag), sideways })).toBe('stays');
+    expect(settleTo({ ...writing, hold: after(refused, { kind: 'written' }), sideways })).toBe(
+      'end',
+    );
+  });
+
+  it('changes nothing on a tablet, where only the conversation scrolls', () => {
+    expect(settleTo({ ...writing, hold: after(refused) })).toBe('end');
+  });
+});
+
 describe('On a tablet on its side at larger text the check scrolls with To and the message box (sc-216731)', () => {
   const at = { content: 1400, height: 500, streamAt: 200 };
 
@@ -296,5 +322,32 @@ describe('On a tablet on its side at larger text the check scrolls with To and t
     expect(writingPageAt({ ...page, footAt: 800, subject: false })).toBe(1000);
     expect(writingPageAt({ ...page, footAt: 800, subject: true })).toBe(800);
     expect(writingPageAt({ ...page, height: 0, footAt: 800, subject: true })).toBeNull();
+  });
+});
+
+describe('a change to To or its channels after a refusal (sc-199878)', () => {
+  const at = (...events: HoldEvent[]) =>
+    settleTo({
+      heldAtTop: false,
+      hold: after(...events),
+      measured: false,
+      sideways: { footFirst: false },
+    });
+
+  it('leaves the page where the refusal opened it, until the next one', () => {
+    expect(at({ kind: 'refused', at: 'stop' }, { kind: 'audienceChanged' })).toBe('stays');
+    expect(
+      at(
+        { kind: 'refused', at: 'stop' },
+        { kind: 'audienceChanged' },
+        { kind: 'audienceChanged' },
+        { kind: 'refused', at: 'stop' },
+      ),
+    ).toBe('refusalTop');
+  });
+
+  it('keeps the page at To while To is refused, and at its end with no refusal', () => {
+    expect(at({ kind: 'refused', at: 'to' }, { kind: 'audienceChanged' })).toBe('toHead');
+    expect(at({ kind: 'audienceChanged' })).toBe('end');
   });
 });

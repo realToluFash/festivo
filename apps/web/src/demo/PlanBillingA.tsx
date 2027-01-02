@@ -1,7 +1,7 @@
 import { formatLongDate, formattingLocale } from '@soirely/domain';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -19,9 +19,11 @@ import { bannerWords, contractStart, standingOf } from './contract.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
 import { type AddPlace, BillingAccount } from './BillingAccount.tsx';
 import { BA_WORDS, baStartOf, orgOf, paidFor } from './billingAccount.ts';
+import { catalogueCardWords } from './catalogueCompareWords.ts';
 import type { Talk } from './ComparePlans.tsx';
 import { COMPARE_WORDS, answerTalk, moveClockOf, renewsOn, sentWhen } from './comparePlans.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { legalLang } from './legal.ts';
 import { MessageRates } from './MessageRates.tsx';
 import {
   ORG_COUNTRY,
@@ -42,15 +44,23 @@ import {
   type Row,
   type Rule,
   type Sample,
+  isEnded,
+  movedTo,
   periodRange,
   riseLines,
   rowsOf,
   sampleOf,
+  sampleOn,
 } from './planBillingA.ts';
 import { PlanChange } from './PlanChange.tsx';
-import type { PlanChangeStart } from './planChange.ts';
+import { OriginalPayment } from './OutstandingPurchase.tsx';
+import { usePurchase } from './usePurchase.ts';
+import type { PurchaseStart } from './outstandingPurchase.ts';
+import { type PlanChangeStart, startFor } from './planChange.ts';
 import { BillingBanner } from './ReadOnly.tsx';
-import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
+import { ORGANISATION, RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
+import { kept, recoveryWords } from './readOnlyRecovery.ts';
+import { RecoveryLinks } from './RecoveryLinks.tsx';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
@@ -66,6 +76,7 @@ export function PlanBillingA({
   reader,
   tell,
   change,
+  purchase,
 }: {
   state: AState;
   lang: Lang;
@@ -73,15 +84,38 @@ export function PlanBillingA({
   tell: Tell;
   /** sc-3935's state, which Your plan starts in. */
   change?: PlanChangeStart | undefined;
+  purchase?: PurchaseStart | undefined;
 }) {
   const w = A_WORDS[lang];
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale(lang, navigator.language), [lang]);
-  const [sample, setSample] = useState(() => sampleOf(state));
-  const [page, setPage] = useState(sample.page);
-  const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
+  const ended = isEnded(state);
+  const [settled] = useState(() => ended && purchase == null && kept.settled());
+  const [base, setSample] = useState<Sample>(() =>
+    ended && purchase == null && kept.active()
+      ? { ...sampleOf(state), standing: 'active' }
+      : change == null || ended
+        ? sampleOf(state)
+        : sampleStarting(state, change, reader === 'owner'),
+  );
+  const [page, setPage] = useState(base.page);
+  const [failed, setFailed] = useState<readonly CardKey[]>(base.failed);
   const [refreshing, setRefreshing] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
+  const [params] = useSearchParams();
+  const { key: arrival } = useLocation();
+  const copy = legalLang(params.get('lang') ?? '');
+  const outstanding = usePurchase(purchase, copy);
+  const sample: Sample =
+    outstanding == null
+      ? base
+      : {
+          ...base,
+          plan: outstanding.seen.plan,
+          standing: outstanding.readOnly ? 'read_only' : 'active',
+        };
+  const readOnlyWord =
+    copy === 'es' || copy === 'pt' ? catalogueCardWords(copy).readOnly : undefined;
   const usageHead = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const manages = reader === 'owner';
@@ -139,25 +173,48 @@ export function PlanBillingA({
   );
 
   return (
-    <div className="desk-page">
+    <div className={ended ? 'desk-page ro-ended' : 'desk-page'}>
       <div className="desk-column pb">
         {banner != null && (
           <BillingBanner
-            words={banner}
-            update={manages}
+            words={ended ? recoveryWords(copy).banner : banner}
+            update={manages && !ended}
+            recovery={
+              ended &&
+              manages && (
+                <RecoveryLinks
+                  look="banner"
+                  sold={sample.sold}
+                  lang={copy}
+                  stays={purchase?.query}
+                />
+              )
+            }
             leaving={false}
             onUpdate={() => tell('Opens the payment provider’s hosted page (sc-3933).')}
           />
         )}
         <TitleRow title={w.title} bell={<DemoBell tell={tell} />} />
         <p className="pb-status-line" role="status" aria-label={w.title}>
-          {(page === 'loading' || refreshing) && (
+          {(page === 'loading' || refreshing || outstanding?.checking === 'page') && (
             <>
               <span className="pb-ring" aria-hidden="true" />
               {page === 'loading' ? w.loading : w.refreshing}
             </>
           )}
         </p>
+
+        {ended && outstanding == null && (
+          <div className="bl-demo-only">
+            <p>In the demo only: New event, opened again from here or by the browser’s Back.</p>
+            <Link
+              className="desk-text"
+              to={`/demo/read-only?state=${sample.sold ? 'endedCreate' : 'endedCreateNotSold'}`}
+            >
+              Open New event again
+            </Link>
+          </div>
+        )}
 
         {page === 'loading' && <Bones />}
         {page === 'loading' && sample.page === 'loading' && (
@@ -191,6 +248,29 @@ export function PlanBillingA({
                 locale={locale}
                 manages={manages}
                 tell={tell}
+                onMoved={(plan) => {
+                  if (!ended) setSample((was) => (was.plan === plan ? was : movedTo(was, plan)));
+                }}
+                {...(ended && {
+                  meter: {
+                    liveEvents: sample.usage.liveEvents,
+                    overPeople: 0,
+                    seats: sample.usage.seats,
+                    settings: [],
+                  },
+                  called: purchase?.organisation ?? ORGANISATION,
+                  outstanding,
+                  readOnlyTag: outstanding?.readOnly === true && (
+                    <StatusTag sample={sample} lang={lang} word={readOnlyWord} />
+                  ),
+                  comparing: params.get('plans') === 'compare' ? arrival : null,
+                  bought: purchase == null ? kept.bought() : null,
+                  onPaid: (plan) => {
+                    outstanding?.settled(plan.plan, plan.period);
+                    kept.paid(plan);
+                    setSample((was) => ({ ...was, standing: 'active' }));
+                  },
+                })}
               />
             ) : (
               <PlanCard
@@ -239,6 +319,13 @@ export function PlanBillingA({
               manages={manages}
               place={addPlace(sample)}
               method={methodName(sample, lang)}
+              current={
+                outstanding == null
+                  ? change == null || ended
+                    ? undefined
+                    : { name: orgOf(account.here).name, plan: sample.plan }
+                  : { name: outstanding.organisation, plan: outstanding.seen.plan }
+              }
               onCount={setShared}
               onAlone={() => setSample(sampleOf('ba-free-left-self'))}
             />
@@ -340,19 +427,28 @@ export function PlanBillingA({
 
             {tax != null && (
               <TaxInvoices
-                state={tax}
+                key={outstanding?.seen.enterprise}
+                state={outstanding?.seen.enterprise === 'paid' ? 'invoices-contract-settled' : tax}
                 lang={lang}
                 locale={locale}
                 manages={manages}
                 tell={tell}
                 onTaxId={setTaxId}
+                settled={settled}
               />
             )}
           </>
         )}
       </div>
+      {outstanding != null && <OriginalPayment control={outstanding} />}
     </div>
   );
+}
+
+function sampleStarting(state: AState, change: PlanChangeStart, manages: boolean): Sample {
+  const { plan, meter } = startFor(change.state, manages, Date.now(), change.window);
+
+  return sampleOn(sampleOf(state), plan === 'confirming' ? 'free' : plan, meter);
 }
 
 function addPlace(sample: Sample): AddPlace {
@@ -406,7 +502,6 @@ function PlanCard({
     `${billingAt(state)}${taxId ? '&taxid=1' : ''}`;
   const contract = sample.source === 'invoice';
   const trial = sample.trialEnds;
-  const status = statusOf(sample, lang);
   const [params] = useSearchParams();
   const clock = moveClockOf(params.get('zone'), params.get('renewal'));
   const [talked, setTalked] = useState<Talk>({ lastAt: null, say: null });
@@ -443,16 +538,7 @@ function PlanCard({
       <p className="pb-label is-on-card">{w.yourPlan}</p>
       <div className="pb-plan-name">
         <Says>{sample.plan === 'free' ? w.free : w.enterprise}</Says>
-        {status != null && (
-          <span className={status.shape === 'hourglass' ? 'pb-status is-trial' : 'pb-status'}>
-            {status.shape === 'lock' || status.shape === 'hourglass' ? (
-              <Glyph name={status.shape} size={13} weight={2.4} />
-            ) : (
-              <span className="pb-diamond" aria-hidden="true" />
-            )}
-            {status.word}
-          </span>
-        )}
+        <StatusTag sample={sample} lang={lang} />
       </div>
       {line != null && <OnCard>{line}</OnCard>}
       {trial != null && <OnCard>{w.trialAfter}</OnCard>}
@@ -499,6 +585,30 @@ function PlanCard({
         </div>
       )}
     </Card>
+  );
+}
+
+function StatusTag({
+  sample,
+  lang,
+  word,
+}: {
+  sample: Sample;
+  lang: Lang;
+  word?: string | undefined;
+}) {
+  const status = statusOf(sample, lang);
+  if (status == null) return null;
+
+  return (
+    <span className={status.shape === 'hourglass' ? 'pb-status is-trial' : 'pb-status'}>
+      {status.shape === 'lock' || status.shape === 'hourglass' ? (
+        <Glyph name={status.shape} size={13} weight={2.4} />
+      ) : (
+        <span className="pb-diamond" aria-hidden="true" />
+      )}
+      {word ?? status.word}
+    </span>
   );
 }
 

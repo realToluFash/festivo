@@ -134,6 +134,21 @@ describe('the tray being filled', () => {
     expect(trayIn(left).plates.map((one) => one.guest.id)).toEqual(['halima', 'musa']);
   });
 
+  it.each(['on', 'notOn'] as const)('has one change and one Undo for %s pressed twice', (to) => {
+    const once = mark(start(evening()), HALIMA, 'jollof', to);
+    const twice = mark(once, HALIMA, 'jollof', to);
+
+    expect(twice.steps).toEqual(once.steps);
+    expect(twice.undo).toEqual(once.undo);
+  });
+
+  it('has one change for a dish to bring after, pressed twice, and a new one for another answer', () => {
+    const once = bringAfter(start(evening()), AISHA, 'plantain');
+
+    expect(bringAfter(once, AISHA, 'plantain')).toBe(once);
+    expect(mark(once, AISHA, 'plantain', 'notOn').steps).toHaveLength(once.steps.length + 1);
+  });
+
   it('takes no mark while it is paused', () => {
     const paused = pause(start(evening()));
 
@@ -292,6 +307,18 @@ describe('a question at the table', () => {
     expect(two.ask).toBeNull();
     expect(two.told).toBeNull();
     expect(viewNow(two).asks).toEqual([]);
+  });
+
+  it('closes on the last answer though the floor lead chose for somebody before it, and says nothing again', () => {
+    const late = answer(leadChooses(asking(), 'kunle'), 'kunle', 'curry');
+    const one = answer(late, 'remi', null);
+    expect(one.ask?.late.kunle).toBeDefined();
+    const two = answer(one, 'eleven-six', 'curry');
+
+    expect(two.ask).toBeNull();
+    expect(two.told).toBeNull();
+    expect(two.changes).toBe(one.changes + 1);
+    expect(trayIn(two)).toEqual(trayIn(one));
   });
 
   it('says what a guest is getting when the floor lead chose first, and records no second choice', () => {

@@ -72,11 +72,14 @@ export function Heading({
 export function Notice({
   title,
   body,
+  lang,
   alert = false,
   late = false,
 }: {
   title: string;
   body?: string;
+  /** The words' language, where it is not the page's. */
+  lang?: string | undefined;
   alert?: boolean;
   /** The words arrive a tick after the region, so a screen reader says them on a page that opens with them. */
   late?: boolean;
@@ -85,7 +88,7 @@ export function Notice({
   const said = !late || ticked;
 
   return (
-    <div className="demo-notice" role={alert ? 'alert' : 'status'}>
+    <div className="demo-notice" lang={lang} role={alert ? 'alert' : 'status'}>
       {said && <p className="demo-notice-title">{title}</p>}
       {said && body != null && <p>{body}</p>}
     </div>

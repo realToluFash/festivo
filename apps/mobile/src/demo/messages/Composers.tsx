@@ -362,9 +362,6 @@ export function NewComposer({
           </Text>
         </View>
       )}
-      {draft.toRefused?.at === 'send' && (
-        <ReadOutAlertLine text={draft.toRefused.words} testID="messages.sendRefused" />
-      )}
       {tools && (
         <View
           style={[styles.tools, editing != null && styles.toolsWrap]}

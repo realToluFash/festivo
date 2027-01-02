@@ -10,11 +10,21 @@ import type {
 } from '@soirely/api-client';
 import type { ItemMark, ItemState, ServiceFlags } from '@soirely/domain';
 
-import { CHIDI, FIRED, HOT, IFEOMA, MAIN, PASS, SADE, at } from '../serviceNext/nextEvening.ts';
+import {
+  CHIDI,
+  FIRED,
+  HOT,
+  IFEOMA,
+  MAIN,
+  PASS,
+  SADE,
+  WEDDING,
+  at,
+} from '../serviceNext/nextEvening.ts';
 
 export { at };
 
-const WALE = { id: 'wale', name: 'Wale Akande' } as const;
+export const WALE = { id: 'wale', name: 'Wale Akande' } as const;
 export const BISI = 'Bisi Okon';
 export const TARIQ = 'Tariq Hassan';
 export const LEAD = IFEOMA.name;
@@ -179,10 +189,12 @@ export interface Tonight {
   laid: readonly Laid[];
   dishes?: Partial<Record<Dish, DishNow>>;
   menu?: readonly Dish[];
+  /** When each course in it was. */
+  fired?: string;
 }
 
 /** Every course fired so far, in the menu's order, as the station reads them. */
-export function kitchen({ laid, dishes = {}, menu = USUAL }: Tonight): ServiceRead[] {
+export function kitchen({ laid, dishes = {}, menu = USUAL, fired }: Tonight): ServiceRead[] {
   const now: Partial<Record<Dish, DishNow>> = { plantain: PLANTAIN, suya: SUYA, ...dishes };
   const state = (key: Dish) => now[key]?.state ?? 'ready';
   const used = new Set(laid.flatMap(({ guests }) => guests.flatMap((one) => one.dishes)));
@@ -229,7 +241,7 @@ export function kitchen({ laid, dishes = {}, menu = USUAL }: Tonight): ServiceRe
         kind: 'table',
         name: one.nameless === true ? null : `Table ${one.number}`,
         seats: one.nameless === true ? one.guests.map(({ seat }) => String(seat)) : [],
-        firedAt: FIRED,
+        firedAt: fired == null ? FIRED : at(fired),
         guests: one.guests.map((seated) => guestOf(one, seated, state)),
         plates: [],
       })),
@@ -360,24 +372,19 @@ export const ONE_CURRY = noTray(18, 'curry', 1);
 export const HOT_EVENING: Tonight = { laid: [TWO, TEN, FIVE, WAITING, ...NOT_STARTED] };
 
 export const AT = { pass: PASS.id, hot: HOT.id, pastry: PASTRY.id } as const;
-const PEOPLE: Readonly<Record<string, string | null>> = {
-  [PASS.id]: TARIQ,
-  [HOT.id]: BISI,
-  [PASTRY.id]: null,
-};
+const PEOPLE: Readonly<Record<string, string>> = { [PASS.id]: TARIQ, [HOT.id]: BISI };
 
-export function stationsFor(you: string): KitchenStationsRead {
-  const yours = WALK.filter(({ id }) => PEOPLE[id] === you).map(({ id }) => id);
-
+export function stationsFor(you: string, yours: readonly string[]): KitchenStationsRead {
   return {
-    event: 'Adaeze & Tunde’s wedding',
+    event: WEDDING,
     you,
     yours: yours[0] ?? null,
     allYours: [...yours],
     stations: WALK.map(({ id, name }) => {
-      const who = PEOPLE[id] ?? null;
+      const other = PEOPLE[id] ?? you;
+      const people = [...(yours.includes(id) ? [you] : []), ...(other === you ? [] : [other])];
 
-      return { id, name, people: who == null ? [] : [{ id: who, name: who, you: who === you }] };
+      return { id, name, people: people.map((one) => ({ id: one, name: one, you: one === you })) };
     }),
     fired: COURSES.map((course) => ({ ...course, firedAt: FIRED })),
   };

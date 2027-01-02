@@ -1,6 +1,7 @@
 import { type Draft, listed } from '../editPart/partRules.ts';
 import { SIX_HOSTS } from '../events/EventsSample.ts';
 import type { Wall } from '../events/startOffsets.ts';
+import { NEW_YORK, UNLISTED_ZONE, UNNAMED_CURRENCY } from '../events/readableLabels.ts';
 import { removedAt } from '../repeatingList/repeatingListRules.ts';
 import { FILLED, LAGOS_VENUE, inFull } from './newEventSample.ts';
 
@@ -19,7 +20,7 @@ export interface Opens {
   at?: CardKey;
   refused?: true;
   send?: 'sending' | 'failed' | 'created';
-  shows?: 'leaving' | 'readOnly' | 'type' | 'timeZone' | 'currency' | 'lead';
+  shows?: 'leaving' | 'readOnly' | 'type' | 'timeZone' | 'currency' | 'lead' | 'startTime';
   search?: string;
   offers?: string;
   /** The address is still being typed. */
@@ -48,6 +49,19 @@ const LAGOON = {
   address: inFull(LAGOS_VENUE),
   note: '',
 };
+
+/** sc-190508's events: what each says of its time zone and its currency. */
+const IN_LAGOS = { zone: LAGOS_VENUE.timeZone, currency: 'NGN' };
+const onDay = (day: string, startTime: string, endTime: string) => ({
+  zone: NEW_YORK,
+  startDate: day,
+  startTime,
+  endDate: day,
+  endTime,
+});
+const MARCH = onDay('2027-03-20', '14:00', '23:00');
+const CLOCKS_CHANGE = onDay('2027-03-14', '01:30', '03:30');
+const NO_START = { zone: NEW_YORK, startDate: '', startTime: '', endDate: '', endTime: '' };
 
 /** What each link opens on. Everything after it is reached by pressing. */
 const STARTS = {
@@ -81,9 +95,20 @@ const STARTS = {
   'enquiry-lead': { opens: { at: 'lead', shows: 'lead' }, enquiry: true },
   'read-only': filled({}, { at: 'zone', shows: 'readOnly' }),
   type: page({ shows: 'type' }),
-  'time-zone': filled({}, { at: 'zone', shows: 'timeZone', search: 'lagos' }),
+  'time-zone': filled({}, { at: 'zone', shows: 'timeZone' }),
   currency: filled({}, { at: 'zone', shows: 'currency' }),
-  'currency-none': filled({}, { at: 'zone', shows: 'currency', search: 'zloti' }),
+  'currency-none': filled({}, { at: 'zone', shows: 'currency', search: 'zzz' }),
+  lagos: filled(IN_LAGOS, { at: 'zone' }),
+  'lagos-zone': filled(IN_LAGOS, { at: 'zone', shows: 'timeZone' }),
+  'lagos-currency': filled(IN_LAGOS, { at: 'zone', shows: 'currency' }),
+  'aden-start': filled({ zone: 'Asia/Aden' }, { at: 'when', shows: 'startTime' }),
+  'zone-unlisted': filled({ zone: UNLISTED_ZONE, currency: UNNAMED_CURRENCY }, { at: 'zone' }),
+  'zone-none': filled({ ...NO_START, zone: '', currency: '' }, { at: 'zone' }),
+  'new-york': filled(MARCH, { at: 'zone' }),
+  'new-york-zone': filled(MARCH, { at: 'zone', shows: 'timeZone' }),
+  'new-york-clocks': filled(CLOCKS_CHANGE, { at: 'zone' }),
+  'new-york-no-start': filled(NO_START, { at: 'zone' }),
+  'new-york-no-start-zone': filled(NO_START, { at: 'zone', shows: 'timeZone' }),
   cover: filled({}, { at: 'cover', cover: 'photo' }),
   'cover-crop': filled({}, { at: 'cover', cover: 'crop' }),
   'next-not-created': { ...filled({}), answers: ['failed'] },

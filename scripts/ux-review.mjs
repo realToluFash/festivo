@@ -21,13 +21,16 @@ import { parseArgs } from 'node:util';
 
 export const STAGES = ['demo', 'implementation'];
 export const HEADINGS = ['Scope', 'Decide', 'Changed since the last round', 'Settled', 'Not shown'];
+/** A demo is reviewed by running it, so its README also says where to find each state. */
+export const DEMO_HEADING = 'Open it';
 export const SCALE = 2;
 
 const USAGE = `node scripts/ux-review.mjs sc-<n> --stage demo|implementation --readme <file>
      [--story <file>] [--boards <folder>] [--captures <folder>]
 
 Builds the next review round under <workspace>/soirely-ux-reviews/sc-<n>/ and prints its path.
-  --readme    what the reviewer reads first, with the headings ${HEADINGS.join(', ')}
+  --readme    what the reviewer reads first, with the headings ${HEADINGS.join(', ')},
+              and ${DEMO_HEADING} for the implementation stage
   --story     the story as it stands (sq ux states sc-<n> --again --body <folder>)
   --boards    a folder of *.dc.html boards and whatever they load; each frame becomes a PNG
   --captures  a folder of PNGs of the working demo, or of states a board cannot show at rest`;
@@ -46,11 +49,12 @@ const COMMAND_MS = 60_000;
 
 export class Refused extends Error {}
 
-export function missingHeadings(readme) {
+export function missingHeadings(readme, stage) {
   const found = [...readme.matchAll(/^#{1,3}\s+(.+?)\s*$/gm)].map((match) =>
     match[1].toLowerCase(),
   );
-  return HEADINGS.filter((heading) => !found.includes(heading.toLowerCase()));
+  const owed = stage === 'implementation' ? [...HEADINGS, DEMO_HEADING] : HEADINGS;
+  return owed.filter((heading) => !found.includes(heading.toLowerCase()));
 }
 
 export function slug(text) {
@@ -345,6 +349,21 @@ export function reviewsRoot() {
   return join(dirname(dirname(common)), 'soirely-ux-reviews');
 }
 
+/** What the demo reviewer needs from this machine, as one file for the story: the README, the
+ * story and the newest boards sent. The captures stay here, since it makes its own. */
+export function packed(home, story, round) {
+  const drawn = rounds(home)
+    .reverse()
+    .find((number) => existsSync(join(home, `R${number}`, 'screens')));
+  const wanted = [
+    ...['README.md', 'story.md', 'manifest.json'].map((name) => join(round, name)),
+    ...(drawn ? [join(`R${drawn}`, 'manifest.json'), join(`R${drawn}`, 'screens')] : []),
+  ].filter((path) => existsSync(join(home, path)));
+  const file = join(home, `${story}-${round}.tgz`);
+  execFileSync('tar', ['-czf', file, '-C', home, ...new Set(wanted)]);
+  return file;
+}
+
 function folderOf(option, path) {
   if (!existsSync(path) || !statSync(path).isDirectory())
     throw new Refused(`--${option} ${path} is not a folder`);
@@ -356,7 +375,7 @@ export async function build({ story, stage, readme, storyFile, boards, captures,
   if (!STAGES.includes(stage)) throw new Refused(`--stage is ${STAGES.join(' or ')}`);
   if (!readme) throw new Refused('--readme is what the reviewer reads first');
   const text = readFileSync(readme, 'utf8');
-  const missing = missingHeadings(text);
+  const missing = missingHeadings(text, stage);
   if (missing.length) throw new Refused(`${readme} has no heading ${missing.join(', ')}`);
   if (!boards && !captures) throw new Refused('nothing to review: give --boards or --captures');
   if (stage === 'implementation' && !captures)
@@ -427,7 +446,14 @@ export async function build({ story, stage, readme, storyFile, boards, captures,
       )}\n`,
     );
     renameSync(work, join(home, round));
-    return { folder: join(home, round), round, files, removed, warnings: taken.warnings };
+    return {
+      folder: join(home, round),
+      round,
+      files,
+      removed,
+      warnings: taken.warnings,
+      pack: stage === 'implementation' ? packed(home, story, round) : null,
+    };
   } catch (error) {
     rmSync(work, { recursive: true, force: true });
     throw error;
@@ -448,7 +474,7 @@ async function main() {
   });
   if (values.help || !positionals.length) return console.log(USAGE);
   const [story] = positionals;
-  const { folder, round, files, warnings } = await build({
+  const { folder, round, files, warnings, pack } = await build({
     ...values,
     story,
     storyFile: values.story,
@@ -459,9 +485,16 @@ async function main() {
   const changed = images.filter((file) => file.since !== 'same').length;
   console.log(`${images.length} images, ${changed} new or changed`);
   warnings.forEach((warning) => console.log(`warning: ${warning}`));
-  console.log(
-    `${folder}\n\nNext:\n  sq ux comment ${story} --to uxr --text "Review ${round} for ${values.stage}: ${folder} on ${hostname()}"\n  sq ux move ${story} "${values.stage === 'demo' ? 'Design' : 'Demo'} Review"`,
-  );
+  const sent = pack
+    ? [
+        `sq ux comment ${story} --to demo --files ${pack} --text "Review ${round}: PR #<number> at <commit>"`,
+        `sq ux move ${story} "Demo Review"`,
+      ]
+    : [
+        `sq ux comment ${story} --to uxr --text "Review ${round} for ${values.stage}: ${folder} on ${hostname()}"`,
+        `sq ux move ${story} "Design Review"`,
+      ];
+  console.log([folder, '', 'Next:', ...sent.map((line) => `  ${line}`)].join('\n'));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

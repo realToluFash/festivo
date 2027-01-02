@@ -1,4 +1,4 @@
-import type { OrganisationEvent, OutsideEvent } from '@soirely/api-client';
+import { type OrganisationEvent, type OutsideEvent, isServiceLevel } from '@soirely/api-client';
 import {
   formatEventClock,
   formatEventDate,
@@ -12,19 +12,16 @@ import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { OutsideCard } from '../../../components/OutsideCard.tsx';
 import { Chevron, RowWords } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { eventAreaPath } from './EventNav.tsx';
 import { HowServiceWentRow } from './HowServiceWentRow.tsx';
 import '../../../components/SettingsParts.css';
-import '../../../components/EventsList.css';
-import '../../../components/desk.css';
 import '../../app/outside.css';
 
-const PIECES = [1, 2, 3, 4, 5, 6];
-
-/** Overview for Can view and Can check guests in held from outside an organisation, as the `no-org` demo draws it: the event's card with the level line, then Guests and People (sc-71). */
+/** Overview for a level below Can edit held from outside an organisation: the event's card with the level line, then Guests and People at the levels that open them (sc-71, sc-225256). */
 export function OutsideOverview({
   event,
   held,
@@ -35,7 +32,6 @@ export function OutsideOverview({
   heading: RefObject<HTMLHeadingElement | null>;
 }) {
   const { t } = useTranslation();
-  const onEvent = usePeopleCount(event.id);
   const place = event.venue?.name ?? event.venue?.address?.formatted ?? null;
   const placeLine = placeWords(place, venueCity(event.venue), (key, values) =>
     t(key, values ?? {}),
@@ -59,47 +55,49 @@ export function OutsideOverview({
 
   return (
     <div className="desk-column">
-      <section
-        className={`ev-card today-cover is-${meshFor(event.id)}`}
-        aria-labelledby="outside-event-name"
-      >
-        {PIECES.map((piece) => (
-          <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
-        ))}
-        <div className="ev-card-inner">
-          <p className="desk-on-card">{when}</p>
-          <h1 id="outside-event-name" ref={heading} className="ev-card-name" tabIndex={-1}>
-            {event.name}
-          </h1>
-          <p className="desk-on-card">{placeLine}</p>
-          <p className="desk-on-card">{level.join(' · ')}</p>
-        </div>
-      </section>
+      <OutsideCard
+        name={event.name}
+        cover={meshFor(event.id)}
+        when={when}
+        venue={placeLine}
+        level={level.join(' · ')}
+        heading={heading}
+      />
       <HowServiceWentRow event={event} />
-      <ul className="desk-rows has-lead">
-        <li>
-          <Link className="desk-row" to={eventAreaPath(event.id, 'guests')}>
-            <span className="outside-lead" aria-hidden="true">
-              <Glyph name="users" size={20} />
-            </span>
-            <RowWords title={t('eventNav.guests')} lines={[t('outsideEvent.guestsLine')]} />
-            <Chevron />
-          </Link>
-        </li>
-        <li>
-          <Link className="desk-row" to={eventAreaPath(event.id, 'people')}>
-            <span className="outside-lead" aria-hidden="true">
-              <Glyph name="people" size={20} />
-            </span>
-            <RowWords
-              title={t('eventNav.people')}
-              lines={onEvent == null ? [] : [t('outsideEvent.onEvent', { count: onEvent })]}
-            />
-            <Chevron />
-          </Link>
-        </li>
-      </ul>
+      {!isServiceLevel(held.role) && <ReadingRows eventId={event.id} />}
     </div>
+  );
+}
+
+/** Kept apart so a service level never asks for the people, whom it may not read (sc-4002). */
+function ReadingRows({ eventId }: { eventId: string }) {
+  const { t } = useTranslation();
+  const onEvent = usePeopleCount(eventId);
+
+  return (
+    <ul className="desk-rows has-lead">
+      <li>
+        <Link className="desk-row" to={eventAreaPath(eventId, 'guests')}>
+          <span className="outside-lead" aria-hidden="true">
+            <Glyph name="users" size={20} />
+          </span>
+          <RowWords title={t('eventNav.guests')} lines={[t('outsideEvent.guestsLine')]} />
+          <Chevron />
+        </Link>
+      </li>
+      <li>
+        <Link className="desk-row" to={eventAreaPath(eventId, 'people')}>
+          <span className="outside-lead" aria-hidden="true">
+            <Glyph name="people" size={20} />
+          </span>
+          <RowWords
+            title={t('eventNav.people')}
+            lines={onEvent == null ? [] : [t('outsideEvent.onEvent', { count: onEvent })]}
+          />
+          <Chevron />
+        </Link>
+      </li>
+    </ul>
   );
 }
 

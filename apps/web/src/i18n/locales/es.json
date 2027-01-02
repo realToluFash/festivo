@@ -4290,7 +4290,6 @@
     "shortLine_one": "La propuesta requiere {{needed}}. Le queda {{count, number}} crédito. Puede seguir haciendo preguntas.",
     "shortLine_other": "La propuesta requiere {{needed}}. Le quedan {{count, number}} créditos. Puede seguir haciendo preguntas.",
     "shortLine_many": "La propuesta requiere {{needed}}. Le quedan {{count, number}} de créditos. Puede seguir haciendo preguntas.",
-    "out": "Créditos insuficientes",
     "outLine_one": "No se ha leído el plano. Se necesitan {{needed}} y le queda {{count, number}} crédito. No se ha aplicado ningún cargo.",
     "outLine_other": "No se ha leído el plano. Se necesitan {{needed}} y le quedan {{count, number}} créditos. No se ha aplicado ningún cargo.",
     "outLine_many": "No se ha leído el plano. Se necesitan {{needed}} y le quedan {{count, number}} de créditos. No se ha aplicado ningún cargo.",
@@ -11378,6 +11377,7 @@
     "contractOverdue_one": "Su factura de {{amount}} lleva {{count, number}} día de retraso. Después del {{readOnlyDate}}, {{organisation}} pasará a modo de solo lectura. Los eventos publicados seguirán funcionando.",
     "contractOverdue_other": "Su factura de {{amount}} lleva {{count, number}} días de retraso. Después del {{readOnlyDate}}, {{organisation}} pasará a modo de solo lectura. Los eventos publicados seguirán funcionando.",
     "contractOverdue_many": "Su factura de {{amount}} lleva {{count, number}} de días de retraso. Después del {{readOnlyDate}}, {{organisation}} pasará a modo de solo lectura. Los eventos publicados seguirán funcionando.",
+    "planGuidance": "Se restablecerá el acceso cuando se confirme el pago del nuevo plan. La factura del contrato Enterprise sigue pendiente.",
     "update": "Actualizar el método de pago",
     "running": "Funciona con normalidad"
   },

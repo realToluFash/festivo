@@ -1,0 +1,173 @@
+.rc-table {
+  display: flex;
+  flex-direction: column;
+  container: rc-table / inline-size;
+  font-size: 15px;
+}
+
+.rc-table.is-long {
+  font-size: 20px;
+}
+
+/* Stacked until the table holds its widest figure in a column: the heading stands beside each figure, in the row it belongs to. */
+.rc-head {
+  display: none;
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--colorBorder);
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+}
+
+.rc-head > span {
+  overflow-wrap: normal;
+}
+
+.rc-head > span:not(:first-child) {
+  text-align: right;
+}
+
+.rc-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-rows > li {
+  border-bottom: 1px solid var(--colorBorder);
+}
+
+.rc-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 6px var(--spaceMd);
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: var(--radiusRow);
+  color: var(--colorInk);
+  font: 500 15px/1.4 var(--fontFamily);
+  text-decoration: none;
+}
+
+a.rc-row:hover {
+  background: var(--colorInset);
+}
+
+a.rc-row:focus-visible {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+}
+
+.rc-row.is-total {
+  font-weight: 700;
+}
+
+.rc-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rc-name-line {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+}
+
+.rc-cell {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--spaceMd);
+}
+
+.rc-key {
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+  overflow-wrap: normal;
+}
+
+.rc-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  text-align: right;
+}
+
+.rc-figure {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+
+.rc-group {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.rc-count,
+.rc-quiet {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.4 var(--fontFamily);
+}
+
+.rc-cell.is-span .rc-quiet {
+  grid-column: 1 / -1;
+}
+
+.rc-value .bt-mark-word {
+  justify-content: flex-end;
+}
+
+.rc-chev {
+  grid-row: 1;
+  grid-column: -2;
+  color: var(--colorInkSecondary);
+}
+
+.rc-sub {
+  margin: var(--spaceLg) 0 0;
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--colorBorder);
+  color: var(--colorInkSecondary);
+  font: 600 13px/1.4 var(--fontFamily);
+}
+
+/* 44em of the table's own font size, which nothing in it inherits: 660 px at 15 px, where a column holds 15 characters, 108.449.999 GBP, and 880 px at 20 px, where it holds 21. Past that a figure breaks between groups of digits. */
+@container rc-table (width >= 44em) {
+  .rc-head,
+  .rc-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)) 16px;
+    align-items: center;
+    gap: 0 var(--spaceMd);
+  }
+
+  .rc-cell {
+    display: block;
+    grid-column: auto;
+  }
+
+  .rc-cell.is-span {
+    grid-column: span 2;
+    text-align: right;
+  }
+
+  .rc-key {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .rc-chev {
+    grid-row: auto;
+    grid-column: auto;
+  }
+}

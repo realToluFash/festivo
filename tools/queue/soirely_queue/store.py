@@ -418,17 +418,39 @@ def add_note(db, role, story_id, note, now=None):
 
 
 def add_drawing(db, story_id, name, prompt, now=None):
+    """A new prompt gets its own tries. One the story's drawing session wrote does not, or a
+    drawing that fails and lists itself again would never stop."""
     db.execute("insert or replace into drawings (story_id, name, prompt, at) "
                "values (?, ?, ?, ?)", (story_id, name, prompt, now or time.time()))
+    current = get_meta(db, "drawing") or {}
+    if current.get("story_id") != story_id or current.get("outcome"):
+        forget_tries(db, story_id)
+
+
+def hold_drawing(db, story_id, why):
+    """Keeps the story on the list but undrawn until it has a new prompt."""
+    set_meta(db, "not_drawn", {**(get_meta(db, "not_drawn") or {}), str(story_id): why})
+
+
+def forget_tries(db, story_id):
+    for key in ("draw_tries", "not_drawn"):
+        kept = get_meta(db, key) or {}
+        if kept.pop(str(story_id), None) is not None:
+            set_meta(db, key, kept)
 
 
 def drop_drawing(db, story_id):
+    forget_tries(db, story_id)
     return db.execute("delete from drawings where story_id = ?", (story_id,)).rowcount
 
 
 def drawings(db):
-    return [dict(r) for r in db.execute("select story_id, name, prompt, at from drawings "
-                                        "order by at")]
+    """The stories to draw: those the design lead sent back first, then the oldest."""
+    return [dict(r) for r in db.execute(
+        "select story_id, name, prompt, at from drawings d order by coalesce(("
+        "select state = 'Design Failed' from moves m where m.story_id = d.story_id "
+        "and state in ('Design Failed', 'Design Passed') order by moved_at desc limit 1), 0) "
+        "desc, at")]
 
 
 def notes(db, role, story_id, limit=3):

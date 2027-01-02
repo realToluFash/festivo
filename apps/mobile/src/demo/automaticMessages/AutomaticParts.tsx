@@ -102,6 +102,7 @@ export function StateWord({ state }: { state: State }) {
 export function LinkRow({
   words,
   link,
+  whole = false,
   spoken,
   onPress,
   ref,
@@ -109,6 +110,8 @@ export function LinkRow({
 }: {
   words: string;
   link: string;
+  /** Where both do not fit on one line, the words keep theirs and the link goes under them. */
+  whole?: boolean;
   spoken: string;
   onPress: () => void;
   ref?: Ref<ViewInstance>;
@@ -129,7 +132,10 @@ export function LinkRow({
         ink={INK2}
         figures
         accessible
-        style={!stacked && [styles.grow, { minWidth: longestWordAt(15 * scale, words) }]}
+        style={
+          !stacked &&
+          (whole ? styles.ownLine : [styles.grow, { minWidth: longestWordAt(15 * scale, words) }])
+        }
       >
         {words}
       </Words>
@@ -137,7 +143,11 @@ export function LinkRow({
         ref={ref}
         onPress={onPress}
         hitSlop={{ left: 12, right: 12 }}
-        style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.link,
+          whole && !stacked && styles.atEnd,
+          pressed && styles.pressed,
+        ]}
         accessibilityRole="button"
         accessibilityLabel={spoken}
         testID={testID}
@@ -297,6 +307,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: 12,
   },
+  // No flexGrow: Yoga takes a row's only child that grows and shrinks as 0 wide, so the row would never wrap.
+  ownLine: { flexShrink: 1, flexBasis: 'auto' },
+  atEnd: { marginLeft: 'auto' },
   rowStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   link: {
     minHeight: 44,

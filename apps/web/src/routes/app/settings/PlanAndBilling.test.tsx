@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -152,7 +152,7 @@ type Answers = Partial<
     | 'checkout'
     | 'enquiry'
     | 'account/organisations',
-    () => Response
+    () => Response | Promise<Response>
   >
 >;
 
@@ -251,6 +251,28 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('2,140 credits')).toBeTruthy();
     expect(screen.getByText('3,000 credits included each period')).toBeTruthy();
     expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
+  });
+
+  it('scrolls a link to the invoice list only once On this account has its rows (sc-222725)', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    let land = (_: Response): void => undefined;
+    signedIn();
+    answering({
+      'account/organisations': () =>
+        new Promise<Response>((done) => {
+          land = done;
+        }),
+    });
+    open('/app/settings/plan-and-billing#invoices-and-payments');
+    const list = await screen.findByRole('heading', { name: 'Invoices and payments' });
+    await screen.findByText('Visa ending 5556 · Expires 03/2030');
+    expect(scrolled.mock.contexts).not.toContain(list);
+
+    await act(async () =>
+      land(json({ currency: 'USD', timeZone: 'UTC', add: 'none', organisations: [] })),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(list));
+    expect(scrolled.mock.contexts).toContain(list);
   });
 
   it('says the credits and the payment method are the account’s, shared by its organisations (sc-3944)', async () => {

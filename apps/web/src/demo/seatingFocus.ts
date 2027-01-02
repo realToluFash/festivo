@@ -66,3 +66,8 @@ export function focusPicked(who: PickedAt | null) {
 export function focusChoice(table: string, chair?: number) {
   window.setTimeout(() => place(onPlan(table, chair)), 0);
 }
+
+/** Closing Add to the room's menu or its name step lands back on the button that opened it (sc-224520). */
+export function focusRoomAdd() {
+  document.querySelector<HTMLElement>('.rf-add-pill')?.focus();
+}

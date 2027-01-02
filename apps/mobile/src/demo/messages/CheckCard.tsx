@@ -11,8 +11,8 @@ import { TextAction } from '../../components/Summary.tsx';
 import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { BigButton } from '../../components/messages/BigButton.tsx';
 import { ChannelTick } from './Composers.tsx';
-import { UnconfirmedSend } from '../../components/messages/UnconfirmedSend.tsx';
-import { REFUSED_WORDS, UNSURE_SEND_WORDS, unsureLine } from './UnsureSend.ts';
+import { REFUSED_WORDS } from './UnsureSend.ts';
+import { UnsureStatus } from './UnsureStatus.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import { UNSURE_SCHEDULE_WORDS, chosenShown } from './UnsureSchedule.ts';
 import type { Language } from './Unconfirmed.ts';
@@ -163,7 +163,7 @@ export function CheckCard({
   onLater: () => void;
   onChange: () => void;
   onKeep: () => void;
-  onChannel: (key: ChannelKey) => void;
+  onChannel?: ((key: ChannelKey) => void) | undefined;
   onSeeAll: (count: number) => void;
 }) {
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
@@ -201,7 +201,7 @@ export function CheckCard({
             (check.nobody === true ? W.nobodyTold : toldLineOf(draft.channels, locale)))
           : say.instead(dayWords(at.date, locale), at.time)}
       </Text>
-      {at == null && (
+      {at == null && onChannel != null && (
         <View style={styles.pills}>
           {(['email', 'sms', 'wa'] as const).map((key) => (
             <ChannelTick
@@ -268,13 +268,7 @@ export function CheckCard({
       {chosen != null && <ChosenTime at={chosen.at} language={chosen.language} locale={locale} />}
       {sendWaits(draft) && <SendWaiting />}
       {unsure != null ? (
-        <UnconfirmedSend
-          line={unsureLine(unsure)}
-          label={UNSURE_SEND_WORDS[unsure.language].check}
-          looking={unsure.lookIn != null}
-          statusRef={statusRef}
-          onCheck={() => onCheckStatus?.()}
-        />
+        <UnsureStatus unsure={unsure} statusRef={statusRef} onCheck={() => onCheckStatus?.()} />
       ) : (
         <View style={styles.actions}>
           <BigButton

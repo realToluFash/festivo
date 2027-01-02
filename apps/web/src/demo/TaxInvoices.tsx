@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 
 import { ActionPair } from '../components/ActionPair.tsx';
 import { Glyph } from '../components/Glyph.tsx';
@@ -8,6 +9,7 @@ import { offField } from '../offField.ts';
 import { InvoiceStatusWord } from '../routes/app/settings/InvoiceStatusWord.tsx';
 import type { Lang } from './credits.ts';
 import { A_WORDS } from './planBillingA.ts';
+import { INVOICES_ID } from './readOnlyRecovery.ts';
 import {
   type Filter,
   type FormLine,
@@ -22,6 +24,7 @@ import {
   invoiceDate,
   taxCountries,
   taxNameOf,
+  settledFrom,
   tiStartOf,
 } from './taxInvoices.ts';
 import './billing.css';
@@ -42,6 +45,7 @@ export function TaxInvoices({
   manages,
   tell,
   onTaxId,
+  settled = false,
 }: {
   state: TiState;
   lang: Lang;
@@ -50,9 +54,11 @@ export function TaxInvoices({
   tell: Tell;
   /** Whether the account holds a tax ID, so Compare plans prices for the same buyer as this card. */
   onTaxId?: (held: boolean) => void;
+  /** sc-222725: what was due when the page before took the payment. */
+  settled?: boolean;
 }) {
   const w = tiWords(lang);
-  const [start] = useState(() => tiStartOf(state));
+  const [start] = useState(() => (settled ? settledFrom(tiStartOf(state)) : tiStartOf(state)));
   const [loaded, setLoaded] = useState(start.loaded);
   const [refreshing, setRefreshing] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -467,6 +473,15 @@ function InvoicesPart({
   const [failedOn, setFailedOn] = useState<string | null>(start.downloadFailed);
   const [payFailedOn, setPayFailedOn] = useState<string | null>(start.payFailed);
   const all = start.invoices;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { hash, key } = useLocation();
+
+  useEffect(() => {
+    if (hash !== `#${INVOICES_ID}`) return;
+    heading.current?.scrollIntoView({ block: 'start' });
+    heading.current?.focus({ preventScroll: true });
+  }, [hash, key]);
+
   const matched = filtered(all, filter);
   const rows = matched.slice(0, shown);
 
@@ -497,7 +512,11 @@ function InvoicesPart({
 
   const download = (invoice: Invoice) => {
     if (failedOn === invoice.number) setFailedOn(null);
-    tell(`Opens ${invoice.number}’s PDF from the payment provider, in a new tab.`);
+    tell(
+      invoice.what.kind === 'contract' && invoice.status === 'due'
+        ? `Opens ${invoice.number}’s PDF, with how to pay by bank transfer, in a new tab.`
+        : `Opens ${invoice.number}’s PDF from the payment provider, in a new tab.`,
+    );
   };
 
   const pay = (invoice: Invoice) => {
@@ -507,7 +526,7 @@ function InvoicesPart({
 
   return (
     <div className="ti-part">
-      <Head level={3} title={w.invoices} />
+      <Head level={3} headingRef={heading} title={<span id={INVOICES_ID}>{w.invoices}</span>} />
       {all.length === 0 ? (
         <p className="desk-line">{w.empty}</p>
       ) : (

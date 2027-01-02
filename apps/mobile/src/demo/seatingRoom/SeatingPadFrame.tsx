@@ -9,15 +9,19 @@ import { AssistantProvider } from '../assistant/AssistantState.tsx';
 import { EventSidebar, useFrameWord } from '../events/EventFrame.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
+import { RootBack } from '../overviewStages/RootBack.tsx';
 import { useBehind } from '../overviewStages/useBehind.ts';
+import { useStageBell } from '../overviewStages/useStageBell.tsx';
 import { shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { Landscape } from '../settings/Frame.tsx';
-import { PageBar } from './SeatingRoomFrame.tsx';
+import { PageBar, SeatingBell } from './SeatingRoomFrame.tsx';
 import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { useToArea, useTold } from './seatingInEvent.ts';
 
 interface FrameProps {
+  /** What is open or picked in the room, which the swipe and Android's Back put away before they leave the event. */
+  closes?: (() => void) | null;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -33,12 +37,13 @@ export function SeatingPadFrame(props: FrameProps) {
   );
 }
 
-function Framed({ onElse, children }: FrameProps) {
+function Framed({ closes = null, onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const across = useShellLayout() === 'landscape';
   const word = useFrameWord();
   const behind = useBehind();
   const told = useTold();
+  const bell = useStageBell(told.event.id);
   const { language } = useSpeech();
   const event = useMemo(() => shownSample(told), [told]);
   const now = useMemo(() => new Date(told.now), [told]);
@@ -46,44 +51,50 @@ function Framed({ onElse, children }: FrameProps) {
   const without = told.reader.budget ? undefined : 'budget';
 
   return (
-    <Landscape
-      column={null}
-      uprightTop={across ? undefined : <View style={[styles.status, { height: insets.top }]} />}
-      sidebar={
-        <EventSidebar
-          event={event}
-          now={now}
-          area="seating"
-          onArea={toArea}
-          badge={null}
-          without={without}
-          loading={false}
-          behind={behind}
-        />
-      }
-    >
-      <View style={styles.page}>
-        <View style={[styles.top, across && styles.topAcross]}>
-          <PageBar goesBack={!across} onElse={onElse} />
-          <EventNamed
-            event={told.event}
-            language={language}
-            style={[styles.named, across && styles.gone]}
-            testID="demo.seatingPad.event"
-          />
-        </View>
-        <View style={across && styles.gone}>
-          <AreaStrip
-            chosen="seating"
-            without={without}
-            word={word}
+    <>
+      <Landscape
+        column={null}
+        uprightTop={across ? undefined : <View style={[styles.status, { height: insets.top }]} />}
+        sidebar={
+          <EventSidebar
+            event={event}
+            now={now}
+            area="seating"
             onArea={toArea}
-            testID="demo.seatingPad.area"
+            badge={null}
+            without={without}
+            loading={false}
+            behind={behind}
           />
+        }
+      >
+        <View style={styles.page}>
+          <View style={[styles.top, across && styles.topAcross]}>
+            <SeatingBell.Provider value={bell}>
+              <PageBar goesBack={!across} onElse={onElse} />
+            </SeatingBell.Provider>
+            <EventNamed
+              event={told.event}
+              language={language}
+              style={[styles.named, across && styles.gone]}
+              testID="demo.seatingPad.event"
+            />
+          </View>
+          <View style={across && styles.gone}>
+            <AreaStrip
+              chosen="seating"
+              without={without}
+              word={word}
+              onArea={toArea}
+              testID="demo.seatingPad.area"
+            />
+          </View>
+          {children}
         </View>
-        {children}
-      </View>
-    </Landscape>
+      </Landscape>
+      {bell.place}
+      <RootBack onBack={bell.covered ?? closes ?? behind.onPress} />
+    </>
   );
 }
 

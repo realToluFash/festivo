@@ -7,6 +7,7 @@ import {
   type RoomAlertRead,
   alertButton,
   alertTeamPlace,
+  countsSection,
   giveCandidates,
   goingSectionOf,
 } from '@soirely/domain';
@@ -363,12 +364,13 @@ function SectionRow({
 }) {
   const { t } = useTranslation();
   const nobody = section.people === 0;
-  const title = t('service.room.sectionLine', {
-    section: section.name,
-    people: nobody
-      ? t('service.going.nobodyOnIt')
-      : t('service.going.people', { count: section.people }),
-  });
+  const counted = countsSection(section);
+  const title = nobody
+    ? section.name
+    : t('service.room.sectionLine', {
+        section: section.name,
+        people: t('service.going.people', { count: section.people }),
+      });
 
   return (
     <li className="hg-section" data-selected={selected === true || undefined}>
@@ -411,11 +413,13 @@ function SectionRow({
                 </span>
               )}
             </div>
-            <span className="hg-meta">
-              {t('service.going.servedOf', { served: section.served, due: section.due })}
-            </span>
+            {counted && (
+              <span className="hg-meta">
+                {t('service.going.servedOf', { served: section.served, due: section.due })}
+              </span>
+            )}
           </div>
-          {section.leftEach != null && (
+          {counted && section.leftEach != null && (
             <span className="hg-left">
               {t('service.going.leftEach', { count: section.leftEach })}
             </span>

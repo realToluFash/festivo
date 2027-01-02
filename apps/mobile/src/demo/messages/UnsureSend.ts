@@ -152,7 +152,7 @@ export const UNSURE_SEND_BOARDS: Record<UnsureSendState, readonly [string, strin
   ],
 };
 
-interface Opens {
+export interface Opens {
   opens: 'check' | 'waiting' | 'unsure';
   finds: SendFinds;
   tries?: number;
@@ -183,7 +183,14 @@ export function isUnsureSendState(state: string | null): state is UnsureSendStat
 }
 
 export function unsureSendDraft(state: UnsureSendState, check: Draft, answerIn: number): Draft {
-  const { opens, finds, tries = 0, language = 'en' } = OPENS[state];
+  return unsureDraft(OPENS[state], check, answerIn);
+}
+
+export function unsureDraft(
+  { opens, finds, tries = 0, language = 'en' }: Opens,
+  check: Draft,
+  answerIn: number,
+): Draft {
   if (opens === 'unsure') return { ...check, unsure: { finds, tries, language } };
 
   return {

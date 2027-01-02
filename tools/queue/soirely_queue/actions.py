@@ -86,7 +86,7 @@ def void_passes(c):
 
 
 def hand_over_demos(c):
-    """A demo the design lead passed goes to the developers once it has merged: nothing about
+    """A demo its reviewer passed goes to the developers once it has merged: nothing about
     that is a judgment, so sq makes the move, which wakes a developer like any other."""
     moved = []
     prs = store.prs(c.db)
@@ -283,6 +283,21 @@ def drawn(c, a):
     if not store.drop_drawing(c.db, story_id):
         return f"sc-{story_id} was not on the list to draw"
     return f"sc-{story_id} is off the list to draw"
+
+
+def not_drawn(c, a):
+    """A drawing that cannot be made ends here, rather than on a question nobody answers."""
+    guard(c, "not-drawn")
+    story_id = story_number(a.story)
+    why = " ".join((a.text or "").split())
+    if not why:
+        raise Refused("say what stopped it, and what would let it be drawn, with --text")
+    if story_id not in {d["story_id"] for d in store.drawings(c.db)}:
+        return f"sc-{story_id} was not on the list to draw"
+    store.hold_drawing(c.db, story_id, why)
+    store.add_note(c.db, c.role, story_id, f"Not drawn: {why}")
+    return (f"sc-{story_id} stays on the list, not drawn again until `sq ux to-draw` gives it "
+            "a new prompt")
 
 
 # Moving and labelling

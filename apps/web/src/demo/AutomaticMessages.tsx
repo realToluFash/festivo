@@ -97,20 +97,20 @@ export function AutomaticPane({
           would take by SMS, as things stand.
         </p>
         <p>
-          Reminders to answer’s Also by SMS is AC, not yet built (sc-163997): off for an event
-          published after it ships, on for one published before, and refused while a draft.
+          Reminders to answer’s Also by SMS is AC, not yet built (sc-163997): off for an event made
+          live after it ships, on for one made live before, and refused while a draft.
         </p>
         {!manage && <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>}
         {draft != null && manage && (
           <>
-            <p>Demo only: the event’s own Make live publishes it.</p>
+            <p>Demo only: stands for the event’s own Make live.</p>
             <button
               type="button"
               className="button"
               data-am="publish"
               onClick={() => act(publish(s), '[data-am="switch-reminders"]')}
             >
-              Publish the event
+              Make live
             </button>
           </>
         )}
@@ -223,9 +223,10 @@ function Row({
         </button>
       </div>
       <div id={told} className="am-words">
+        {row.who != null && <p className="am-line">{row.who}</p>}
         <p className="am-line">{row.when}</p>
         {row.limit != null && <p className="am-line">{row.limit}</p>}
-        <p className="am-line">{row.time}</p>
+        {row.time != null && <p className="am-line">{row.time}</p>}
       </div>
       {row.paid != null && <Paid s={s} k={k} paid={row.paid} act={act} manage={manage} />}
       {row.whatsApp != null && (

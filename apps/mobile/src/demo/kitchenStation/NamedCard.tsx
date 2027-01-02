@@ -188,9 +188,7 @@ export function ButtonRow({ name: called, children }: { name: string; children: 
           within: row?.name ?? null,
         })
       }
-      onFocus={() => {
-        if (hidden) list?.into(own.current, { covered: under(), aboveKeys: false });
-      }}
+      onFocus={() => list?.reaches({ covered: under(), hidden: hidden ? own.current : null })}
     >
       <InRow.Provider value={inRow}>{children}</InRow.Provider>
     </View>

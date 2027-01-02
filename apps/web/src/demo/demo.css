@@ -409,6 +409,17 @@
   color: var(--colorBrokenText);
 }
 
+.demo-line-marked {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.demo-line-marked > svg {
+  flex: none;
+  height: 1lh;
+}
+
 .demo-reveal {
   position: relative;
 }

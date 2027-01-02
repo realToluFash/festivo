@@ -6,33 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type Keeping, useKeptAt } from './keptAt.ts';
 
-vi.mock('react-native', () => {
-  type Sum = { now: () => number };
-  const of = (one: Sum | number) => (typeof one === 'number' ? one : one.now());
-  const sum = (now: () => number) => ({
-    now,
-    interpolate: () => sum(() => Math.min(1, Math.max(0, now()))),
-  });
-  class Value {
-    private at: number;
-    constructor(at: number) {
-      this.at = at;
-    }
-    now = () => this.at;
-    setValue = (at: number) => {
-      this.at = at;
-    };
-  }
-
-  return {
-    Animated: {
-      Value,
-      subtract: (one: Sum | number, other: Sum) => sum(() => of(one) - of(other)),
-      divide: (one: Sum, other: Sum) => sum(() => of(one) / of(other)),
-      multiply: (one: Sum, other: Sum) => sum(() => of(one) * of(other)),
-    },
-  };
-});
+vi.mock('react-native', () => import('../laidOutForTests.tsx'));
 
 type Placed = ReturnType<typeof useKeptAt>;
 let host: HTMLElement;

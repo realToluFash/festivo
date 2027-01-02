@@ -47,3 +47,55 @@ describe('a long amount on the web’s four budget cards (sc-215667)', () => {
     },
   );
 });
+
+describe('the costs table under What it costs (sc-220651)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+  });
+
+  afterEach(cleanup);
+
+  it('names every amount by its row and heading, and draws it in groups', SLOW, async () => {
+    await open('/demo/events/evt-wed-4?area=reports&state=costs_table');
+
+    const venue = screen.getByRole('link', { name: /^Venue/u });
+    const cells = [...venue.querySelectorAll('.rc-cell')].map((cell) => [
+      cell.querySelector('.rc-key')?.textContent,
+      cell.querySelector('.desk-unseen')?.textContent,
+      cell.querySelectorAll('.rc-group').length,
+    ]);
+    expect(cells).toEqual([
+      ['Planned', '£108,449,999', 3],
+      ['Committed', '£108,449,999', 3],
+      ['Paid', '£108,449,999', 3],
+    ]);
+    expect(venue.getAttribute('href')).toContain('category=venue');
+    expect(screen.getByRole('button', { name: 'Open the budget' })).toBeDefined();
+  });
+
+  it('stays stacked for longer only where a figure is too long for a column', SLOW, async () => {
+    const isLong = () => document.querySelector('.rc-table')?.classList.contains('is-long');
+
+    await open('/demo/events/evt-wed-4?area=reports&state=costs_table');
+    expect(isLong()).toBe(false);
+    cleanup();
+
+    await open('/demo/events/evt-wed-4?area=reports&state=costs_table_huge');
+    expect(isLong()).toBe(true);
+  });
+
+  it(
+    'says Not counted and Excludes staff pay under Planned, as the product does',
+    SLOW,
+    async () => {
+      await open('/demo/events/evt-wed-4?area=reports&state=costs_table_staff');
+
+      const staffing = screen.getByRole('link', { name: /^Staffing/u });
+      expect(staffing.querySelector('.rc-value')?.textContent).toBe('Not counted');
+      expect(staffing.textContent).not.toContain('Nothing planned');
+      const planned = document.querySelector('.rc-row.is-total .rc-value');
+      expect(planned?.querySelector('.desk-unseen')?.textContent).toBe('£108,639,999');
+      expect(planned?.querySelector('.rc-count')?.textContent).toBe('Excludes staff pay.');
+    },
+  );
+});

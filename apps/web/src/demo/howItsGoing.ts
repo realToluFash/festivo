@@ -1,6 +1,7 @@
 /** How it's going (sc-34107, HowItsGoing.dc.html on page 35): the floor lead's view of the current course, on the API's service summary read. */
 
 import { type QueueState, seed as seedQueue } from './queue.ts';
+import { countsQueue, countsSummary } from './sectionCounts.ts';
 import {
   type RunOut,
   answer,
@@ -567,6 +568,8 @@ export const SERVICE_STATES = [
   'runOutAskOffline',
   'queue',
   'queueNotStarted',
+  'sectionServed',
+  'nobodyDue',
 ] as const;
 
 export type ServiceStateName = (typeof SERVICE_STATES)[number];
@@ -632,6 +635,10 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
     'Queue beside Sections (sc-156471): Section A’s tables, one waiting for a choice and one on the kitchen, Chicken run out',
   queueNotStarted:
     'Before service starts, with Queue under it and its own section list (sc-156471)',
+  sectionServed:
+    'Mains (sc-223966): Section A reads 8 of 8 and 0 left each, Section D 0 of 8, Section E has no tables and no counts',
+  nobodyDue:
+    'Dessert (sc-223966): nobody due in Sections A and C, so neither has a count; Section D reads 0 of 8',
 };
 
 export type OpeningView = 'going' | 'plan';
@@ -640,6 +647,8 @@ export type OpeningView = 'going' | 'plan';
 export function queueOf(name: ServiceStateName): QueueState | null {
   if (name === 'queue') return seedQueue('choice');
   if (name === 'queueNotStarted') return seedQueue('beforeStart');
+  if (name === 'sectionServed') return countsQueue('Mains');
+  if (name === 'nobodyDue') return countsQueue('Dessert');
   return null;
 }
 
@@ -782,6 +791,10 @@ export function seed(name: ServiceStateName): ServiceState {
       return { ...s, started: false };
     case 'firstCourse':
       return { ...s, summary: { ...s.summary, earlier: [] } };
+    case 'sectionServed':
+      return { ...s, summary: countsSummary('Mains') };
+    case 'nobodyDue':
+      return { ...s, summary: countsSummary('Dessert') };
     case 'noManage':
     case 'runOutNoManage':
       return { ...s, manage: false };

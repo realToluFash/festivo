@@ -15,6 +15,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
 } from 'react';
@@ -102,22 +103,39 @@ const WORDED = (key: string, values?: Record<string, string | number>): string =
   return key;
 };
 
+/** sc-222725: New event while the organisation is read-only. The page holds the refusal and the links out of it. */
+export interface FormGate {
+  organisation: string;
+  typed: NewTyped;
+  refuses: boolean;
+  onRefused: () => void;
+  handle: RefObject<FormHandle | null>;
+}
+
+export interface FormHandle {
+  /** What is typed, with the leave question set aside for the way out being taken. */
+  leave: () => NewTyped;
+  focusCreate: () => void;
+}
+
 /** New event's form at a desk (sc-48607): the event's own parts in today's order, in blocks, Create event at the foot. */
 export function NewEventForm({
   state,
   from = null,
   assist = null,
+  gate = null,
 }: {
   state: NewEventState | null;
   from?: Filling | null;
   /** sc-31233's state of Draft with the assistant, from an enquiry only. */
   assist?: AssistState | null;
+  gate?: FormGate | null;
 }) {
   const navigate = useNavigate();
   const [opened] = useState(() =>
     assist == null || from == null ? null : openedAt(assist, from.typed, from.client),
   );
-  const first = opened?.typed ?? from?.typed ?? typedFor(state);
+  const first = opened?.typed ?? from?.typed ?? gate?.typed ?? typedFor(state);
   const opens = from?.opens ?? `/demo/events/${CREATED_ID}`;
   const [typed, setTyped] = useState<NewTyped>(first);
   const [tried, setTried] = useState(state === 'refused');
@@ -160,6 +178,7 @@ export function NewEventForm({
   const venueNameRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const describeRef = useRef<HTMLInputElement>(null);
+  const createRef = useRef<HTMLButtonElement>(null);
   const busy = status === 'creating' || status === 'created';
   const shown: Refusals = { ...(tried ? refusalsOf(typed) : {}), ...server };
   const hostErrors = hostWords(typed.hosts, tried);
@@ -175,6 +194,15 @@ export function NewEventForm({
     proceed: go,
     off: busy,
   });
+
+  useImperativeHandle(gate?.handle, () => ({
+    leave: () => {
+      away.release();
+
+      return typed;
+    },
+    focusCreate: () => createRef.current?.focus(),
+  }));
 
   const firstHostField = useCallback(() => [hostFields.current[0]], []);
   const venueNameField = useCallback(() => [venueNameRef.current], []);
@@ -331,6 +359,7 @@ export function NewEventForm({
       return void navigate(from.leaves, { replace: true });
     }
     if (from?.refusal != null) return setStatus('failed');
+    if (gate?.refuses === true) return gate.onRefused();
     setStatus('creating');
     pressed.current = true;
     if (sending && slowFirst.current) {
@@ -589,7 +618,7 @@ export function NewEventForm({
             placeholder={N.currencyBlank}
             choices={CURRENCY_CHOICES}
             error={shown.currency}
-            help={currencyHelp(from, N.defaultsHint(ORGANISATION))}
+            help={currencyHelp(from, N.defaultsHint(gate?.organisation ?? ORGANISATION))}
             off={busy}
             onChange={(currency) => change({ currency })}
           />
@@ -613,7 +642,12 @@ export function NewEventForm({
             <p>{N.created}</p>
           </div>
         )}
-        <button type="submit" className="button button-primary" aria-disabled={busy}>
+        <button
+          ref={createRef}
+          type="submit"
+          className="button button-primary"
+          aria-disabled={busy}
+        >
           {status === 'creating' ? N.creating : N.create}
         </button>
       </div>

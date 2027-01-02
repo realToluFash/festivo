@@ -44,7 +44,7 @@ describe('a refusal in view on a tablet on its side (sc-216731)', () => {
 
   it('lets TalkBack explore the check while the page around it scrolls', () => {
     expect(page).toContain(
-      "scrollEnabled={!onePage || (checkOnPage && Platform.OS === 'android')}",
+      "scrollEnabled={!onePage || ((checkOnPage || stopOnPage) && Platform.OS === 'android')}",
     );
   });
 

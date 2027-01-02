@@ -70,19 +70,22 @@ desktop web board.
 
 ### The owner's run with no argument draws the list
 
-The manager draws the list by itself as well, one story at a time, oldest first: it starts a
-background session (`claude --bg`, which has the `Artifact` tool) under ux's account with the
-story's prompt, and stops it once `sq ux drawn sc-N` takes the story off the list. A story
-that fails twice stays on the list for this run.
+The manager draws the list by itself as well, one story at a time, those the design lead sent
+back first and then the oldest. It starts a background session (`claude --bg`, which has the
+`Artifact` tool) under ux's account with the story's prompt, and the session ends itself with
+one of two commands: `sq ux drawn sc-N`, which takes the story off the list, or
+`sq ux not-drawn sc-N --text "<why>"`, which leaves it there, undrawn, until it has a new
+prompt. It never ends on a question: it asks on the story, then ends. A story that fails
+twice stays on the list for this run.
 
 The unattended ux run cannot draw, so it lists what it could not draw with `sq ux to-draw`
 (below). When the owner runs `/soirely-designer` with no argument and that list is not
 empty, this run draws the list and does nothing else: no inbox, no comments, no sweep, and
 no routine scheduled, since the unattended run does those.
 
-1. `sq ux drawings` prints the list, oldest first, each story with its prompt. Leave the
-   one marked as being drawn by sq.
-2. Take them one at a time, oldest first. Hand each prompt, word for word, to its own
+1. `sq ux drawings` prints the list in the order to draw it, each story with its prompt.
+   Leave the one marked as being drawn by sq.
+2. Take them one at a time, in that order. Hand each prompt, word for word, to its own
    `general-purpose` agent with the `Agent` tool, and tell it to follow this skill from
    section 3 on for that one story, to answer no comment, and to end with
    `sq ux drawn sc-N` once the story's Design section links the artboard. Wait for it to
@@ -92,7 +95,8 @@ no routine scheduled, since the unattended run does those.
    long the list is.
 4. When `sq ux drawings` says nothing to draw, report those lines and stop.
 
-A story the agent could not finish stays on the list; say why in its line. A story named
+A story the agent could not finish stays on the list: it ends with `sq ux not-drawn sc-N` and
+why, which goes in its line. A story named
 in the argument (`/soirely-designer sc-56`) is drawn in this session as before.
 
 **Always on.** A run started by hand ends by scheduling this role's three-minute routine
@@ -122,16 +126,24 @@ truly need its full text again. Pick out the ones that need design:
 - a story in `Failed QA` whose report blames a screen against the artboards, which QA
   tags `[ux]`.
 
-**Two epics are not yours in an unattended run**: App presentation uplift (190493) and
-Soirely Guest app (221885). The owner's own design session draws them, and answers the
-`[ux]` comments and pull request findings on their stories. sq offers you nothing there, so
-draw, build, edit and answer nothing on them, whatever a comment elsewhere asks. The owner's
-session finds the comments waiting for it at the end of `sq ux queue`.
+**One epic is not yours in an unattended run**: Soirely guest app (221885), whose design
+goes to the owner. sq offers you nothing there, so draw, build, edit and answer nothing on
+it, whatever a comment elsewhere asks. The owner's session finds the comments waiting for it
+at the end of `sq ux queue`.
+
+**App presentation uplift (190493) came back to you on 1 Jan 2027**, drawn and part built by
+the owner's sessions. Read #225859 on sc-190521 before you touch it: it names the hand-back
+file, with what is approved, what is owed and the owner's standing words. Its boards are on
+[a canvas of their own](https://claude.ai/artifact/TZsunzEt2zjKe95MYGy7jQ), page `e190493`,
+which is also called Redesign 4. Revise them there: the canvas in section 6 is another one.
+
+**Any story on an app screen the uplift covers is drawn and demoed on the uplift's version**,
+whatever its epic, even when its board or demo began on the old one: [`docs/design/uplift.md`](../../../docs/design/uplift.md).
 
 **`Needs Design` is your queue.** The product manager moves a story there once its AC is
 settled and it needs a screen, and a developer sends one back when its demo is missing or
-lacks a state. Each story then goes through two reviews by the design lead, `[uxr]`
-(section 8):
+lacks a state. Each story then goes through two reviews (section 8), its drawing by the
+design lead, `[uxr]`, and its demo by the demo reviewer, `[demo]`:
 
 | State             | What you do                                                                            |
 | ----------------- | -------------------------------------------------------------------------------------- |
@@ -167,7 +179,7 @@ it on the owner's list to draw, which `sq web` shows with a copy button:
 
 ```sh
 sq ux to-draw sc-N <<'EOF'
-/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in Soirely — Redesign 4, https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8.
+/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in Soirely — Redesign 5, https://claude.ai/artifact/MH91xYvQXWg4do1FDu4qN5.
 Screens: <each screen, by artboard name>, in the four layouts.
 States: <the states the AC asks for, each named>.
 Fields: <each field and the API field that feeds it; what is required and valid>.
@@ -178,7 +190,8 @@ EOF
 
 The prompt is all the session it is pasted into will have, so it stands on its own: name
 the page, the screens and every state rather than pointing back at this run. Listing
-the story again replaces its prompt. Leave the story in `In Design`: the session that
+the story again replaces its prompt, and `sq`, which stops after two failed tries, tries it
+afresh. Leave the story in `In Design`: the session that
 draws it sends it to `Design Review`. Never say a story is drawn when it is only listed.
 
 `/soirely-designer sc-56` draws what that story needs. `/soirely-designer 27` takes an
@@ -257,8 +270,8 @@ nor any AC feeds comes out (`SHARED.md`, **Three boards per screen**).
 
 ## 6. Publishing
 
-**Every new board goes in [Soirely — Redesign 4](https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8)**, one page per epic. The owner approved this publishing destination
-on 19 Dec 2026. Inside an epic's page, one artboard per screen, named for what it is —
+**Every new board goes in [Soirely — Redesign 5](https://claude.ai/artifact/MH91xYvQXWg4do1FDu4qN5)**, one page per epic. The owner made it for new boards
+on 1 Jan 2027. Inside an epic's page, one artboard per screen, named for what it is —
 `SignIn.dc.html`, `VerifyEmail-Phone.dc.html`. Add your boards to your epic's page, and add
 the page first when the epic has none: id `e<epic number>`, name `<epic number> · <area>`,
 the area as the epic's handoff file titles it (`27 · Accounts and sign-in`).
@@ -267,14 +280,15 @@ Update it with `Artifact` using **`url` + `root` + `files`**. **Never create an 
 from `type_url`**, for any epic: a second artifact splits the design and the stories'
 links.
 
-The three before it are closed to new boards. A canvas holds 512 files at most, and a
-publish to a full one times out:
+The four before it are closed to new boards. A canvas holds 512 files and 256 MiB at most, and a
+publish to a full one is refused or times out:
 
+- Soirely — Redesign 4, https://claude.ai/artifact/JgN5ZJqGmvp7rEw9Mxfqn8, from 19 Dec 2026. Its canvas reached both limits.
 - Soirely — Redesign 3, https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB, from 8 Dec 2026. Its canvas reached the 512-file limit.
 - "Soirely Settings · Summary first", https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW, from 22 Nov 2026
 - Soirely — Redesign, https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx, from 30 Oct 2026
 
-Keep existing links to published boards. Publish revisions in Soirely — Redesign 4
+Keep existing links to published boards. Publish revisions in Soirely — Redesign 5
 and link the revised boards in the story's Design section.
 
 Three per-epic artifacts came before those and are superseded too. They stay as they are,
@@ -331,11 +345,13 @@ otherwise have to invent, and writing it down is what stops three people inventi
 three ways. "Where they disagree" is where the AC wins — say so, and leave the AC alone.
 
 A story drawn from the owner's list comes off it once its Design section links the
-artboard: `sq ux drawn sc-N`.
+artboard: `sq ux drawn sc-N`. One that could not be drawn is marked with what stopped it,
+`sq ux not-drawn sc-N`; your next run finds the reason in its notes, and lists the story
+again with a new prompt once it is settled.
 
-## 8. Send it to the design lead
+## 8. Send it to be reviewed
 
-The design lead reviews from a folder on this machine, not from the canvas: it may run on
+The design lead, `[uxr]`, reviews from a folder on this machine, not from the canvas: it may run on
 Codex, which cannot open an artifact. What is not in the folder does not exist for it.
 
 1. Put the boards you drew in one folder, as published: each `*.dc.html`, the images it
@@ -362,12 +378,23 @@ Codex, which cannot open an artifact. What is not in the folder does not exist f
 
 5. Run the two commands it prints, the comment first, then the move.
 
-**For the demo**, once its pull request is open: capture every frame and state of the
-running demo as PNGs named `<layout>-<state>.png`, then the same command with
-`--stage implementation --captures <folder>`, and `--boards` too when they changed or were
-never reviewed. The tech lead reviews the code at the same time.
+**For the demo**, once its pull request is open: the demo reviewer, `[demo]`, runs it on
+simulators and in a browser, on another machine, from the commit you name. Capture every
+frame and state of the running demo as PNGs named `<layout>-<state>.png`, then the same
+command with `--stage implementation --captures <folder>`, and `--boards` too when they
+changed or were never reviewed. Its README owes a sixth heading:
 
-**The verdict** is the design lead's reply to your comment, and `sq ux next` prints it. It is
+- **Open it**: the pull request, then every route and state to open, with the full path after
+  `/demo`, what each one shows, and how to reach a state no link opens. A state that is not
+  listed is a state nobody tests.
+
+The command makes one file of what the reviewer needs, the boards included, and prints the
+comment that attaches it. Put the pull request and its pushed commit in that comment. The
+tech lead reviews the code at the same time. If a fix for the lead changes what a person sees
+or can press while the story is in `Demo Review`, say so to `[demo]` with the new commit. A
+demo passes above 9.90/10, with no Critical or High finding open (the owner, 1 Jan 2027).
+
+**The verdict** is the reviewer's reply to your comment, and `sq ux next` prints it. It is
 final for its stage. Answer findings by id. One you disagree with is argued once, in
 **Decide**, with evidence. A finding that would change what the product does is a `[pm]`
 question, and one about words is `[l10n]`'s.
@@ -381,7 +408,7 @@ question, and one about words is `[l10n]`'s.
 - **No AC.** A criterion that is wrong or missing is a `[pm]` comment on the story, per
   `role-comments`. A field you cannot find the source of is a `[dev]` one.
 - **Only the moves in section 2's table.** Never a verdict on your own work: `Design Passed`,
-  `Design Failed`, `Demo Passed` and `Demo Failed` are the design lead's. A story moves past
+  `Design Failed`, `Demo Passed` and `Demo Failed` are the reviewers'. A story moves past
   `Ready For Dev` when the product is built.
 - **Do not delete an artboard somebody signed off.** Supersede it, and say what changed and
   on what date, the way the existing Design sections do.

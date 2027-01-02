@@ -34,6 +34,7 @@ import { forgetKept } from './tabKept.ts';
 import { forgetImportsKept } from './guestImportKept.ts';
 import { forgetConversations } from './routes/app/events/assistantConversation.ts';
 import { newsLeft } from './routes/app/events/messagesLeft.ts';
+import { forgetNewEvent } from './routes/app/events/newEventKept.ts';
 import { startZoneCities } from './zoneCities.ts';
 
 export interface Session {
@@ -399,6 +400,8 @@ export function forgetSession(ended = false, why?: Problem): void {
   forgetImportsKept();
   forgetConversations();
   newsLeft.forget();
+  // A session that ended comes back to the form; one signed out of leaves nothing behind (sc-222725).
+  if (!ended) forgetNewEvent();
   set({
     status: 'signedOut',
     ended: ended && !heldNone,

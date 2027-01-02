@@ -1534,8 +1534,12 @@
   }
 }
 
-/* From 1023 to 1060 px, Move and a weekday before a start leave no room for a full-length course beside the owner, so the course ends sooner. 25rem is what the other columns need in French (sc-224581). */
-@media (1022px < width <= 1060px) {
+/* From 1023 to 1100 px, a weekday before a start leaves no room for a full-length course beside the owner, with Move or with the night's words in its place, so the course ends sooner. 25rem is what the other columns need in French and Spanish (sc-224581, sc-224983, sc-225354, sc-228235). */
+@media (1022px < width <= 1100px) {
+  .ro-fit:has(.ro-mark) .ro-course {
+    max-width: min(18rem, calc(100cqw - 25rem));
+  }
+
   .ro-fit:has(.is-next-day):has(.ro-grip) .ro-course {
     max-width: min(18rem, calc(100cqw - 25rem));
   }

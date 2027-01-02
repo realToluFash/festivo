@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { type ComponentProps, type ReactNode, type RefObject, act, useEffect } from 'react';
+import type { ComponentProps, PropsWithChildren, ReactNode, RefObject } from 'react';
+import { act, useEffect } from 'react';
 import type { ViewInstance } from 'react-native';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -62,6 +63,9 @@ vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({
 }));
 vi.mock('./StageCards.tsx', () => ({}));
 vi.mock('./StageCover.tsx', () => ({}));
+vi.mock('./StageCopying.tsx', () => ({
+  useCopying: () => ({ open: () => undefined, screen: null }),
+}));
 vi.mock('./StageCovering.tsx', async () => {
   const { useState } = await import('react');
 
@@ -76,8 +80,9 @@ vi.mock('./StageCovering.tsx', async () => {
 });
 vi.mock('./StageDoors.tsx', () => ({}));
 vi.mock('./StageMarks.tsx', async () => ({ Grown: (await import('react')).createContext(1) }));
+vi.mock('./HeldSpot.tsx', () => ({ HeldSpot: ({ children }: PropsWithChildren) => children }));
 vi.mock('./StageStanding.tsx', () => ({
-  useResume: () => ({ busy: false, aimedAtResume: () => false }),
+  useResume: () => ({ busy: false }),
 }));
 vi.mock('./StageToast.tsx', () => ({}));
 vi.mock('./StageFrame.tsx', () => ({

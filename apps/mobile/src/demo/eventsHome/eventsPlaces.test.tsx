@@ -69,7 +69,7 @@ it('opens the wedding’s 21 who have not replied, and not another day’s (EL-0
   expect(visitNow().events['evt-wed-4']?.told.guests.noReply).toBe(21);
 });
 
-it('opens a paused event still paused, from its row and from Resume (EL-03)', () => {
+it('opens a paused event still paused, from its row and from Review pause (EL-03)', () => {
   const ireti = drawn('pausedLead', 'evt-ireti-2');
   const itsPage = '/demo/overview-stages?event=evt-ireti-2&list=pausedLead';
   goes.event(ireti, 'row');

@@ -8,7 +8,7 @@ import {
   tableExtent,
 } from '@soirely/domain';
 
-import { nameWidth } from './seatingCaption.ts';
+import { NAME_LINE, edgeName, nameWidth } from './seatingCaption.ts';
 import { CHAIRS_FROM_SCALE, turned } from './seatingDraw.ts';
 import { outNameY } from './seatingFreeTags.ts';
 import { type FloorItem } from './seatingItems.ts';
@@ -245,6 +245,7 @@ export function nameBox(
   ox: number,
   oy: number,
   counted: boolean,
+  width = Infinity,
 ): FloorBox | null {
   const cx = ox + item.one.xCm * s;
   const cy = oy + item.one.yCm * s;
@@ -261,7 +262,17 @@ export function nameBox(
   };
 
   if (item.kind === 'seat') {
-    if (s < CHAIRS_FROM_SCALE) return across(cy + 40 * s * 0.55 + 12);
+    if (s < CHAIRS_FROM_SCALE) {
+      const { x, half, lines } = edgeName(name, cx, width, nameWidth);
+      const y = cy + 40 * s * 0.55 + 12;
+
+      return {
+        x0: x - half,
+        y0: y - NAME_HALF,
+        x1: x + half,
+        y1: y + NAME_LINE * (lines.length - 1) + NAME_HALF,
+      };
+    }
     const x = cx + Math.max(5, CHAIR_RADIUS_CM * s) + 6;
 
     return { x0: x, y0: cy - NAME_HALF, x1: x + w, y1: cy + NAME_HALF };

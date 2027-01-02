@@ -298,7 +298,7 @@ export function FloorAskCard({
         <>
           <FileRow picked={step.picked} onRemove={remove} />
           <Trouble
-            title={t('floorAssist.out')}
+            title={t('floorAssist.short')}
             line={t('floorAssist.outLine', {
               needed: floorCredits(t, drafting.creditsPerDraft),
               count: drafting.creditsLeft,

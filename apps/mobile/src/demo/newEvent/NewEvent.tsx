@@ -66,7 +66,7 @@ const coverAt = (cover: Opens['cover']): Flow =>
       : flowOf(NO_COVER);
 
 const listedAt = ({ shows, search }: Opens): Listed | null =>
-  shows == null || shows === 'leaving' || shows === 'readOnly'
+  shows == null || shows === 'leaving' || shows === 'readOnly' || shows === 'startTime'
     ? null
     : { which: shows, typed: search };
 
@@ -233,6 +233,7 @@ function Page({ start, language, opener }: NewEventProps) {
             pick(next, setPicking);
           }}
           onZone={() => undefined}
+          opensAt={opens.shows === 'startTime' ? 'startTime' : undefined}
           among={{
             heading: (
               <Heading

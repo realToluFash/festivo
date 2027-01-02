@@ -7,10 +7,10 @@ import { tokens } from '../theme/tokens.ts';
 import { useNamedZones } from '../zoneCities.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { LIFT } from './keyboardWatch.ts';
 import { PICKER_CHOICE } from './pickerChoice.ts';
 import { PickerNoMatchLine, usePickerNoMatch } from './PickerNoMatchLine.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { useSearchedTop } from './searchedTop.ts';
 import { Row, RowList } from './Summary.tsx';
 
 const hidden = {
@@ -69,6 +69,7 @@ export function ZonePickerList({
   rows: readonly PickerZone[];
 }) {
   const none = usePickerNoMatch('timezone', typed, rows.length);
+  const list = useSearchedTop(typed.trim());
 
   return (
     <View style={styles.fill}>
@@ -91,11 +92,13 @@ export function ZonePickerList({
       </View>
       {none == null ? (
         <FlatList
+          ref={list}
           data={rows}
           keyExtractor={(row) => row.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
+          // FocusedScreen already ends above the keys; the list's own keyboard inset would count them twice.
+          automaticallyAdjustKeyboardInsets={false}
           style={styles.list}
           contentContainerStyle={styles.rows}
           ItemSeparatorComponent={Hairline}

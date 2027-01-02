@@ -1,5 +1,7 @@
+import { pluralLocale } from '@soirely/domain';
+
 import { BillingRenewalNotice } from '../components/BillingRenewalNotice.tsx';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Card, CardStep, Dialog, OnCard, Says, type Tell } from '../components/SettingsParts.tsx';
@@ -7,9 +9,10 @@ import { BILLING_WORDS as W, WAIT_MS, longDate, money, slowIn, waitLook } from '
 import { HostedStandIn, WaitInset } from './BillingStandIns.tsx';
 import { NOW_WORDS, nowRoute, readAt, sampleLine } from './cancelNow.ts';
 import { CancelNow } from './CancelNow.tsx';
+import { catalogueCardWords } from './catalogueCompareWords.ts';
 import { ComparePlans, PlanAsk, type PlanAskKind, PriceForAsk } from './ComparePlans.tsx';
 import {
-  COMPARE_WORDS,
+  compareWords,
   NEXT_MONTH,
   NEXT_YEAR,
   type PaidKey,
@@ -23,8 +26,12 @@ import {
   renewalAfter,
   renewalInstant,
   renewsOn,
+  type Meter,
 } from './comparePlans.ts';
 import { CREDITS_WORDS, type Lang } from './credits.ts';
+import { OutstandingNotice, ProviderStandIn, PurchaseOutcome } from './OutstandingPurchase.tsx';
+import type { LegalLang } from './legal.ts';
+import { type PurchaseControl, useLanding } from './usePurchase.ts';
 import { A_WORDS } from './planBillingA.ts';
 import { type Buying, type PlanChangeStart, startFor } from './planChange.ts';
 import { priceDiffers, tierOf, tieredCatalogue } from './priceTier.ts';
@@ -36,25 +43,62 @@ function cutoffRead(renews: string, clock: PlanChangeStart['clock']): string {
   return new Date(Date.parse(renewalInstant(renews, clock)) - READ_BEFORE_MS).toISOString();
 }
 
+function cardWords(lang: LegalLang, pageLocale: string) {
+  if (lang === 'en' || lang === 'fr')
+    return { w: A_WORDS[lang], cw: CREDITS_WORDS[lang], locale: pageLocale };
+  const w = { ...A_WORDS.en, ...catalogueCardWords(lang) };
+
+  return { w, cw: w, locale: pluralLocale(lang) };
+}
+
+function firstRenewal(period: Period): string {
+  return period === 'year' ? NEXT_YEAR : NEXT_MONTH;
+}
+
 /** Your plan on sc-3934's card, with what sc-3935 adds: Change plan, Switch to yearly, Cancel plan, the waits and the scheduled move, and the dialogs they open. */
 export function PlanChange({
   start: from,
-  lang,
-  locale,
+  lang: pageLang,
+  locale: pageLocale,
   manages,
   tell,
+  comparing,
+  bought = null,
+  onPaid,
+  onMoved,
+  meter,
+  called,
+  outstanding = null,
+  readOnlyTag,
 }: {
   start: PlanChangeStart;
   lang: Lang;
   locale: string;
   manages: boolean;
   tell: Tell;
+  /** sc-222725: each arrival by `?plans=compare` by its own key, or null on a page opened without it; undefined leaves it to the state. */
+  comparing?: string | null;
+  /** The plan already paid for when the page opens, in place of the state's own. */
+  bought?: Buying | null;
+  onPaid?: (plan: Buying) => void;
+  /** The plan now in force, for the cards beside this one. */
+  onMoved?: (plan: PlanKey) => void;
+  /** What the page under the comparison counts, where the state's own count is another organisation's. */
+  meter?: Meter;
+  called?: string;
+  /** sc-223490: a Solo or Agency purchase whose first payment is not confirmed. */
+  outstanding?: PurchaseControl;
+  readOnlyTag?: ReactNode;
 }) {
   const { currency, buyer, country, clock, copy } = from;
-  const w = A_WORDS[lang];
-  const cw = CREDITS_WORDS[lang];
-  const pw = COMPARE_WORDS[lang];
-  const [start] = useState(() => startFor(from.state, manages, Date.now(), from.window));
+  const lang = outstanding == null ? pageLang : copy;
+  const { w, cw, locale } = useMemo(() => cardWords(lang, pageLocale), [lang, pageLocale]);
+  const pw = useMemo(() => compareWords(lang), [lang]);
+  const [start] = useState(() => {
+    const opens = startFor(from.state, manages, Date.now(), from.window);
+
+    return bought == null ? opens : { ...opens, ...bought, renews: firstRenewal(bought.period) };
+  });
   const [plan, setPlan] = useState(start.plan);
   const [planPaidAt, setPlanPaidAt] = useState(() =>
     start.paidAgo == null ? null : Date.now() - start.paidAgo,
@@ -68,7 +112,10 @@ export function PlanChange({
   const [renewing, setRenewing] = useState(start.renewing);
   const [keepRefused, setKeepRefused] = useState(false);
   const [downgraded, setDowngraded] = useState(start.downgraded);
-  const [compare, setCompare] = useState(start.compare);
+  const [compare, setCompare] = useState(
+    comparing === undefined ? start.compare : manages && comparing != null,
+  );
+  const [arrival, setArrival] = useState(comparing);
   const [ask, setAsk] = useState(start.ask);
   const [to, setTo] = useState<PlanKey>(start.to);
   const [talk, setTalk] = useState(start.talk);
@@ -101,6 +148,40 @@ export function PlanChange({
   const current = onPlan ?? 'free';
   const onName =
     onPlan == null ? w.free : onPlan === 'enterprise' ? w.enterprise : pw.names[onPlan];
+  if (arrival !== comparing) {
+    setArrival(comparing);
+    setCompare(manages && comparing != null);
+  }
+  const [read, setRead] = useState<NonNullable<PurchaseControl>['seen'] | null>(null);
+  if (outstanding != null && outstanding.seen !== read) {
+    setRead(outstanding.seen);
+    const { held: holds, plan: on, period: billed } = outstanding.seen;
+    /* The tab that has just paid opens on a read with neither, and stays on Confirming your payment… until the next. */
+    if (read != null || holds != null || on !== 'free') {
+      setPlan(on);
+      setPlanPaidAt(null);
+      setBuying(null);
+    }
+    if (on !== 'free') {
+      setPeriod(billed);
+      setRenews(firstRenewal(billed));
+    }
+  }
+  const [reloads, setReloads] = useState(0);
+  if (outstanding != null && outstanding.reloads !== reloads) {
+    setReloads(outstanding.reloads);
+    setCompare(false);
+    setSaid('');
+  }
+  const held = outstanding?.seen.held ?? null;
+  const yourPlan = useRef<HTMLHeadingElement>(null);
+  const heldTitle = useRef<HTMLParagraphElement>(null);
+  const payHeld = useRef<HTMLButtonElement>(null);
+  useLanding(outstanding, 'page', {
+    title: heldTitle,
+    pay: payHeld,
+    heading: () => yourPlan.current,
+  });
   const planWaiting = plan === 'confirming' && planPaidAt != null;
   const pending = scheduled || yearPaidAt != null;
   const planLine = (on: Period = period, until = renews) =>
@@ -164,6 +245,7 @@ export function PlanChange({
       setHosted('plan');
     } else if (kind === 'move_up' && to !== 'free') {
       setPlan(to);
+      onMoved?.(to);
       setDowngraded(false);
       setSaid(
         `${cw.yourPlan}: ${pw.names[to]}. ${(period === 'year' ? w.yearly : w.monthly)(money(tieredCatalogue(listed, country)[to].prices[currency][period], currency, locale), renewsOn(renews, locale, clock))}.`,
@@ -181,6 +263,7 @@ export function PlanChange({
   };
 
   const buy = (target: PaidKey, on: Period, seen: string) => {
+    if (outstanding?.refusesBuy() === true) return;
     if (tierOf(country) == null) {
       setConfirm(null);
       setCompare(false);
@@ -220,6 +303,8 @@ export function PlanChange({
   };
 
   const planPaid = () => {
+    if (buying != null && buying.plan !== 'enterprise')
+      outstanding?.started(buying.plan, buying.period);
     setHosted(null);
     setPlan('confirming');
     setPlanPaidAt(Date.now());
@@ -228,17 +313,19 @@ export function PlanChange({
   };
 
   const planLands = () => {
-    const bought = buying?.plan ?? 'enterprise';
+    const landed = buying?.plan ?? 'enterprise';
     const on = buying?.period ?? 'month';
-    const until = on === 'year' ? NEXT_YEAR : NEXT_MONTH;
-    setPlan(bought);
+    const until = firstRenewal(on);
+    setPlan(landed);
+    onMoved?.(landed);
+    onPaid?.({ plan: landed, period: on });
     setPeriod(on);
     setRenews(until);
     setBuying(null);
     setPlanPaidAt(null);
     setDowngraded(false);
     setSaid(
-      `${cw.yourPlan}: ${bought === 'enterprise' ? W.enterprise : pw.names[bought]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[bought].prices[currency][on], currency, locale), renewsOn(until, locale, clock))}.`,
+      `${cw.yourPlan}: ${landed === 'enterprise' ? W.enterprise : pw.names[landed]}. ${(on === 'year' ? w.yearly : w.monthly)(money(catalogue[landed].prices[currency][on], currency, locale), renewsOn(until, locale, clock))}.`,
     );
     focusLater(() => changePlan.current);
   };
@@ -276,10 +363,12 @@ export function PlanChange({
     setDowngraded(true);
     if (to === 'free') {
       setPlan('free');
+      onMoved?.('free');
       setPeriod('month');
       setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded}`);
     } else {
       setPlan(to);
+      onMoved?.(to);
       setToday(renews);
       setRenews(renewalAfter(renews, period));
       setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgradedPaid(pw.names[to])}`);
@@ -304,16 +393,35 @@ export function PlanChange({
           className={
             (ask === 'yearly' || ask === 'move_up') && declined ? 'cp-plan is-refused' : 'cp-plan'
           }
+          lang={outstanding == null ? undefined : lang}
         >
-          <p className="pb-label is-on-card">{w.yourPlan}</p>
+          {outstanding == null ? (
+            <p className="pb-label is-on-card">{w.yourPlan}</p>
+          ) : (
+            <h2 ref={yourPlan} className="pb-label is-on-card op-lands" tabIndex={-1}>
+              {w.yourPlan}
+            </h2>
+          )}
           <div className="pb-plan-name">
             <Says>
               <span ref={planName} tabIndex={-1}>
                 {onName}
               </span>
             </Says>
+            {readOnlyTag}
           </div>
           {onPlan != null && <OnCard>{planLine()}</OnCard>}
+          {outstanding != null && held != null && (
+            <OutstandingNotice
+              control={outstanding}
+              held={held}
+              view="page"
+              manages={manages}
+              title={heldTitle}
+              pay={payHeld}
+            />
+          )}
+          {outstanding != null && <PurchaseOutcome control={outstanding} view="page" />}
           {downgraded && plan !== 'confirming' && (
             <OnCard>
               {current === 'free' ? pw.downgraded : pw.downgradedPaid(pw.names[current])}
@@ -402,6 +510,7 @@ export function PlanChange({
         {said}
       </p>
 
+      {outstanding != null && manages && <ProviderStandIn control={outstanding} />}
       {(start.selfServe || scheduled || planWaiting || purchase != null) && (
         <div className="bl-demo-only">
           {purchase != null && <p>{sampleLine(purchase, readsAt)}</p>}
@@ -428,7 +537,7 @@ export function PlanChange({
         <ComparePlans
           catalogue={listed}
           current={current}
-          meter={start.meter}
+          meter={meter ?? start.meter}
           currency={currency}
           buyer={buyer}
           lang={lang}
@@ -438,9 +547,11 @@ export function PlanChange({
           shown={shown}
           onShow={setShown}
           lookup={lookup}
-          period={onPlan == null ? start.comparePeriod : period}
+          period={onPlan == null ? (held?.interval ?? start.comparePeriod) : period}
           billed={period}
           moves={start.moves}
+          called={called}
+          outstanding={outstanding}
           renewing={renewing && !(start.late && ask != null)}
           onTalk={setTalk}
           onUpgrade={() => openAsk('upgrade')}
@@ -472,7 +583,7 @@ export function PlanChange({
           kind={ask}
           catalogue={catalogue}
           current={current}
-          meter={start.meter}
+          meter={meter ?? start.meter}
           currency={currency}
           buyer={buyer}
           lang={lang}
@@ -504,6 +615,7 @@ export function PlanChange({
           onConfirm={closeHosted}
         >
           <HostedStandIn
+            {...(called != null && { called })}
             hosted={
               hosted === 'plan'
                 ? {

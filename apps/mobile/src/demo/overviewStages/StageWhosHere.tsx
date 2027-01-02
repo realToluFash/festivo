@@ -117,7 +117,7 @@ function Arrived({ state, event, view, at }: Opened) {
       start={fresh ? (COVERING[state] ?? null) : null}
     />
   ) : (
-    <StageDestination to="whosHere" />
+    <StageDestination to="whosHere" event={seen.told.event.id} />
   );
 }
 
@@ -167,7 +167,7 @@ function Page({
   const notice = told.offlineAsOf != null && (
     <NotLive words={W.stale(told.offlineAsOf)} foot={phone ? 12 : 0} />
   );
-  const go: Go = (to) => router.push(hrefOf(to, null) as Href);
+  const go: Go = (to) => router.push(hrefOf(to, null, told.event.id) as Href);
   const back = () => {
     if (router.canGoBack()) router.back();
     else router.replace(`/demo/overview-stages?event=${encodeURIComponent(told.event.id)}` as Href);

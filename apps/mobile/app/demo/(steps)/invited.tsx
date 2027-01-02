@@ -4,8 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
 import { OrgTile } from '../../../src/components/OrgTile.tsx';
 import { Text } from '../../../src/components/Text.tsx';
-import { DemoScreen } from '../../../src/demo/DemoScreen.tsx';
-import { OrganisationBar } from '../../../src/demo/organisationBar/OrganisationBar.tsx';
+import { OrganisationStep } from '../../../src/demo/organisationBar/OrganisationStep.tsx';
 import { Heading } from '../../../src/steps/Lines.tsx';
 import { SAMPLE } from '../../../src/demo/samples.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
@@ -15,8 +14,7 @@ export default function Invited() {
   const { email } = useLocalSearchParams<{ email?: string }>();
 
   return (
-    <DemoScreen
-      nav={<OrganisationBar />}
+    <OrganisationStep
       foot={
         <>
           <PrimaryButton
@@ -44,7 +42,7 @@ export default function Invited() {
           </Text>
         </View>
       </View>
-    </DemoScreen>
+    </OrganisationStep>
   );
 }
 
