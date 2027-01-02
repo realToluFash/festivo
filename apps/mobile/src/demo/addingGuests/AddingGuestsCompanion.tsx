@@ -46,6 +46,7 @@ export function CompanionSheet({
   const { items } = companionKept(companions, { ...edit, name: '' });
   const at = isNew ? items.length - 1 : items.findIndex((one) => one.key === edit.key);
   const label = companionNameLabel(t);
+  const placed = t('guestList.companionName', { nth: at + 1, total: items.length });
   const listedAs = companionWords(t, fullName, items, at).shown;
   const stacked = useStacked();
   const typed = (next: Partial<CompanionEdit>) => {
@@ -96,7 +97,7 @@ export function CompanionSheet({
             counter={counterWords(t, edit.name, GUEST_NAME_MAXIMUM)}
           >
             <Box
-              label={label}
+              label={placed}
               isName
               value={edit.name}
               placeholder={stacked ? '' : listedAs}

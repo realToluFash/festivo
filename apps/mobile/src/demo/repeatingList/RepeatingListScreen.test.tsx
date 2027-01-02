@@ -221,6 +221,27 @@ it.each([
   },
 );
 
+it.each([
+  ['en', 'Companion’s full name', 'of'],
+  ['es', 'Nombre completo del acompañante', 'de'],
+  ['fr', 'Nom complet de l’accompagnant', 'sur'],
+  ['pt', 'Nome completo do acompanhante', 'de'],
+] as const)('says a companion’s place in their sheet in %s', (language, label, of) => {
+  const field = () => sheet('companion.name')?.getAttribute('aria-label');
+  draw('companions', 'many', language);
+  press('companion.1');
+  expect(field()).toBe(`${label}, 2 ${of} 3`);
+  tap(sheet('companion.cancel'));
+
+  press('companions.row.0.remove');
+  press('companion.0');
+  expect(field()).toBe(`${label}, 1 ${of} 2`);
+  tap(sheet('companion.cancel'));
+
+  press('companions.add');
+  expect(field()).toBe(`${label}, 3 ${of} 3`);
+});
+
 it('keeps Undo at nine through a cancelled sheet, and gives back the name, needs and place', () => {
   draw('companions', 'full', 'en');
   const before = inDraft();
