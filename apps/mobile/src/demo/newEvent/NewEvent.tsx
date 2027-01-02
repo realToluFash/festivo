@@ -40,6 +40,7 @@ import { VenueForm } from '../editPart/VenueForm.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import { ReplyByQuestion } from '../replyBy/ReplyByQuestion.tsx';
 import type { Language } from '../replyBy/replyByWords.ts';
+import { FADE_HIGH } from '../automaticMessages/moreFade.ts';
 import { BringRefused, type Refusal } from '../requiredFields/wholeField.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
@@ -199,6 +200,7 @@ function Page({ start, language, opener }: NewEventProps) {
             },
             summary,
             closing: BOXES.has(sent.field),
+            faded: FADE_HIGH.page,
             settled: () => undefined,
           },
     [sent, fields],

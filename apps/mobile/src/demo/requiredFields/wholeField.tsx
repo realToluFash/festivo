@@ -21,7 +21,7 @@ import { keyboardTopNow } from '../../components/keyboardWatch.ts';
 import { ScreenScroll, type ScreenScrollView, bothRefs } from '../../components/Screen.tsx';
 import { type InContent, shownAboveKeys } from '../../kit/keyboard.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { offsetShowingRefused } from './formErrorRules.ts';
+import { restsAfterRefusal } from './formErrorRules.ts';
 
 interface FieldAround {
   view: RefObject<ViewInstance | null>;
@@ -143,6 +143,8 @@ export interface Refusal {
   summary: RefObject<ViewInstance | null>;
   /** The keys are going down, so the sight is measured only once they have: measured sooner, a field they cover would scroll when it need not. */
   closing?: boolean;
+  /** How much of the sight's foot is faded out while the keys are down: what lies there is not in sight. */
+  faded?: number;
   settled: () => void;
 }
 
@@ -180,7 +182,11 @@ export function BringRefused({ refusal }: { refusal: Refusal | null }) {
   return null;
 }
 
-function bringRefused(scroll: ScreenScrollView, { shown, summary }: Refusal, from: number): void {
+function bringRefused(
+  scroll: ScreenScrollView,
+  { shown, summary, faded = 0 }: Refusal,
+  from: number,
+): void {
   const view = scroll.ref.current;
   const content = view?.getInnerViewRef();
   const host = view?.getNativeScrollRef();
@@ -199,17 +205,17 @@ function bringRefused(scroll: ScreenScrollView, { shown, summary }: Refusal, fro
     if (at == null) return;
     placed(summary.current, (above) =>
       host.measureInWindow((_x, y, _w, height) => {
-        const to = offsetShowingRefused(
+        const keys = keyboardTopNow(scroll.origin.current);
+        const to = restsAfterRefusal(
           {
             ...at,
             offset: from,
-            shown: shownAboveKeys(keyboardTopNow(scroll.origin.current), { y, height }),
+            shown: shownAboveKeys(keys, { y, height }) - (keys == null ? faded : 0),
             margin: tokens.spaceLg,
           },
           above,
         );
-        if (to != null && Math.abs(to - scroll.offset.current) > 1)
-          view.scrollTo({ y: to, animated: true });
+        if (Math.abs(to - scroll.offset.current) > 1) view.scrollTo({ y: to, animated: true });
       }),
     );
   });
