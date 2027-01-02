@@ -138,3 +138,45 @@ describe('a refused press said aloud (sc-190500)', () => {
     expect(summaries()).toEqual([summary, summary]);
   });
 });
+
+describe('the field under a ticked Other (sc-190500)', () => {
+  const OTHERS = [
+    ['allergy', 'Which allergy?'],
+    ['diet', 'Which diet?'],
+    ['access', 'What else do they need?'],
+  ] as const;
+
+  const marks = () => host.textContent?.match(/Required/g)?.length ?? 0;
+  const hint = (testID: string) => get(testID).getAttribute('aria-description');
+
+  function comesAndGoes(at: string, group: string, label: string): void {
+    const before = marks();
+    press(`${at}.${group}.other`);
+    expect(host.textContent).toContain(`${label}Required`);
+    expect(hint(`${at}.${group}.which`)).toBe('Required');
+    expect(marks()).toBe(before + 1);
+    press(`${at}.${group}.other`);
+
+    expect(host.textContent).not.toContain(label);
+    expect(marks()).toBe(before);
+  }
+
+  it.each(OTHERS)('is marked Required while %s has Other ticked', (group, label) => {
+    comesAndGoes(FORM, group, label);
+  });
+
+  it.each(OTHERS)('is marked in a companion’s sheet for %s too', (group, label) => {
+    press(`${FORM}.companions.add`);
+
+    comesAndGoes(SHEET, group, label);
+  });
+
+  it('stays marked once refused, with the reason after it', () => {
+    type(`${FORM}.name`, 'Ruth Example');
+    press(`${FORM}.allergy.other`);
+    press(`${FORM}.add`);
+
+    expect(host.textContent).toContain('Which allergy?Required');
+    expect(hint(`${FORM}.allergy.which`)).toBe('Required. Say which');
+  });
+});

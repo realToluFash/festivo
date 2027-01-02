@@ -83,6 +83,7 @@ interface TypedProps {
   grows?: number | true;
   placeholder?: string;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
   onChangeText: (typed: string) => void;
   onFocus?: FocusEventHandler;
   onBlur?: FocusEventHandler;
@@ -183,6 +184,7 @@ export function Typed({
   grows,
   placeholder,
   accessibilityLabel,
+  accessibilityHint,
   onChangeText,
   onFocus,
   onBlur,
@@ -193,6 +195,7 @@ export function Typed({
       ref={ref}
       data-testid={testID}
       aria-label={accessibilityLabel}
+      aria-description={accessibilityHint}
       data-wrong={wrong}
       data-grows={grows === true}
       placeholder={placeholder}
@@ -452,6 +455,7 @@ export const SCREEN = {
   SETTLED_MS: 0,
   ScreenScroll: createContext(null),
   useBodyScreenScroll: () => ({
+    answering: nothing,
     answeringNow: () => false,
     resized: new Set(),
     scrolled: new Set(),

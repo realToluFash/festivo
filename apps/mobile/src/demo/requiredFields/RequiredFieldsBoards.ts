@@ -46,13 +46,23 @@ export const REQUIRED_FIELDS_BOARDS: readonly RequiredFieldsBoard[] = [
   },
   {
     title: 'Add guest · before a save',
-    what: 'Required on Full name only',
+    what: 'Required on Full name only; tick Other under Allergies, Diet or Access and the field it opens has it too, until Other is unticked. A companion’s sheet does the same',
     href: ADD_GUEST_LINK,
   },
   {
     title: 'Add guest · refused',
     what: '1 required field is missing: Full name',
     href: `${ADD_GUEST_LINK}?state=noName`,
+  },
+  {
+    title: 'Add guest · Other allergy ticked',
+    what: 'Required on Which allergy? as well as Full name; no summary',
+    href: `${ADD_GUEST_LINK}?state=otherTicked`,
+  },
+  {
+    title: 'Add guest · blank Other allergy refused',
+    what: '1 required field is missing: Allergies › Other allergy, with “Say which” under Which allergy?; typing in it clears both, and Required stays',
+    href: `${ADD_GUEST_LINK}?state=allergyRefused`,
   },
 ];
 
