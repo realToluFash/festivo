@@ -786,6 +786,7 @@ function AnswerBox({
 
     if (landing == null || box == null) return;
     box.focus();
+    box.closest('.mg-answer-row')?.scrollIntoView?.({ block: 'nearest' });
     if (!landing.toEnd) return;
     box.setSelectionRange(box.value.length, box.value.length);
     box.scrollTop = box.scrollHeight;

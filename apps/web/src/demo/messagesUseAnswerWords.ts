@@ -2,6 +2,8 @@ import { MESSAGE_MAXIMUM, narrowLocale } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+type Lang = 'en' | 'es' | 'fr' | 'pt';
+
 interface Words {
   use: string;
   loading: string;
@@ -12,7 +14,7 @@ interface Words {
 }
 
 /** l10n's settled lines (sc-224699), read by `?locale=`; the developer moves them into the catalogue. */
-const WORDS: Record<ReturnType<typeof narrowLocale>, Words> = {
+const WORDS: Record<Lang, Words> = {
   en: {
     use: 'Use an answer',
     loading: 'Loading published answers…',
@@ -53,10 +55,16 @@ const WORDS: Record<ReturnType<typeof narrowLocale>, Words> = {
 
 const NUMBERS = { en: 'en-GB', es: 'es-ES', fr: 'fr-FR', pt: 'pt-PT' } as const;
 
+function shownLang(asked: string | null): Lang {
+  const lang = narrowLocale(asked ?? 'en');
+
+  return lang in NUMBERS ? (lang as Lang) : 'en';
+}
+
 export function useAnswerWords() {
   const [params] = useSearchParams();
   const { t } = useTranslation();
-  const lang = narrowLocale(params.get('locale') ?? 'en');
+  const lang = shownLang(params.get('locale'));
   const { over, ...words } = WORDS[lang];
 
   return {

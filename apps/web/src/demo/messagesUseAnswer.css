@@ -29,7 +29,7 @@
 
 .mg-use-note.is-over,
 .mg-use-failed p {
-  color: var(--colorDangerText);
+  color: var(--colorBroken);
 }
 
 .mg-use-panel {
