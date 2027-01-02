@@ -435,7 +435,7 @@ type Step =
       going?: Going | undefined;
     };
 
-type DraftRefusal = { words: string; figuresFailed?: true };
+type DraftRefusal = { words: string };
 
 export interface Draft {
   /** A follow-up, written under the conversation's first message: it goes to whom that message went (sc-3942). */
@@ -1881,7 +1881,7 @@ export function EventMessages({
         else if (problem.kind === 'lost')
           refuseSend({
             step: { kind: 'write' },
-            line: { words: t('eventMessages.figuresFailed'), figuresFailed: true },
+            line: { words: t('eventMessages.figuresFailed') },
           });
         else refuse(problem, { keepKeyboardDown: true });
       },
@@ -1916,7 +1916,7 @@ export function EventMessages({
         else if (problem.kind === 'lost')
           refuseSend({
             step: { kind: 'write' },
-            line: { words: t('eventMessages.figuresFailed'), figuresFailed: true },
+            line: { words: t('eventMessages.figuresFailed') },
           });
         else refuse(problem);
       },
@@ -5569,12 +5569,10 @@ function CheckToBand({ to, channels }: { to: string; channels: readonly GuestMes
 }
 
 function DraftRefusalLine({ line }: { line: DraftRefusal }) {
-  const refusal = <RefusedLine words={line.words} />;
-
-  return line.figuresFailed === true ? (
-    <View style={styles.figuresRefusal}>{refusal}</View>
-  ) : (
-    refusal
+  return (
+    <View style={styles.lineAboveComposer}>
+      <RefusedLine words={line.words} />
+    </View>
   );
 }
 
@@ -6351,7 +6349,7 @@ const styles = StyleSheet.create({
   },
   phonePad: { paddingHorizontal: 14 },
   stopAbove: { marginBottom: tokens.spaceSm },
-  figuresRefusal: { paddingBottom: tokens.spaceSm },
+  lineAboveComposer: { paddingBottom: tokens.spaceSm },
   phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
   paneStream: { paddingVertical: 14 },
