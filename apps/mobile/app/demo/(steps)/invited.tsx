@@ -5,7 +5,7 @@ import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx'
 import { OrgTile } from '../../../src/components/OrgTile.tsx';
 import { Text } from '../../../src/components/Text.tsx';
 import { OrganisationStep } from '../../../src/demo/organisationBar/OrganisationStep.tsx';
-import { Heading } from '../../../src/steps/Lines.tsx';
+import { Heading, PageWords } from '../../../src/demo/organisationBar/PageWords.tsx';
 import { SAMPLE } from '../../../src/demo/samples.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
@@ -37,9 +37,9 @@ export default function Invited() {
           <Text size={tokens.typeRowTitle.size} weight="semibold">
             {SAMPLE.organisation}
           </Text>
-          <Text size={tokens.typeSmall.size} style={styles.secondary}>
+          <PageWords size={tokens.typeSmall.size} style={styles.secondary}>
             {`An invitation for ${email ?? SAMPLE.email}`}
-          </Text>
+          </PageWords>
         </View>
       </View>
     </OrganisationStep>

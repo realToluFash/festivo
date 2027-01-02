@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { DestructiveButton, SecondaryButton } from '../../components/Buttons.tsx';
-import { Text, TitleCap } from '../../components/Text.tsx';
+import { Text } from '../../components/Text.tsx';
 import { GrownWords } from '../../components/Title.tsx';
-import { atAccessibilitySizes, titleSize } from '../../layout/textSize.ts';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { StepBar } from '../../steps/StepScreen.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -34,26 +34,24 @@ export function OrganisationBar({
 
   if (atAccessibilitySizes(fontScale)) {
     return (
-      <TitleCap.Provider value={titleSize(tokens.typeTitleFrame.size, fontScale)}>
-        <View style={styles.bar} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
-          <GrownWords
-            size={tokens.typeRowTitle.size}
-            weight="semibold"
-            room={room}
-            testID="demo.organisationBar.title"
-          >
-            {name}
-          </GrownWords>
-          <SecondaryButton
-            label={signOut}
-            paired
-            room={signOutRoom(room)}
-            onPress={onSignOut}
-            testID="demo.organisationBar.signOut"
-          />
-          {progress}
-        </View>
-      </TitleCap.Provider>
+      <View style={styles.bar} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+        <GrownWords
+          size={tokens.typeRowTitle.size}
+          weight="semibold"
+          room={room}
+          testID="demo.organisationBar.title"
+        >
+          {name}
+        </GrownWords>
+        <SecondaryButton
+          label={signOut}
+          paired
+          room={signOutRoom(room)}
+          onPress={onSignOut}
+          testID="demo.organisationBar.signOut"
+        />
+        {progress}
+      </View>
     );
   }
 
