@@ -121,6 +121,7 @@ import {
 } from './MessagesModel.ts';
 import { unconfirmedShown } from './Unconfirmed.ts';
 import { sendUnsure } from './UnsureSend.ts';
+import { useRefusalLeft } from './useRefusalLeft.ts';
 import { useUnsureSend } from './useUnsureSend.ts';
 import { scheduleWaits } from './UnsureSchedule.ts';
 import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
@@ -1628,6 +1629,7 @@ function PhoneConversation({
     under: null as number | null,
     composer: null as number | null,
     kept: false,
+    stays: false,
   });
   const toEnd = parts.align === 'end';
   // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with
@@ -1666,7 +1668,11 @@ function PhoneConversation({
     !keysUp && parts.mini === true && phoneOnItsSide({ phone: true, width, height });
   const onePage = composerOnPage || whole || checkOnPage || sendOnPage || stopOnPage || miniOnPage;
   const stopRefused = talk.m.stopRefusedIn === 'composer' && (sendOnPage || stopOnPage);
-  const refusalHeld = stopRefused && !keysUp;
+  const refusalLeft = useRefusalLeft(
+    talk.m.stopRefusedIn === 'composer' ? (talk.m.soirelyStop?.refused ?? null) : null,
+    keysUp,
+  );
+  const refusalHeld = stopRefused && !keysUp && !refusalLeft;
   const holdsPage = checkOnPage || refusalHeld;
   // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
   // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
@@ -1784,7 +1790,13 @@ function PhoneConversation({
     pageView.current.composer = null;
   }, [besideSend]);
 
+  // Upright the page is the same with the keys down, so a host who went on writing stays where they were.
   useLayoutEffect(() => {
+    pageView.current.stays = stopOnPage && refusalLeft;
+  }, [stopOnPage, refusalLeft]);
+
+  useLayoutEffect(() => {
+    const keysWentDown = pageView.current.typing && !composerOnPage;
     const opening =
       onePage && (!pageView.current.on || (composerOnPage && !pageView.current.typing));
     pageView.current.on = onePage;
@@ -1794,7 +1806,7 @@ function PhoneConversation({
       refused: pageView.current.refusedNow,
       opening,
     });
-    pageView.current.kept = false;
+    pageView.current.kept = keysWentDown && pageView.current.stays;
     settlePage();
   }, [onePage, composerOnPage, miniOnPage, refusals, settlePage]);
 

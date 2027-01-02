@@ -1020,7 +1020,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   );
 
   const resend = ownResend(talk);
-  if (resend != null && writing(draft))
+  if (m.resending && writing(draft))
     return {
       stream: (
         <>
@@ -1486,7 +1486,9 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   const mini = !m.resending && !readsOnly(m) && own?.writing !== true;
   const resending = m.resending && reachedOf(m) === key;
   const today =
-    own == null || (own.writing && (m.thread?.earlier.length ?? 0) === 0) ? null : (
+    own == null ||
+    m.draft == null ||
+    (writing(m.draft) && (m.thread?.earlier.length ?? 0) === 0) ? null : (
       <DayRule text={W.today} />
     );
 

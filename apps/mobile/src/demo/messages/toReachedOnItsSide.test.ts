@@ -35,7 +35,7 @@ describe('the demo’s New message on a phone on its side with the keys up (sc-3
       /const atHead =\s+refusedAt == null\s+\? typing && subjectRef\.current\?\.isFocused\(\) === true\s+: refusedAt === 'head';/,
     );
     expect(phone).toMatch(
-      /pageView\.current\.refusedAt = refusalToSettleAt\(\{[^}]+\}\);\s+pageView\.current\.kept = false;\s+settlePage\(\);\s+\}, \[onePage, composerOnPage, miniOnPage, refusals, settlePage\]\);/,
+      /pageView\.current\.refusedAt = refusalToSettleAt\(\{[^}]+\}\);\s+pageView\.current\.kept = keysWentDown && pageView\.current\.stays;\s+settlePage\(\);\s+\}, \[onePage, composerOnPage, miniOnPage, refusals, settlePage\]\);/,
     );
   });
 

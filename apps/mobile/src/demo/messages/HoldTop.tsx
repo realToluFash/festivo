@@ -2,7 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useRef,
   type ReactNode,
@@ -26,16 +25,17 @@ export function Held({ children, atFoot = false }: { children: ReactNode; atFoot
   const holdBox = useContext(HoldBox);
   const at = useRef<HeldBox | null>(null);
 
+  // Its place is laid out once, so a new `hold` is told it here: no layout follows when the keys go down (sc-199878).
   useLayoutEffect(() => {
     if (atFoot) hold?.(null);
+    else if (at.current != null) hold?.(at.current.top);
+    return () => hold?.(null);
   }, [atFoot, hold]);
 
   useLayoutEffect(() => {
     if (at.current != null) holdBox?.(at.current);
     return () => holdBox?.(null);
   }, [holdBox]);
-
-  useEffect(() => () => hold?.(null), [hold]);
 
   return (
     <View
