@@ -100,6 +100,7 @@ function Page({ start }: { start: Start }) {
             listed ? null : () => act({ do: who?.from === 'timeline' ? 'open' : 'messages' })
           }
           closes={automatic.closes}
+          closesFirst={automatic.closesFirst}
           backWords={who == null ? undefined : backOf(t, who)}
           alone={who?.receipt === 'written'}
           over={standing}

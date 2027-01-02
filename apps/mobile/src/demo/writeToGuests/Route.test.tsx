@@ -30,6 +30,7 @@ import { writtenTo } from './writeFlow.ts';
 import { ASKS_MORE } from './writeSample.ts';
 import type { StateKey } from './writeStates.ts';
 import { NOT_REPLIED, writeHref } from './writeForEvent.ts';
+import { useFrameBack } from './backForTests.ts';
 
 interface Page {
   key: number;
@@ -149,6 +150,7 @@ vi.mock('./WriteFrame.tsx', () => ({
   useGutter: () => 0,
   WriteFrame: ({ children, ...frame }: ComponentProps<typeof WriteFrame>) => {
     seen(useContext(Here), { frame });
+    useFrameBack(frame);
 
     return children;
   },

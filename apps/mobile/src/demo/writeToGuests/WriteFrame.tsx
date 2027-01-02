@@ -73,6 +73,8 @@ interface FrameProps {
   backToList: (() => void) | null;
   /** What is open beside the list or over it, which the swipe and Android's Back close before they leave the event. */
   closes?: (() => void) | null;
+  /** A sheet or a question over that, which they close before it. */
+  closesFirst?: (() => void) | null;
   /** That way back in other words, for a page that was not opened from the list. */
   backWords?: { name: string; said: string } | undefined;
   /** The page has a phone to itself: its way back over it, and no tabs. */
@@ -113,6 +115,7 @@ function Framed({
   now,
   backToList,
   closes = null,
+  closesFirst = null,
   backWords,
   alone = false,
   over = null,
@@ -293,7 +296,9 @@ function Framed({
     <PhoneFoot tall={!phone ? null : (over?.tall ?? (bare ? 0 : FOOT_FADE))}>{drawn}</PhoneFoot>
   );
 
-  const rootBack = <RootBack onBack={bellOver ?? backToList ?? closes ?? behind.go} />;
+  const rootBack = (
+    <RootBack onBack={bellOver ?? closesFirst ?? backToList ?? closes ?? behind.go} />
+  );
 
   if (phone)
     return (

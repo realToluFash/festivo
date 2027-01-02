@@ -12,8 +12,7 @@ import { table } from './seatingRoomSample.ts';
 type Way = (() => void) | null;
 
 const page = vi.hoisted(() => ({
-  swipe: null as Way,
-  android: null as Way,
+  closes: null as Way,
   pad: null as unknown,
   act: (_step: unknown) => undefined as void,
 }));
@@ -29,11 +28,6 @@ vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ tell: () => undefined }),
   useShellLayout: () => 'landscape',
 }));
-vi.mock('../../components/useSystemBack.ts', () => ({
-  useSystemBack: (active: boolean, onBack: () => void) => {
-    page.android = active ? onBack : null;
-  },
-}));
 vi.mock('../Behind.tsx', () => ({
   Behind: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
 }));
@@ -41,7 +35,7 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({ useTextScale: () => 1 }));
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({ useKeysAtFoot: () => 0 }));
 vi.mock('./SeatingPadFrame.tsx', () => ({
   SeatingPadFrame: ({ closes }: { closes: Way }) => {
-    page.swipe = closes;
+    page.closes = closes;
 
     return null;
   },
@@ -102,18 +96,15 @@ function play(...steps: Step[]) {
 it('has nothing to close in the room as it opens', () => {
   play();
 
-  expect([page.swipe, page.android]).toEqual([null, null]);
+  expect(page.closes).toBeNull();
 });
 
-it.each(['swipe', 'android'] as const)(
-  'puts down a chair picked with the tray folded before it leaves the event, by %s (sc-190507)',
-  (way) => {
-    const chair = { kind: 'table', id: table(7), seat: 1 } as const;
-    play({ pad: 'tapChair', chair }, { pad: 'seatAGuest', chair }, { act: 'tray', open: false });
-    expect(pad.floor).toMatchObject({ chair, tray: false, picked: null });
-    act(() => page[way]?.());
+it('puts down a chair picked with the tray folded before it leaves the event (sc-190507)', () => {
+  const chair = { kind: 'table', id: table(7), seat: 1 } as const;
+  play({ pad: 'tapChair', chair }, { pad: 'seatAGuest', chair }, { act: 'tray', open: false });
+  expect(pad.floor).toMatchObject({ chair, tray: false, picked: null });
+  act(() => page.closes?.());
 
-    expect(pad.floor.chair).toBeNull();
-    expect([page.swipe, page.android]).toEqual([null, null]);
-  },
-);
+  expect(pad.floor.chair).toBeNull();
+  expect(page.closes).toBeNull();
+});

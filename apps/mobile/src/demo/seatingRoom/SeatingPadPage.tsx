@@ -6,7 +6,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { useShell, useShellLayout } from '../../components/settingsShell.ts';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { snapper, tappedAt } from '../../kit/seatingArrange.ts';
 import type { Point, RoomView, Size } from '../../kit/seatingRoom.ts';
 import { Behind } from '../Behind.tsx';
@@ -145,7 +144,6 @@ export function SeatingPadPage({ state }: { state: string | undefined }) {
     else if (reviewing) act({ act: 'close' });
     else act({ act: 'tray', open: false });
   };
-  useSystemBack(closing, back);
 
   return (
     <View style={styles.fill}>

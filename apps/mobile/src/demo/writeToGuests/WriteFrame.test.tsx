@@ -298,6 +298,18 @@ it.each([
   expect(app.went).toEqual([to, to]);
 });
 
+it('closes what stands over a message before the message, and that before the event (sc-190507)', () => {
+  const message = { backToList: go('Messages'), closes: go('Messages') };
+  draw({ ...message, closesFirst: go('the sheet') }, 'phone');
+  act(app.back);
+  draw(message, 'phone');
+  act(app.back);
+  draw({}, 'phone');
+  act(app.back);
+
+  expect(app.went).toEqual(['the sheet', 'Messages', 'Events']);
+});
+
 it('stops iOS’s swipe back for the same question, which lets it leave later', () => {
   const asked: (() => void)[] = [];
   draw({ holds: true, ask: (one) => asked.push(one) });

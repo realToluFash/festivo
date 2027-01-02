@@ -30,7 +30,6 @@ import {
 import { useShell } from '../../components/settingsShell.ts';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { titleSize } from '../../layout/textSize.ts';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fieldOfWire, fieldWire, inserted } from '../../kit/messageField.ts';
 import { laterFirst } from '../../kit/scheduledMessages.ts';
 import { useSideListWidth } from '../../layout/useLayout.ts';
@@ -305,7 +304,6 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   };
 
   const closing = area === 'messages' && who == null && (page.kind !== 'list' || sheet != null);
-  useSystemBack(closing, back);
   useEffect(() => {
     if (!counting) return undefined;
     const beat = setInterval(() => act({ do: 'tick' }), SECOND);
@@ -440,6 +438,9 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                 : null
           }
           closes={closing ? back : automatic.closes}
+          closesFirst={
+            closing && (sheet != null || (phone && composing)) ? back : automatic.closesFirst
+          }
           backWords={who == null ? undefined : { name: t('frame.back'), said: t('frame.back') }}
           alone={who != null}
           over={standing}

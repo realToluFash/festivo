@@ -6,7 +6,6 @@ import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
@@ -134,7 +133,6 @@ function PhonePage({ state }: { state: StateKey }) {
     act({
       act: swap != null ? 'keep' : short != null ? 'notJust' : covered ? 'close' : 'cancel',
     });
-  useSystemBack(closing, back);
 
   return (
     <View style={styles.fill}>

@@ -17,7 +17,6 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fromNinthStep } from '../../layout/textSize.ts';
 import { usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -319,7 +318,6 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     if (inHand != null) setReturned({ guest: inHand.guest });
     setInHand(null);
   }, [inHand]);
-  useSystemBack(inHand != null && !covered, close);
   const choose = (next: Choice) => {
     if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     setChanged({ fails: 0, reading: false });
