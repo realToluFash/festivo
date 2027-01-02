@@ -80,18 +80,21 @@ export function OverviewStagesScreen({
   atEnd,
   event,
   language = 'en',
+  over = null,
 }: {
   state: StageState;
   atEnd: boolean;
   event: string | null;
   /** The frame's: the page's own words are English. */
   language?: FrameIn;
+  /** What another demo opens over the page. */
+  over?: ReactNode;
 }) {
   const link = `${state}:${event ?? ''}:${atEnd}`;
 
   return (
     <FrameLanguage.Provider value={language}>
-      <Arrived key={link} state={state} atEnd={atEnd} event={event} />
+      <Arrived key={link} state={state} atEnd={atEnd} event={event} over={over} />
     </FrameLanguage.Provider>
   );
 }
@@ -100,16 +103,21 @@ function Arrived({
   state,
   atEnd,
   event,
+  over,
 }: {
   state: StageState;
   atEnd: boolean;
   event: string | null;
+  over: ReactNode;
 }) {
   const [{ seen, fresh }] = useState(() => arrive(state, event));
   const page = (
-    <InWindow state={seen.state}>
-      <Page seen={seen} fresh={fresh} atEnd={atEnd} />
-    </InWindow>
+    <>
+      <InWindow state={seen.state}>
+        <Page seen={seen} fresh={fresh} atEnd={atEnd} />
+      </InWindow>
+      {over}
+    </>
   );
 
   return seen.told.reader === VIEWER ? (

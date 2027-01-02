@@ -102,10 +102,13 @@ const ON_COVER = tokens.colorInkOnDark;
 export function StageCover({
   event,
   layout,
+  access = null,
   statusRef,
 }: {
   event: StageSample;
   layout: CoverLayout;
+  /** What somebody with access to this event alone may do on it, and until when. */
+  access?: string | null;
   /** Where the event stands, for a screen reader's focus once that has changed. */
   statusRef?: Ref<ViewInstance>;
 }) {
@@ -183,6 +186,18 @@ export function StageCover({
       )}
     </View>
   );
+  const may = access != null && (
+    <Words
+      size={phone ? 15 : 16}
+      weight="semibold"
+      ink={ON_COVER}
+      accessible
+      style={across && styles.clear}
+      testID="demo.overviewStages.cover.access"
+    >
+      {access}
+    </Words>
+  );
   const where = (
     <Words size={16} weight="medium" ink={ON_COVER} accessible style={across && styles.clear}>
       {place}
@@ -215,6 +230,7 @@ export function StageCover({
               {pills}
             </View>
             {where}
+            {may}
           </>
         ) : (
           <>
@@ -238,6 +254,7 @@ export function StageCover({
                 </>
               )}
               {!phone && where}
+              {may}
             </View>
             {pills}
           </>

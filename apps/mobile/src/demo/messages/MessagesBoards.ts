@@ -751,22 +751,6 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'tell guests, the dates',
     'The end moved to Sunday: the dates line, each side a range',
   ],
-  tellAsked: [
-    'tell guests, new dates: can they still come',
-    'sc-219127: Can you still come? closes the message, with who is asked and what a text says',
-  ],
-  tellAskedOneLonger: [
-    'tell guests, new dates: 1 text longer',
-    'sc-219127: under the total, the date question makes 1 text use more parts',
-  ],
-  tellAskedLonger: [
-    'tell guests, new dates: 22 texts longer',
-    'sc-219127: under the total, 22 texts and 22 extra credits',
-  ],
-  tellAskedNoTexts: [
-    'tell guests, new dates: nobody by text',
-    'sc-219127: no line about texts, and none about longer ones',
-  ],
   tellDateTime: [
     'tell guests, a date and a start time',
     'Cut to Friday evening: the date, then the start',

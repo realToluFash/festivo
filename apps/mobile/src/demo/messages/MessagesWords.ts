@@ -95,10 +95,6 @@ export const W = {
   tellWho: 'Invited guests, except those not coming.',
   sentBy: 'Sent by',
   seeWho: 'See who',
-  stillCome: 'Can you still come?',
-  askedDate: 'Only guests who said yes to a different date get this question.',
-  askedDates: 'Only guests who said yes to different dates get this question.',
-  askedInTexts: 'In texts it reads “Still coming?”.',
   ownLanguage: 'Each guest gets this in their own language.',
   noteForGuests: 'Note for your guests',
   optional: 'Optional',
@@ -386,10 +382,6 @@ export const say = {
   /** The SMS-only top-up line, in the WhatsApp family's shape, for sc-4330's #182411. */
   textsHeld: (count: number, email: boolean) =>
     `${count === 1 ? '1 text' : `${count} texts`} will wait until you top up.${email ? ' Every email still goes.' : ''}`,
-  longerTexts: (count: number) =>
-    `The date question makes ${count === 1 ? '1 text' : `${count} texts`} use more parts.`,
-  longerCredits: (count: number) =>
-    `The total includes ${count === 1 ? '1 extra credit' : `${count} extra credits`} for this.`,
   startMoved: (now: string, was: string) => `The start time is now ${now} (was ${was}).`,
   dateMoved: (now: string, was: string) => `The date is now ${now} (was ${was}).`,
   datesMoved: (now: string, was: string) => `The dates are now ${now} (was ${was}).`,

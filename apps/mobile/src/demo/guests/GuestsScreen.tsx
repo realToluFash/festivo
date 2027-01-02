@@ -89,15 +89,6 @@ import {
   chooseChanged,
 } from './GuestsModel.ts';
 import { confirmedOf, withConfirmed } from './AddCheck.ts';
-import {
-  ANSWER_ARRIVES_MS,
-  NDW,
-  agreeTo,
-  answeringOf,
-  datesAsked,
-  datesTally,
-} from './NewDates.ts';
-import { DATES_HEAD, YetToConfirm } from './YetToConfirm.tsx';
 import { RefreshingWords } from './RefreshingWords.tsx';
 import { changesSince, lastLooked, takeLook } from './ChangedSince.ts';
 import { ExportButton, ExportPanel, ExportSheet, ShareStandIn } from './GuestExport.tsx';
@@ -271,15 +262,6 @@ export function GuestsScreen({
     const arrives = setTimeout(() => setPhase('ok'), LIST_ARRIVES_MS);
     return () => clearTimeout(arrives);
   }, [state]);
-  const answering = phase === 'ok' ? answeringOf(state) : null;
-  useEffect(() => {
-    if (answering == null) return undefined;
-    const arrives = setTimeout(
-      () => setGuests((all) => agreeTo(all, answering)),
-      ANSWER_ARRIVES_MS,
-    );
-    return () => clearTimeout(arrives);
-  }, [answering]);
   const [offline, setOffline] = useState(start.offline);
   const [open, setOpen] = useState<string | null>(openOn ?? start.open);
   useEffect(() => onShown?.(open), [open, onShown]);
@@ -415,12 +397,8 @@ export function GuestsScreen({
   };
   const closeGuest = () => {
     const back = from.current;
-    const orElse = back.startsWith(`${DATES_HEAD}.`) ? DATES_HEAD : back;
     setOpen(null);
-    setTimeout(
-      () => moveScreenReaderFocus(refs.current[back] ?? refs.current[orElse] ?? null),
-      FOCUS_AFTER_MS,
-    );
+    setTimeout(() => moveScreenReaderFocus(refs.current[back] ?? null), FOCUS_AFTER_MS);
   };
   const viewMatch = (g: SampleGuest, name: string) => {
     setHeld({ name, from: from.current, open });
@@ -476,10 +454,7 @@ export function GuestsScreen({
   const replace = (g: SampleGuest) =>
     setGuests((all) => all.map((one) => (one.key === g.key ? g : one)));
 
-  const tally = datesAsked(state) ? datesTally(guests) : null;
-  const usual = cardWords(state, role, counts, empty, locale, replyBy);
-  const words =
-    tally == null ? usual : { ...usual, says: NDW.coming(counts.coming, counts.invited) };
+  const words = cardWords(state, role, counts, empty, locale, replyBy);
   const stepLabel: Record<NonNullable<typeof words.step>, string> = {
     addGuest: W.addGuest,
     write: W.writeToThem,
@@ -657,25 +632,10 @@ export function GuestsScreen({
             <GuestsCard
               event={event}
               words={words}
-              agreed={tally == null ? null : NDW.agreed(tally.agreed, event)}
               layout={layout}
               onStep={onStep}
               stepLabel={words.step == null ? null : stepLabel[words.step]}
               also={words.also == null ? null : { label: W.makeLive, onPress: onMakeLive }}
-            />
-          )}
-          {tally != null && (
-            <YetToConfirm
-              event={event}
-              layout={layout}
-              locale={locale}
-              waiting={tally.waiting}
-              lit={layout === 'landscape' ? open : null}
-              onOpen={openGuest}
-              onAll={(next) =>
-                setTimeout(() => moveScreenReaderFocus(refs.current[next] ?? null), FOCUS_AFTER_MS)
-              }
-              refFor={refFor}
             />
           )}
           {!empty && (

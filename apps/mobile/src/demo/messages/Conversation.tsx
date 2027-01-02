@@ -109,7 +109,7 @@ import {
   ORG,
   WROTE_AGAIN,
 } from './MessagesSample.ts';
-import { changeCardOf, changeFollowOf, changeLineOf, changeTitle, sentLines } from './TellKinds.ts';
+import { changeCardOf, changeFollowOf, changeLineOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, STOP, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import type { KeptAsk } from './KeptAsk.ts';
@@ -1581,7 +1581,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             <DayRule text={W.today} />
             <SoirelyCard
               title={card.title}
-              lines={[...sentLines(m.change), W.openYourPage]}
+              lines={[...m.change.lines, W.openYourPage]}
               bits={[{ word: W.soirelysOwn }]}
             />
             {card.note == null ? null : (

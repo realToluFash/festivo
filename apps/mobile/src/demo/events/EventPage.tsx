@@ -193,7 +193,6 @@ import {
 } from '../guests/GuestsModel.ts';
 import { lastLooked, markLooked, resetLooked, seedLook, takeLook } from '../guests/ChangedSince.ts';
 import { GuestsScreen } from '../guests/GuestsScreen.tsx';
-import { onNewDates } from '../guests/NewDates.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { RefreshingWords } from '../guests/RefreshingWords.tsx';
@@ -409,7 +408,7 @@ export function EventScreen({
     [clock, state, guests],
   );
   const [event, setEvent] = useState(() => {
-    const begun = onNewDates(guests ?? null, startEvent(id, state, messages, now));
+    const begun = startEvent(id, state, messages, now);
     const named = kitchen == null ? undefined : kitchenStart(kitchen).eventName;
     if (named != null) return { ...begun, name: named };
 

@@ -339,6 +339,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
     onRow,
   } = placed;
   const [noticed, setNoticed] = useState(0);
+  const [dated, setDated] = useState(0);
   const [nobodyTall, setNobodyTall] = useState(0);
   const under = kept.tall;
   const searchAt = Math.max(under + 1, tops?.search ?? 0);
@@ -447,9 +448,15 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
           onPress={() => setAsked((times) => times + 1)}
         />
       </View>
+      {props.dates != null && (
+        <View onLayout={({ nativeEvent }) => setDated(nativeEvent.layout.height)}>
+          {props.dates.figures}
+          {props.dates.card}
+        </View>
+      )}
       {draftLine}
       <View
-        key={stage}
+        key={`${stage}.${dated}`}
         style={styles.searchRoom}
         onLayout={place('search')}
         testID="demo.guestList.room.search"
@@ -483,7 +490,7 @@ function Table({ props, upright }: { props: ListProps; upright: boolean }) {
         </View>
       )}
       <View
-        key={`${stage}.${second}.${view.narrowed}.${props.reminder != null}.${props.notReplied != null}.${props.onChangedAgain != null}.${props.notices == null ? 0 : noticed}`}
+        key={`${stage}.${dated}.${second}.${view.narrowed}.${props.reminder != null}.${props.notReplied != null}.${props.onChangedAgain != null}.${props.notices == null ? 0 : noticed}`}
         style={some ? styles.namesRoom : styles.noNames}
         onLayout={place('names')}
         testID="demo.guestList.room.names"

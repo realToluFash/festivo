@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useRef, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
@@ -85,7 +85,7 @@ export function RowPress({
   testID,
   children,
 }: {
-  opener: RefObject<ViewInstance | null> | undefined;
+  opener: Ref<ViewInstance> | undefined;
   said: string;
   selected?: boolean;
   onPress: () => void;

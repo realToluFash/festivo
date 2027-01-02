@@ -85,7 +85,6 @@ export function ArrivedCount({ arrived, expected }: { arrived: number; expected:
 export function GuestsCard({
   event,
   words,
-  agreed = null,
   layout,
   onStep,
   stepLabel,
@@ -93,16 +92,12 @@ export function GuestsCard({
 }: {
   event: Shown;
   words: GuestsCardWords;
-  /** sc-219127: the guest parties confirmed for the current dates, once the host has asked; read out as it changes. */
-  agreed?: string | null;
   layout: Layout;
   onStep: () => void;
   stepLabel: string | null;
   /** sc-46879: the quieter second step, in glass beside the white one. */
   also?: { label: string; onPress: () => void } | null;
 }) {
-  useReadOut(agreed, { quietAtMount: true });
-
   return (
     <SummaryCard
       size={CARD_SIZE[layout]}
@@ -128,7 +123,6 @@ export function GuestsCard({
       ) : (
         <ArrivedCount {...words.count} />
       )}
-      {agreed != null && <OnCard text={agreed} strong />}
       {words.line != null && <OnCard text={words.line} />}
       {stepLabel != null && (
         <View style={[styles.foot, styles.steps]}>
