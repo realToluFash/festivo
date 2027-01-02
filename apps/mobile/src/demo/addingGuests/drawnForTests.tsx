@@ -83,6 +83,7 @@ interface TypedProps {
   grows?: number | true;
   placeholder?: string;
   accessibilityLabel?: string;
+  accessibilityLabelledBy?: string;
   onChangeText: (typed: string) => void;
   onFocus?: FocusEventHandler;
   onBlur?: FocusEventHandler;
@@ -183,6 +184,7 @@ export function Typed({
   grows,
   placeholder,
   accessibilityLabel,
+  accessibilityLabelledBy,
   onChangeText,
   onFocus,
   onBlur,
@@ -193,6 +195,7 @@ export function Typed({
       ref={ref}
       data-testid={testID}
       aria-label={accessibilityLabel}
+      aria-labelledby={accessibilityLabelledBy}
       data-wrong={wrong}
       data-grows={grows === true}
       placeholder={placeholder}
