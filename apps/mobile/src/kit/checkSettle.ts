@@ -3,8 +3,8 @@ import { HEAD_SCROLLS_FROM } from '../layout/titleFit.ts';
 /** What New message's conversation remembers of the check: whether the host dragged it, and whether a press on it has failed, so a retry waiting after a failure stays where the failure left it (sc-137714, qa6's #144123 on sc-134695); and where Send was last refused (sc-31556). */
 export type Hold = { dragged: boolean; failed: boolean; refusedAt: RefusedAt | null };
 
-/** Where the line of a refused Send is: beside To, at the composer's head (the line over it, or the Subject's), or at its end under the Message. */
-export type RefusedAt = 'to' | 'head' | 'end';
+/** Where the line of a refused Send is: beside To, at the composer's head (the line over it, or the Subject's), at its end under the Message, or Soirely's stop refusal in the conversation above them all. */
+export type RefusedAt = 'to' | 'head' | 'end' | 'stop';
 
 export const HOLD_STARTS: Hold = { dragged: false, failed: false, refusedAt: null };
 
@@ -41,7 +41,7 @@ export function holdAfter(hold: Hold, event: HoldEvent): Hold {
 }
 
 /** Where a settle takes New message's conversation: its end, the top of the check held there, or nowhere, as the check stays where the host dragged it (sc-126757, sc-137714). A held check whose press failed settles at its end, so the line under its buttons shows over the composer and the keys, and stays there while a retry waits. On a phone on its side with the keys up the whole page scrolls: a drag up to To stays there while writing too, and `footTop` is the composer's head, its refusal line first, and `toHead` is To's row with the line refusing it, until the next drag or press of Send (sc-31556). */
-export type SettleTo = 'end' | 'checkTop' | 'footTop' | 'toHead' | 'stays';
+export type SettleTo = 'end' | 'checkTop' | 'footTop' | 'toHead' | 'refusalTop' | 'stays';
 
 export function settleTo({
   heldAtTop,
@@ -58,6 +58,7 @@ export function settleTo({
   if ((heldAtTop || sideways != null) && hold.dragged) return 'stays';
   if (!heldAtTop && sideways != null) {
     if (hold.refusedAt === 'to') return 'toHead';
+    if (hold.refusedAt === 'stop') return 'refusalTop';
     if (hold.refusedAt === 'head') return 'footTop';
     if (hold.refusedAt === null && sideways.footFirst) return 'footTop';
   }

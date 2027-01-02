@@ -57,9 +57,9 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
   });
 
   it('settles at the newly focused field after a refusal or a drag', () => {
-    expect(page).toContain('refusedAt: sideways ? null : refusedNow.current');
+    expect(page).toContain('refusedAt: typingOnPage ? null : refusedNow.current');
     expect(page).toMatch(
-      /onFieldFocus: \(\) => \{\s*if \(!sendBeside\) return;\s*hold.current = holdAfter\(hold.current, \{ kind: 'settleAfresh', refusedAt: null \}\);\s*settle\(\);/u,
+      /onFieldFocus: \(\) => \{\s*if \(sendOnPage\) return;\s*hold.current = holdAfter\(hold.current, \{ kind: 'settleAfresh', refusedAt: null \}\);\s*settle\(\);/u,
     );
     expect(page).toContain('messageFootScrollTop(content, height, underMessage)');
   });
@@ -69,7 +69,7 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
       /pageView\.current\.footAt = y;\s+pageView\.current\.footHeight = height;/u,
     );
     expect(page).toMatch(
-      /\(sendBeside && hold\.current\.refusedAt == null\) \|\| sendOnPage\s+\? subjectTopAt\(footAt, footHeight, composerHeight\)\s+: footAt/u,
+      /\(typingOnPage && hold\.current\.refusedAt == null\) \|\| sendOnPage\s+\? subjectTopAt\(footAt, footHeight, composerHeight\)\s+: footAt/u,
     );
     expect(page).toContain('pageView.current.composerHeight = height;');
   });
@@ -98,7 +98,7 @@ describe('New message on a phone on its side with the keys up (sc-31556, on qa6â
 describe('both follow-ups on a phone on its side with the keys up (sc-199878)', () => {
   it('settles at the newly focused field after a drag', () => {
     expect(follow).toMatch(
-      /onFieldFocus: \(\) => \{\s+if \(!sendBeside\) return;\s+hold\.current = HOLD_STARTS;\s+settle\(\);/u,
+      /onFieldFocus: \(\) => \{\s+if \(sendOnPage\) return;\s+hold\.current = HOLD_STARTS;\s+settle\(\);/u,
     );
     expect(follow).toMatch(
       /to === 'end' && sendBeside && underMessage != null\)\s+page\.current\?\.scrollTo\(\{\s+y: messageFootScrollTop\(content, height, underMessage\)/u,
@@ -114,7 +114,7 @@ describe('both follow-ups on a phone on its side with the keys up (sc-199878)', 
     );
     expect(follow).toContain('view.current.composerHeight = height;');
     expect(follow).toContain(
-      'sendBeside || sendOnPage ? subjectTopAt(footAt, footHeight, composerHeight) : footAt',
+      'composerMeasured ? subjectTopAt(footAt, footHeight, composerHeight) : footAt',
     );
   });
 
@@ -129,9 +129,9 @@ describe('landscape message drafts with the keyboard down (sc-199878)', () => {
   it('scrolls New beneath the fixed bar, with To above the notice and the in-row Send', () => {
     expect(page).toContain('const phoneLandscape = phoneOnItsSide({ phone, ...frame });');
     expect(page).toContain(
-      'const sendOnPage = phoneLandscape && !keysUp && !checking && preview == null;',
+      'const sendOnPage = (phoneLandscape || stopOnPage) && !keysUp && !checking && preview == null;',
     );
-    expect(page).toContain('const onePage = sideways || sendOnPage || checkOnPage;');
+    expect(page).toContain('const onePage = typingOnPage || sendOnPage || checkOnPage;');
     expect(page).toContain('const toFixed = !sendOnPage && !(phone && keysUp);');
     expect(outer).toContain('scrollEnabled={onePage || androidPageScroller}');
     expect(compose).toContain('scrollEnabled={!onePage ||');
@@ -179,8 +179,8 @@ describe('landscape message drafts with the keyboard down (sc-199878)', () => {
   });
 
   it('gives both active follow-up drafts room for the full composer and settles repeated refusals', () => {
-    expect(messages).toContain(
-      'const sendOnPage = phoneLandscape && !keysUp && followingOpen && !followToFolded;',
+    expect(messages).toMatch(
+      /const sendOnPage =\s*\(phoneLandscape \|\| stopOnPage\) && !keysUp && followingOpen && !followToFolded;/u,
     );
     expect(messages).toContain(
       'const footShrinks = phone && !keysUp && !sendOnPage && !miniOnPage;',
@@ -190,10 +190,34 @@ describe('landscape message drafts with the keyboard down (sc-199878)', () => {
     );
     expect(messages).toContain('sendOnPage={sendOnPage}');
     expect(follow).toContain('const composerOnPage = sideways || sendOnPage;');
-    expect(follow).toMatch(
-      /if \(!sendOnPage\) return;\s*hold.current = HOLD_STARTS;\s*settle\(\);/u,
-    );
+    expect(follow).toMatch(/if \(!sendOnPage\) return;\s*startHold\(\);\s*settle\(\);/u);
     expect(follow).toContain("else if (to === 'end') page.current?.scrollToEnd");
+  });
+});
+
+describe('upright under Soirelyâ€™s stop notice (sc-199878, ux #228123 and #228124)', () => {
+  it('scrolls New as one page with the keys up or down, and never while the check is open', () => {
+    expect(page).toContain(
+      'const stopOnPage = phone && !phoneLandscape && stop != null && !checking && preview == null;',
+    );
+    expect(page).toContain('const typingOnPage = sideways || (stopOnPage && keysUp);');
+  });
+
+  it('scrolls a follow-up the same way, its To row with it', () => {
+    expect(messages).toContain(
+      'const stopOnPage = phone && !phoneLandscape && stop != null && followingOpen && !followToFolded;',
+    );
+    expect(messages).toContain('(stopOnPage && keysUp) ||');
+    expect(messages).toContain('to={toOnPage ? lockedTo : null}');
+  });
+
+  it('opens either page at the refusal with the keys down, and at the field while typing', () => {
+    expect(page).toContain("stop != null && stopped != null ? 'stop' : fieldRefusedAt;");
+    expect(page).toContain('scrollTopAt({ top: streamAt + refusalAt, content, height })');
+    expect(messages).toContain('stopRefused={stop != null && stopLine != null}');
+    expect(follow).toContain('const refusalFirst = sendOnPage && stopRefused;');
+    expect(follow).toContain("{ kind: 'refused', at: 'stop' }");
+    expect(follow).toContain('scrollTopAt({ top: refusalAt, content, height })');
   });
 });
 
@@ -201,7 +225,7 @@ describe('New message touch exploration on Android (sc-198814, sc-199322)', () =
   it('uses only the conversation scroller on an upright phone across keyboard changes', () => {
     expect(page).toContain('const frame = useWindowFrame();');
     expect(page).toContain(
-      "const hasPageScroller = !phone || Platform.OS !== 'android' || phoneLandscape;",
+      "const hasPageScroller = !phone || Platform.OS !== 'android' || phoneLandscape || stopOnPage;",
     );
     expect(page).toContain(
       "const androidPageScroller = Platform.OS === 'android' && hasPageScroller;",
