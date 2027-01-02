@@ -1,14 +1,17 @@
 import { listFormat } from '@soirely/domain';
 
 import { creditLines } from '../../kit/checkCredits.ts';
+import { unbroken } from '../writeToGuests/writeLines.ts';
 import { CHANNELS, type Channel } from '../writeToGuests/writeRules.ts';
 import { channelWords } from './automaticLines.ts';
 import {
   type Audience,
   type Found,
+  type Held,
   type Receipt,
   NAMED,
   audienceOf,
+  heldIn,
   isCounted,
   sentOf,
 } from './automaticReceipt.ts';
@@ -27,17 +30,34 @@ export interface LeftWords {
   all: string;
 }
 
+export interface HeldWords {
+  shown: string;
+  /** With nothing in it that only keeps a line whole. */
+  said: string;
+}
+
 export interface ResendWords {
   title: string;
-  /** Who gets it now and who no longer does, where the last check found other people: each group counted where that has too many to name. */
+  /** Who gets it, where that is one guest or the last check found other people: each group counted where that has too many to name. */
   people: readonly string[];
   counted: boolean;
+  held: HeldWords | null;
+  /** That it takes no credits. */
+  free: string | null;
   unsure: string | null;
   left: LeftWords | null;
-  cost: readonly string[];
-  /** The first line of it is not what it was. */
-  costs: 'same' | 'changed';
+  cost: CostWords;
+  /** What it takes now, to stand by Send. */
+  charge: string | null;
   send: string;
+  /** What Send says after its name. */
+  described: string;
+}
+
+export interface CostWords {
+  uses: string | null;
+  changed: boolean;
+  rest: readonly string[];
 }
 
 export const foundWords = (
@@ -55,31 +75,62 @@ function costWords(
   { t }: Speech,
   { ticked, people, uses, after, waits }: Audience,
   was: number | null,
-) {
-  const held = (one: Channel) => waits.filter(({ channel }) => channel === one).length;
+): { free: string | null; cost: CostWords; charge: string | null } {
+  const waiting = (one: Channel) => waits.filter(({ channel }) => channel === one).length;
   const by = (one: Channel) => people.filter((person) => person.by.includes(one)).length;
   const lines = creditLines(
     {
       credits: { used: uses, after },
-      textsHeld: held('sms'),
-      whatsAppHeld: held('whatsapp'),
-      toldByTexts: by('sms') - held('sms'),
-      toldByWhatsApp: by('whatsapp') - held('whatsapp'),
+      textsHeld: waiting('sms'),
+      whatsAppHeld: waiting('whatsapp'),
+      toldByTexts: by('sms') - waiting('sms'),
+      toldByWhatsApp: by('whatsapp') - waiting('whatsapp'),
     },
     ticked,
   );
+  const used = lines.find((line) => line.kind === 'uses');
+  const now = used == null ? null : t(`eventMessages.${used.key}`, { count: used.count });
+  const changed = now != null && was != null;
 
-  return lines.flatMap((line) => {
-    if (line.kind === 'emailFree') return [t('eventMessages.emailNoCredits')];
-    if (line.kind === 'emailEitherWay') return [t('eventMessages.emailEitherWay')];
-    if (line.kind === 'waits') return [t(`eventMessages.${line.key}`, { count: line.count })];
-    const now = t(`eventMessages.${line.key}`, { count: line.count });
+  return {
+    free: lines.some(({ kind }) => kind === 'emailFree')
+      ? t('eventMessages.emailNoCredits')
+      : lines.length === 0
+        ? story(t, 'noCredits')
+        : null,
+    cost: {
+      uses: changed ? story(t, 'usesWas', { uses: now.replace(/\.$/u, ''), previous: was }) : now,
+      changed,
+      rest: lines.flatMap((line) => {
+        if (line.kind === 'emailEitherWay') return [t('eventMessages.emailEitherWay')];
+        if (line.kind === 'waits') return [t(`eventMessages.${line.key}`, { count: line.count })];
+        if (line.kind === 'uses' && line.after != null)
+          return [t('eventMessages.creditsAfter', { count: line.after })];
 
-    return [
-      was == null ? now : story(t, 'usesWas', { uses: now.replace(/\.$/u, ''), previous: was }),
-      ...(line.after == null ? [] : [t('eventMessages.creditsAfter', { count: line.after })]),
-    ];
-  });
+        return [];
+      }),
+    },
+    // The settled label is of texts. What goes by WhatsApp keeps the card's own sentence.
+    charge: used?.key === 'textsUse' ? story(t, 'charge', { count: used.count }) : now,
+  };
+}
+
+/** Why a channel stays, and how to leave it where another could tell somebody. */
+export function heldWords({ t }: Speech, { channel, guests, others }: Held): HeldWords {
+  const words = (name: (one: Channel) => string) => {
+    const [other, ...more] = others;
+    const first = story(t, 'held', { count: guests, channel: name(channel) });
+    if (other == null) return first;
+
+    return `${first} ${
+      more.length > 0 ? story(t, 'switchAny') : story(t, 'switchTo', { channel: name(other) })
+    }`;
+  };
+
+  return {
+    shown: words((one) => unbroken(channelWords(t, one))),
+    said: words((one) => channelWords(t, one)),
+  };
 }
 
 const listOf = (locale: string, words: readonly string[]) =>
@@ -102,7 +153,9 @@ const countWords = (t: Say, people: number, added: number, removed: number) => [
 ];
 
 function peopleWords({ t, locale }: Speech, audience: Audience, found: Found | null): string[] {
-  if (found == null || found.added.length + found.removed.length === 0) return [];
+  const [only, ...more] = audience.people;
+  if (found == null || found.added.length + found.removed.length === 0)
+    return only == null || more.length > 0 ? [] : [story(t, 'goesTo', { recipients: only.name })];
   if (isCounted(audience, found))
     return countWords(t, audience.people.length, found.added.length, found.removed.length);
 
@@ -139,7 +192,8 @@ export function guestLists(t: Say, audience: Audience, found: Found) {
 /** The card where nobody is left whom the channels ticked can tell. */
 export const nobodyWords = ({ t, locale }: Speech, audience: Audience) => ({
   title: t('eventMessages.who.noneTellable', { count: audience.left.length }),
-  guidance: `${t('eventMessages.who.addFirst')} ${story(t, 'useChangeIt')}`,
+  guidance: t('eventMessages.who.addFirst'),
+  leads: story(t, 'useChangeIt'),
   channels: story(t, 'selectedChannels', {
     channels: listOf(
       locale,
@@ -149,20 +203,39 @@ export const nobodyWords = ({ t, locale }: Speech, audience: Audience) => ({
   left: leftWords(t, audience),
 });
 
-export function resendWords(speech: Speech, audience: Audience, found: Found | null): ResendWords {
+export function resendWords(
+  speech: Speech,
+  audience: Audience,
+  found: Found | null,
+  held: Held | null,
+): ResendWords {
   const { t } = speech;
-  const { people } = audience;
+  const { people, ticked } = audience;
   const unsure = people.filter((one) => one.unsure).length;
+  const title = t('eventMessages.cannotUndo', { count: people.length });
+  const { free, cost, charge } = costWords(speech, audience, found?.was ?? null);
+  const [only, ...more] = people;
+  const paid = ticked.some((one) => one !== 'email');
 
   return {
-    title: t('eventMessages.cannotUndo', { count: people.length }),
+    title,
     people: peopleWords(speech, audience, found),
     counted: found != null && isCounted(audience, found),
+    held: held == null ? null : heldWords(speech, held),
+    free: free == null ? null : unbroken(free),
     unsure: unsure === 0 ? null : t('eventMessages.who.notConfirmedIncluded', { count: unsure }),
     left: leftWords(t, audience),
-    cost: costWords(speech, audience, found?.was ?? null),
-    costs: found?.was == null ? 'same' : 'changed',
+    cost,
+    charge,
     send: t('eventMessages.sendTo', { count: people.length }),
+    described: [
+      only == null || more.length > 0 ? null : story(t, 'goesTo', { recipients: only.name }),
+      title,
+      charge ?? (paid ? free : null),
+    ]
+      .filter((one) => one != null)
+      .map((one) => one.replace(/\.$/u, ''))
+      .join('. '),
   };
 }
 
@@ -204,6 +277,11 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
         removed: removed.map(({ name }) => name),
         was: now === uses ? null : uses,
       },
+      {
+        channel: by,
+        guests: people.length,
+        others: CHANNELS.filter((one) => one !== by).slice(0, 1),
+      },
     );
   };
   const few = [0, 1, NAMED];
@@ -243,7 +321,7 @@ export function formsOf(speech: Speech, receipt: Receipt, setup: Setup): ResendW
     .map((ticked) => audienceOf(setup, sent, ticked))
     .filter(({ people }) => people.length > 0)
     .flatMap((audience) => [
-      resendWords(speech, audience, null),
+      resendWords(speech, audience, null, heldIn(setup, sent, audience)),
       ...changedForms(speech, audience),
     ]);
 
@@ -259,4 +337,33 @@ export function lineLeft(past: number, tall: number, scale: number): number | nu
   const left = Math.min(LINE, Math.round(tall - past));
 
   return left < LETTERS * Math.max(scale, 1) ? 0 : left;
+}
+
+/** How much closer the letters of an amount and its unit may stand, in their own size. */
+export const CLOSER = -0.01;
+
+/** Whether an amount and its unit share a line: as they are, a little closer, or not at all. */
+export function chargeFit({
+  wide,
+  room,
+  size,
+  letters,
+}: {
+  wide: number;
+  room: number;
+  size: number;
+  letters: number;
+}): 'whole' | 'closer' | 'apart' {
+  if (wide <= room) return 'whole';
+
+  return wide + CLOSER * size * letters <= room ? 'closer' : 'apart';
+}
+
+/** A charge in its label, its amount and its unit. A sentence that is not made so is its unit alone. */
+export function chargeParts(words: string): { label: string; amount: string; unit: string } {
+  const [, label, amount, unit] = /^(.+?:)\s(\d[\d.,\s]*\d|\d)\s(.+)$/u.exec(words) ?? [];
+  if (label == null || amount == null || unit == null)
+    return { label: '', amount: '', unit: words };
+
+  return { label, amount, unit };
 }

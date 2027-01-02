@@ -12,6 +12,7 @@ import {
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as OverviewFit from '../overviewStages/overviewStagesFit.ts';
 import type { WriteFrame } from '../writeToGuests/WriteFrame.tsx';
 import type { MessagesList } from '../writeToGuests/WriteList.tsx';
 import type { WideButton } from '../writeToGuests/WriteParts.tsx';
@@ -33,6 +34,8 @@ const device = vi.hoisted(() => ({
   saysFor: 400,
   focus: [] as string[],
   told: [] as string[],
+  /** Too little of the page would stay clear for its buttons to stand over it. */
+  low: false,
 }));
 const { Drawn, Pressed, flat } = vi.hoisted(() => {
   interface DrawnProps {
@@ -57,6 +60,8 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
     accessibilityRole?: string;
     accessibilityElementsHidden?: boolean;
     accessibilityState?: { checked?: boolean; selected?: boolean };
+    accessibilityValue?: { text?: string };
+    described?: string;
   }
   const flat = (style: unknown): Record<string, unknown> =>
     Array.isArray(style)
@@ -128,6 +133,7 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
       onMouseUp={rest.onPressOut}
       onClick={rest.onPress}
       aria-label={rest.accessibilityLabel}
+      aria-valuetext={rest.described ?? rest.accessibilityValue?.text}
       aria-checked={rest.accessibilityState?.checked}
       aria-selected={rest.accessibilityState?.selected}
     >
@@ -229,6 +235,7 @@ vi.mock('../../components/settingsShell.ts', () => ({
 vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(1),
 }));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
 vi.mock('../../layout/useLayout.ts', () => ({ useSideListWidth: () => 330 }));
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
@@ -260,6 +267,10 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useMarkSize: (size: number) => size,
   useStacked: () => false,
   useTextScale: () => 1,
+}));
+vi.mock('../overviewStages/overviewStagesFit.ts', async (actual) => ({
+  ...(await actual<typeof OverviewFit>()),
+  lineIsHeld: () => !device.low,
 }));
 vi.mock('../writeToGuests/WriteEvent.tsx', () => ({ EventLine: () => null }));
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
@@ -406,6 +417,7 @@ beforeEach(() => {
     said: [],
     focus: [],
     told: [],
+    low: false,
   });
   host = document.createElement('div');
   document.body.append(host);
@@ -697,17 +709,18 @@ describe('the review of a resend', () => {
       }));
 
   const measured = () =>
-    [...there(`${REVIEW}.card`).querySelectorAll('[data-unheard="true"]')].map(
-      (one) => one.textContent,
-    );
+    [...there(`${REVIEW}.card`).querySelectorAll('[data-unheard="true"]')]
+      .filter((one) => one.parentElement?.closest('[data-unheard="true"]') == null)
+      .filter((one) => (one as HTMLElement).dataset.testid !== `${REVIEW}.held`)
+      .map((one) => one.textContent);
 
   it.each(['resend', 'resend-long-name'] as const)(
     'keeps Send where it is in %s whichever channels are ticked',
     async (state) => {
-      device.seen = 5000;
+      Object.assign(device, { seen: 5000, low: true });
       open(state);
       const at = rooms().map(({ least }) => least);
-      expect(at).toHaveLength(2);
+      expect(at).toHaveLength(3);
       for (const channel of ['sms', 'whatsapp', 'email', 'sms', 'whatsapp', 'sms']) {
         if (!(there(by(channel)) as HTMLButtonElement).disabled) press(by(channel));
         await wait(COUNTED_MS);
@@ -742,7 +755,7 @@ describe('the review of a resend', () => {
   )(
     'has room from the start for what the last check leaves in %s, in %s, after %s',
     async (state, language, first) => {
-      device.seen = 5000;
+      Object.assign(device, { seen: 5000, low: true });
       open(state, 'phone', language);
       const at = rooms().map(({ least }) => least);
       const taken = measured();
@@ -764,7 +777,7 @@ describe('the review of a resend', () => {
 
   it('keeps no room where the card would be taller than what is in sight', async () => {
     const least = () => rooms().map((one) => one.least);
-    device.seen = 5000;
+    Object.assign(device, { seen: 5000, low: true });
     open('resend-both-change');
     const kept = least();
     device.seen = 300;
@@ -775,8 +788,8 @@ describe('the review of a resend', () => {
 
     expect(kept.every((one) => one > 0)).toBe(true);
     expect([fits, least()]).toEqual([
-      [0, 0],
-      [0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
     ]);
   });
 
@@ -983,7 +996,7 @@ describe('the review of a resend', () => {
       expect(device.said).toEqual(['Nothing was sent. No guests can receive this message.']);
       expect(words(NOTICE)).toBe(device.said[0]);
       expect(words(`${REVIEW}.chosen`)).toBe('Selected channels: Email and SMS');
-      expect([...card.querySelectorAll('button')]).toEqual([change]);
+      expect([...card.querySelectorAll('button'), find(SEND)]).toEqual([null]);
       expect(change.title).toMatch(/^Add an email address .+ Use ‘Change it’ to return/u);
       expect(device.focus).toEqual([]);
       await wait(device.saysFor);
@@ -1033,6 +1046,7 @@ describe('the review of a resend', () => {
   });
 
   it('goes up by the height of the notice, and back down as that goes', async () => {
+    device.low = true;
     device.places[`${REVIEW}.lift`] = { y: 210, height: 39 };
     open('resend-people-change');
     press(SEND);
@@ -1046,7 +1060,7 @@ describe('the review of a resend', () => {
   });
 
   it('goes up again once the page is long enough to', () => {
-    device.pageTall = 742;
+    Object.assign(device, { pageTall: 742, low: true });
     device.places[`${REVIEW}.lift`] = { y: 210, height: 39 };
     open('resend-cost-changed');
     const short = device.scrolls.length;
@@ -1064,6 +1078,102 @@ describe('the review of a resend', () => {
     await wait(SAVED_MS);
 
     expect(device.scrolls).toEqual([400 + 60 - 110 - 8]);
+  });
+
+  it.each(['phone', 'landscape', 'portrait'] as const)(
+    'has the charge, Send and Change it over the page, where nothing the card says moves them (%s)',
+    async (layout) => {
+      open('resend-both-change', layout);
+      const bar = () =>
+        ['charge', 'send', 'change'].map((one) => find(`${REVIEW}.${one}`)?.textContent);
+      const card = there(`${REVIEW}.card`);
+      expect(bar()).toEqual(['Text cost: 1 credit', 'Send to 2 people', 'Change it']);
+      expect(card.contains(there(SEND))).toBe(false);
+      expect(words(`${REVIEW}.card`)).not.toContain('Texts use');
+      press(SEND);
+      await wait(SAVED_MS);
+
+      expect(bar()).toEqual(['Text cost: 2 credits', 'Send to 2 people', 'Change it']);
+      expect(words(`${REVIEW}.card`)).toContain('Texts use 2 credits (was 1).');
+      expect([rooms(), device.scrolls]).toEqual([[], []]);
+    },
+  );
+
+  it('goes back up to a notice that came above what is in sight, and stays put for one in sight', async () => {
+    device.offset = 200;
+    device.places[`${REVIEW}.lift`] = { y: 60, height: 39 };
+    open('resend-people-change');
+    press(SEND);
+    await wait(SAVED_MS);
+    expect(device.scrolls).toEqual([200 + 60 - 110 - 8]);
+  });
+
+  it('ends the card with them where too little of the page would stay clear', () => {
+    device.low = true;
+    open('resend');
+    const card = there(`${REVIEW}.card`);
+
+    expect([SEND, `${REVIEW}.change`].map((one) => card.contains(there(one)))).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it('puts the way to a resend after the list’s last row there, before When it goes', () => {
+    const places = () => {
+      const way = there(`${RECEIPT}.resend`);
+      const page = there(RECEIPT);
+
+      return [page.contains(way), (page.textContent ?? '').indexOf('Review resend options')];
+    };
+    open('who-several');
+    expect(places()).toEqual([false, -1]);
+    device.low = true;
+    open('who-written');
+    open('who-several');
+    const [inside, at = -1] = places() as [boolean, number];
+
+    expect(inside).toBe(true);
+    expect(at).toBeGreaterThan(there(RECEIPT).textContent?.lastIndexOf('André Moreau') ?? 0);
+    expect(at).toBeLessThan(there(RECEIPT).textContent?.lastIndexOf('When it goes') ?? 0);
+  });
+
+  it('keeps a channel nobody is told without, says why by its value, and takes focus', async () => {
+    open('resend-email-alone');
+    const why = 'Keep Email selected to reach this guest. To switch, select SMS first.';
+    const email = there(by('email')) as HTMLButtonElement;
+    expect([email.disabled, email.getAttribute('aria-valuetext')]).toEqual([false, why]);
+    expect(there(`${REVIEW}.held`).dataset.unheard).toBe('true');
+    press(by('email'));
+    await wait(COUNTED_MS);
+    expect([email.ariaChecked, device.said]).toEqual(['true', []]);
+    press(by('sms'));
+    await wait(COUNTED_MS);
+
+    expect([email.getAttribute('aria-valuetext'), find(`${REVIEW}.held`)]).toEqual([null, null]);
+    press(by('email'));
+    await wait(COUNTED_MS);
+    expect(email.ariaChecked).toBe('false');
+  });
+
+  it('says with Send whom it goes to, that it cannot be undone and the charge', () => {
+    open('resend-one-guest');
+
+    expect(there(SEND).getAttribute('aria-valuetext')).toBe(
+      'To Alhaji Musa Bello. Sending to 1 person cannot be undone. Text cost: 1 credit'.replace(
+        'To ',
+        'To\u00a0',
+      ),
+    );
+  });
+
+  it('refuses the rest of a double tap on the way in, which Send has taken the place of', async () => {
+    open('who-several');
+    press(`${RECEIPT}.resend`);
+    await wait(100);
+    tap(SEND);
+    await wait(SAVED_MS);
+    expect([find(REVIEW) != null, device.said]).toEqual([true, []]);
   });
 
   it('gives the rest of the names on See all, and goes back with nothing sent', () => {

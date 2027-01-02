@@ -137,6 +137,11 @@ export const BOARD_OF = {
   'resend-counted': '299',
   'resend-lists': '300',
   'resend-five': '303',
+  'resend-one-guest': '365',
+  'resend-email-alone': '366',
+  'resend-sms-alone': '375',
+  'resend-email-two': '377',
+  'resend-no-credits': '378',
   'who-refuses': null,
   'resend-people-change': null,
   'resend-cost-changes': null,
@@ -144,6 +149,8 @@ export const BOARD_OF = {
   'resend-nobody-left': null,
   'resend-two-change': null,
   'resend-other-channel': null,
+  'resend-same-count': null,
+  'resend-unbroken-name': null,
 } as const;
 
 /** Boards drawn again since, for the two upright layouts or, in a draft, for an iPad. */
@@ -161,7 +168,29 @@ export const ALSO_ON: Readonly<Partial<Record<keyof typeof BOARD_OF, readonly st
   'who-all': ['245', '247'],
   'who-address-added': ['258', '259', '277'],
   'who-written': ['249', '250'],
+  'who-several': ['327', '350', '351'],
+  resend: ['325', '326', '354', '359', '361', '367', '370'],
+  'resend-people-changed': ['320'],
+  'resend-cost-changed': ['321'],
+  'resend-both-changed': [
+    '322',
+    '323',
+    '355',
+    '356',
+    '358',
+    '360',
+    '362',
+    '363',
+    '368',
+    '371',
+    '373',
+  ],
+  'resend-nobody': ['328', '329', '352', '357', '369', '372'],
   'resend-counted': ['304'],
+  'resend-lists': ['330'],
+  'resend-one-guest': ['376'],
+  'resend-email-alone': ['379', '380', '381', '382'],
+  'resend-email-two': ['383', '384', '394', '395', '396'],
 };
 
 /** What is drawn on Event forms' boards (sc-190515), not on these. */
@@ -410,10 +439,37 @@ const severalLeft = (texted: string, also?: string): Told => ({
 const SEVERAL_LEFT = severalLeft(ALHAJI);
 const FIVE_LEFT = severalLeft(ALHAJI, AMAKA);
 
+/** One guest missed by email and one by SMS, and two with neither, where nobody takes WhatsApp: `reached` got it after all, and `added` has an email address since. */
+const oneEach = ({
+  reached,
+  added,
+  name,
+}: { reached?: string; added?: string; name?: string } = {}): Told => {
+  const several = severalLeft(ALHAJI);
+  const { [reached ?? '']: _, ...missed } = several.before?.missed ?? {};
+
+  return {
+    ...several,
+    who: {
+      ...several.who,
+      [ALHAJI]: {
+        standing: 'coming',
+        email: null,
+        mobile: true,
+        ...(name != null && { name }),
+      },
+      ...(added != null && { [added]: { email: 'guest@example.com', mobile: false } }),
+    },
+    before: { ...several.before, missed },
+  };
+};
+/** As long a name as a guest list takes with nowhere to break it. */
+const UNBROKEN_NAME = 'Oluwadamilolaoluwakemioluwatobilobaoluwaseyifun';
 const PEOPLE_CHANGE: Meanwhile = {
   changes: { [ABIODUN]: { email: 'abiodun.salako@example.com' } },
   confirms: [ADAORA],
 };
+
 const COST_CHANGES: Meanwhile = { changes: { [ADAORA]: { mobile: true } } };
 const BOTH_CHANGE: Meanwhile = {
   changes: { [ABIODUN]: { email: 'abiodun.salako@example.com', mobile: true } },
@@ -705,6 +761,11 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'resend-lists': () =>
     resend(FIVE_LEFT, { checked: true, lists: true }, { meanwhile: THREE_CONFIRMED }),
   'resend-five': () => resend(FIVE_LEFT, {}, { meanwhile: THREE_CONFIRMED }),
+  'resend-one-guest': () => resend(oneEach({ reached: ADAORA })),
+  'resend-email-alone': () => resend(oneEach(), { by: ['email'] }),
+  'resend-sms-alone': () => resend(oneEach(), { by: ['sms'] }),
+  'resend-email-two': () => resend(oneEach({ added: ABIODUN }), { by: ['email'] }),
+  'resend-no-credits': () => resend(oneEach({ reached: ALHAJI, added: ABIODUN })),
   'who-refuses': () => who(ADDED_SINCE, { offers: ABIODUN }, { place: 'guest', losesSend: true }),
   'resend-people-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: PEOPLE_CHANGE }),
   'resend-cost-changes': () => resend(SEVERAL_LEFT, {}, { meanwhile: COST_CHANGES }),
@@ -713,4 +774,6 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'resend-two-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: TWO_EACH }),
   'resend-other-channel': () =>
     resend(SEVERAL_LEFT, { by: ['email'], checked: true }, { meanwhile: { confirms: [ADAORA] } }),
+  'resend-same-count': () => resend(oneEach(), { by: ['email'] }, { meanwhile: PEOPLE_CHANGE }),
+  'resend-unbroken-name': () => resend(oneEach({ reached: ADAORA, name: UNBROKEN_NAME })),
 };

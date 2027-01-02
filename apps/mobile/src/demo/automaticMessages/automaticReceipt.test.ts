@@ -3,8 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { startFlow } from './automaticFlow.ts';
 import { inboxOf } from './automaticInbox.ts';
 import { beforeSent } from './automaticPaid.ts';
-import { audienceOf, canBeTold, foundBetween, sentOf, withOutcome } from './automaticReceipt.ts';
 import {
+  audienceOf,
+  canBeTold,
+  foundBetween,
+  heldIn,
+  sentOf,
+  withOutcome,
+} from './automaticReceipt.ts';
+import {
+  chargeFit,
+  chargeParts,
   formsOf,
   foundWords,
   guestLists,
@@ -17,6 +26,7 @@ import { STARTS, STATE_KEYS, type StateKey } from './automaticStates.ts';
 import { type WhoPage, whoPageOf } from './automaticWho.ts';
 import { type Language, speechIn, story } from './automaticWords.ts';
 
+const plain = (words: string | null) => words?.replaceAll('\u00a0', ' ') ?? null;
 const LANGUAGES: readonly Language[] = ['en', 'es', 'fr', 'pt'];
 const WHO_STATES = STATE_KEYS.filter((key) => STARTS[key]().who != null);
 
@@ -191,25 +201,29 @@ describe('the review of a resend', () => {
 
   it('says who gets it, who still cannot, and what it takes', () => {
     const says = (by: readonly ('email' | 'sms' | 'whatsapp')[]) => {
-      const { title, unsure, left, cost, send } = resendWords(
+      const { title, free, unsure, left, cost, charge, send } = resendWords(
         speechIn('en'),
         reviewOf(setup, by),
         null,
+        null,
       );
 
-      return [title, unsure, left?.head, left?.names, cost, send];
+      return [title, plain(free), unsure, left?.head, left?.names, cost, charge, send];
     };
 
     expect(says(['email', 'sms'])).toEqual([
       'Sending to 2 people cannot be undone.',
+      null,
       'Includes 2 guests whose delivery was not confirmed. They may already have this message.',
       'Still can’t be told · 2',
       ['Abiodun Salako · No email or phone', 'André Moreau · No email or phone'],
-      ['Texts use 1 credit.', 'Credits after sending: 5.'],
+      { uses: 'Texts use 1 credit.', changed: false, rest: ['Credits after sending: 5.'] },
+      'Text cost: 1 credit',
       'Send to 2 people',
     ]);
     expect(says(['email'])).toEqual([
       'Sending to 1 person cannot be undone.',
+      'Email uses no credits.',
       'Includes one guest whose delivery was not confirmed. They may already have this message.',
       'Still can’t be told · 3',
       [
@@ -217,7 +231,8 @@ describe('the review of a resend', () => {
         'Abiodun Salako · No email or phone',
         'André Moreau · No email or phone',
       ],
-      ['Email uses no credits.'],
+      { uses: null, changed: false, rest: [] },
+      null,
       'Send to 1 person',
     ]);
     expect(reviewOf(setup, ['whatsapp'])).toMatchObject({
@@ -248,14 +263,14 @@ describe('the review of a resend', () => {
       const speech = speechIn(one);
       const now = { ...reviewOf(setup, ['email', 'sms']), uses: 2, after: 4 };
       const found = { added: ['Alhaji Musa Bello'], removed: ['Abiodun Salako'], was: 1 };
-      const { people, cost } = resendWords(speech, now, found);
+      const { people, cost } = resendWords(speech, now, found, null);
 
       expect([
         foundWords(speech.t, now, { ...found, was: null }),
         foundWords(speech.t, now, { added: [], removed: [], was: 1 }),
         foundWords(speech.t, now, found),
-        ...people,
-        cost[0],
+        ...people.map(plain),
+        cost.uses,
       ]).toEqual(SETTLED[one]);
     },
   );
@@ -263,13 +278,13 @@ describe('the review of a resend', () => {
   it.each(LANGUAGES)('says that nobody is left as it was settled, in %s', (one) => {
     const speech = speechIn(one);
     const { says, found } = checkedIn('resend-nobody');
-    const { title, guidance, channels, left } = nobodyWords(speech, says);
+    const { title, guidance, leads, channels, left } = nobodyWords(speech, says);
 
     expect([
       foundWords(speech.t, says, found),
       foundWords(speech.t, says, { ...found, was: 1 }),
       title,
-      guidance,
+      `${guidance} ${leads}`,
       channels,
     ]).toEqual([NOBODY[one][0], ...NOBODY[one]]);
     expect(left?.names).toHaveLength(2);
@@ -277,9 +292,9 @@ describe('the review of a resend', () => {
 
   it('names two and two at the most, the new ones marked', () => {
     const { says, found } = checkedIn('resend-two-each');
-    const { people, counted, left, cost, send } = resendWords(speechIn('en'), says, found);
+    const { people, counted, left, cost, send } = resendWords(speechIn('en'), says, found, null);
 
-    expect([people, counted, left, cost, send]).toEqual([
+    expect([people.map(plain), counted, left, cost, send]).toEqual([
       [
         'To Abiodun Salako (new) and André Moreau (new)',
         'Adaora Nnamdi is no longer included.',
@@ -287,17 +302,21 @@ describe('the review of a resend', () => {
       ],
       false,
       null,
-      ['Texts use 2 credits (was 1).', 'Credits after sending: 4.'],
+      {
+        uses: 'Texts use 2 credits (was 1).',
+        changed: true,
+        rest: ['Credits after sending: 4.'],
+      },
       'Send to 2 people',
     ]);
   });
 
   it.each(LANGUAGES)('counts three groups where one has three, in %s', (one) => {
     const { says, found } = checkedIn('resend-counted');
-    const { people, counted, left, cost } = resendWords(speechIn(one), says, found);
+    const { people, counted, left, cost } = resendWords(speechIn(one), says, found, null);
 
     expect([people, counted, left?.names.length]).toEqual([COUNTED[one], true, 1]);
-    expect(cost).toHaveLength(2);
+    expect([cost.changed, cost.rest]).toEqual([false, []]);
   });
 
   it('counts where either group has three, and never where only the cost changed', () => {
@@ -309,6 +328,7 @@ describe('the review of a resend', () => {
         speechIn('en'),
         { ...says, people: Array.from({ length: to }, () => someone) },
         { added: Array(added).fill('New'), removed: Array(removed).fill('Gone'), was: found.was },
+        null,
       ).counted;
 
     expect([
@@ -364,11 +384,11 @@ describe('the review of a resend', () => {
         ),
       };
       const found = foundBetween(was, now);
-      const { unsure, cost, people } = resendWords(speech, now, found);
+      const { unsure, cost, people } = resendWords(speech, now, found, null);
       const kept = formsOf(speech, 'before', opened).filter(
         (form) =>
           form.unsure === unsure &&
-          form.cost[0] === cost[0] &&
+          form.cost.uses === cost.uses &&
           form.people.length === people.length,
       );
 
@@ -382,9 +402,14 @@ describe('the review of a resend', () => {
   );
 
   it('marks nobody and gives no earlier cost before anything has changed', () => {
-    const { people, cost } = resendWords(speechIn('en'), reviewOf(setup, ['email', 'sms']), null);
+    const { people, cost } = resendWords(
+      speechIn('en'),
+      reviewOf(setup, ['email', 'sms']),
+      null,
+      null,
+    );
 
-    expect([people, cost[0]]).toEqual([[], 'Texts use 1 credit.']);
+    expect([people, cost.uses]).toEqual([[], 'Texts use 1 credit.']);
   });
 
   it('tells nobody by an address that bounced until it is changed', () => {
@@ -480,6 +505,113 @@ const COUNTED: Readonly<Record<Language, readonly string[]>> = {
   fr: ['1 destinataire', '1 invité ajouté', '3 invités retirés'],
   pt: ['1 destinatário', '1 convidado acrescentado', '3 convidados retirados'],
 };
+
+describe('a channel that stays ticked', () => {
+  const wordsOf = (key: StateKey, language: Language = 'en') => {
+    const { setup, who } = STARTS[key]();
+    const sent = sentOf(setup, 'before');
+    if (sent == null) throw new Error('nothing has gone');
+    const says = reviewOf(setup, who?.resend?.by ?? ['email', 'sms']);
+
+    return resendWords(speechIn(language), says, null, heldIn(setup, sent, says));
+  };
+
+  it.each([
+    ['resend', null],
+    ['resend-one-guest', 'Keep SMS selected to reach this guest.'],
+    ['resend-sms-alone', 'Keep SMS selected to reach this guest. To switch, select Email first.'],
+    ['resend-email-alone', 'Keep Email selected to reach this guest. To switch, select SMS first.'],
+    ['resend-email-two', 'Keep Email selected to reach these guests. To switch, select SMS first.'],
+    ['resend-no-credits', 'Keep Email selected to reach these guests.'],
+    [
+      'resend-by-email',
+      'Keep Email selected to reach this guest. To switch, select another channel first.',
+    ],
+  ] as const)('says why in %s', (key, said) => {
+    expect(wordsOf(key).held?.said ?? null).toBe(said);
+  });
+
+  it.each([
+    ['en', 'Keep Email selected to reach this guest. To switch, select SMS first.'],
+    [
+      'es',
+      'Mantenga «Correo electrónico» para contactar con este invitado. Para cambiar, elija antes «SMS».',
+    ],
+    ['fr', 'Gardez « E-mail » pour joindre cet invité. Pour changer, choisissez d’abord « SMS ».'],
+    [
+      'pt',
+      'Mantenha «E-mail» para contactar este convidado. Para mudar, selecione primeiro «SMS».',
+    ],
+  ] as const)('says it as it was settled, in %s', (language, said) => {
+    expect(plain(wordsOf('resend-email-alone', language).held?.said ?? null)).toBe(said);
+  });
+
+  it('says what a send takes: a charge, none by email, and none by a text that tells nobody', () => {
+    const says = (key: StateKey) => {
+      const { free, charge, described } = wordsOf(key);
+
+      return [plain(free), charge, plain(described)];
+    };
+
+    expect(says('resend-one-guest')).toEqual([
+      null,
+      'Text cost: 1 credit',
+      'To Alhaji Musa Bello. Sending to 1 person cannot be undone. Text cost: 1 credit',
+    ]);
+    expect(says('resend-email-two')).toEqual([
+      'Email uses no credits.',
+      null,
+      'Sending to 2 people cannot be undone',
+    ]);
+    expect(says('resend-no-credits')).toEqual([
+      'No credits will be used.',
+      null,
+      'Sending to 2 people cannot be undone. No credits will be used',
+    ]);
+  });
+});
+
+describe('the charge at the largest text', () => {
+  const chargeOf = (language: Language, count: number) =>
+    chargeParts(story(speechIn(language).t, 'charge', { count }));
+
+  it.each([
+    ['en', 'Text cost:', '1,250', 'credits'],
+    ['es', 'Coste SMS:', '1250', 'créditos'],
+    ['fr', 'Coût SMS :', '1 250', 'crédits'],
+    ['pt', 'Custo SMS:', '1250', 'créditos'],
+  ] as const)(
+    'comes apart into its label, its amount and its unit, in %s',
+    (language, ...parts) => {
+      const { label, amount, unit } = chargeOf(language, 1250);
+
+      expect([label, amount, unit].map((one) => one.replaceAll(/[\u00a0\u202f]/gu, ' '))).toEqual(
+        parts,
+      );
+    },
+  );
+
+  it('keeps five digits whole, and a sentence that is no charge', () => {
+    expect(chargeOf('es', 12_500)).toEqual({
+      label: 'Coste SMS:',
+      amount: '12.500',
+      unit: 'créditos',
+    });
+    expect(chargeParts('WhatsApp uses 1 credit.')).toEqual({
+      label: '',
+      amount: '',
+      unit: 'WhatsApp uses 1 credit.',
+    });
+  });
+
+  it.each([
+    [300, 'whole'],
+    [304, 'closer'],
+    [320, 'apart'],
+  ] as const)('puts an amount and unit %i wide in a room of 300: %s', (wide, fit) => {
+    expect(chargeFit({ wide, room: 300, size: 43, letters: 15 })).toBe(fit);
+  });
+});
 
 describe('the one line of a message’s head, once a notice has taken the page up', () => {
   it.each([

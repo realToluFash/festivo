@@ -21,17 +21,25 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useLayerScroll } from '../layerHooks.ts';
 import { Measured } from '../../components/Measured.tsx';
-import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
-import { FootScroll } from '../phoneFoot.tsx';
-import { EventLine } from '../writeToGuests/WriteEvent.tsx';
-import { useFoot } from '../writeToGuests/WriteFrame.tsx';
-import { LinkButton, WideButton } from '../writeToGuests/WriteParts.tsx';
-import { ChannelChip } from '../writeToGuests/ChannelChip.tsx';
-import { CHANNELS } from '../writeToGuests/writeRules.ts';
-import type { Act } from './automaticFlow.ts';
-import { channelWords } from './automaticLines.ts';
-import { type Hold, INK2 } from './AutomaticParts.tsx';
+import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import {
+  AtFirstLine,
+  Words,
+  useMarkSize,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
+import { FootScroll, useEndsOver } from '../phoneFoot.tsx';
+import { EventLine } from '../writeToGuests/WriteEvent.tsx';
+import { LinkButton } from '../writeToGuests/WriteParts.tsx';
+import { ChannelChip } from '../writeToGuests/ChannelChip.tsx';
+import { unbroken } from '../writeToGuests/writeLines.ts';
+import { CHANNELS } from '../writeToGuests/writeRules.ts';
+import { channelWords, nameOf } from './automaticLines.ts';
+import { type Hold, INK2, marksOver } from './AutomaticParts.tsx';
+import { CARD_MOST, ResendEnd } from './AutomaticResendBar.tsx';
+import {
+  type HeldWords,
   type LeftWords,
   type ResendWords,
   formsOf,
@@ -40,21 +48,25 @@ import {
   nobodyWords,
   resendWords,
 } from './automaticResend.ts';
-import { onPageOnly, sentOf } from './automaticReceipt.ts';
+import { heldIn, onPageOnly, sentOf } from './automaticReceipt.ts';
 import type { Setup } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { story } from './automaticWords.ts';
 import type { WhoPage } from './automaticWho.ts';
-import { type Resend, type Who, canBeChosen, isHeld } from './automaticWhoFlow.ts';
-import { ON_ITS_WAY, Refused } from './AutomaticWhoGuest.tsx';
+import { type Resend, type Who, canBeChosen } from './automaticWhoFlow.ts';
+import type { WhoFoot } from './AutomaticWhoFoot.tsx';
+import { Refused } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
-import { usePressedOn } from './usePressedOn.ts';
+import type { ReviewGuard } from './useReviewGuard.ts';
 
 const GAP = 10;
 const PAD = 14;
 const EDGE = 2;
 /** Names given of those who still cannot be told, before See all. */
 const LEFT_NAMED = 2;
+const INSET = { over: 8 - EDGE };
+/** What is over a charge's label where the page ends on it. */
+const LABEL_KEPT = 6;
 
 /** The app's own review of a resend: over it how many were missed, in it who gets it, who still cannot, and the cost. */
 export function ResendReview({
@@ -62,20 +74,20 @@ export function ResendReview({
   who,
   page,
   setup,
-  act,
   hold,
+  foot: { room, stands, tabs, guard, onSeen },
 }: {
   resend: Resend;
   who: Who;
   page: WhoPage;
   setup: Setup;
-  act: (one: Act) => void;
   hold: Hold;
+  foot: WhoFoot;
 }) {
   const speech = useWords();
   const { t } = speech;
   const phone = useShellLayout() === 'phone';
-  const foot = useFoot();
+  const endsOver = useEndsOver();
   const inset = useWhoInset(0);
   const { says, found } = resend;
   const scroll = useRef<ScrollViewInstance>(null);
@@ -88,12 +100,15 @@ export function ResendReview({
       setLine(lineLeft(y - headAt.current.y, headAt.current.height, scale));
     },
   });
-  const { by, notice, onNotice, onTall } = useLift(scroll, body.offset, found != null);
+  const { by, notice, onNotice, onTall } = useLift(scroll, body.offset, found != null, !stands);
+  const [end, setEnd] = useState<number | null>(null);
+  const foot = end == null ? room : endRoom({ seen: seen + endsOver, end, room, tabs });
 
   return (
     <FootScroll
       ref={scroll}
       foot={foot}
+      whole
       style={styles.grow}
       contentContainerStyle={inset}
       showsVerticalScrollIndicator={false}
@@ -105,6 +120,7 @@ export function ResendReview({
       }}
       onLayout={({ nativeEvent }) => {
         setSeen(nativeEvent.layout.height);
+        onSeen(nativeEvent.layout.height + endsOver);
         onTall('seen', nativeEvent.layout.height);
         body.laidOut();
         body.resized();
@@ -152,9 +168,12 @@ export function ResendReview({
             resend={resend}
             who={who}
             setup={setup}
-            act={act}
+            named={who.receipt === 'before' ? nameOf(t, 'before') : page.title}
+            guard={guard}
+            stands={stands}
             hold={hold}
             usable={seen === 0 ? Infinity : seen - foot - inset.paddingTop}
+            onEnd={setEnd}
           />
         </View>
       </ScreenScroll.Provider>
@@ -162,11 +181,12 @@ export function ResendReview({
   );
 }
 
-/** Takes the page up by as much as the notice over the card needs, and down as it goes, so that the card stays where it was: but no further than the notice itself, which larger text may have above what is in sight. */
+/** Brings the start of the notice over the card into sight where it is above that. Where the card's own end has its buttons it also `lifts` the page by as much as the notice needs, and both ways the page goes down again as it leaves, so that what is pressed stays where it was. */
 function useLift(
   scroll: RefObject<ScrollViewInstance | null>,
   offset: RefObject<number>,
   noticed: boolean,
+  lifts: boolean,
 ) {
   const notice = useRef<ViewInstance>(null);
   const taken = useRef(0);
@@ -174,7 +194,7 @@ function useLift(
   const goes = useRef<number | null>(null);
   const tall = useRef({ page: 0, seen: 0 });
   const [high, setHigh] = useState(0);
-  const by = noticed ? high : 0;
+  const shown = noticed ? high : 0;
   const go = () => {
     const y = goes.current;
     if (y == null) return;
@@ -189,24 +209,24 @@ function useLift(
       });
   }, [noticed]);
   useLayoutEffect(() => {
-    const down = by - taken.current;
+    const down = shown - taken.current;
     if (down === 0) return;
-    taken.current = by;
+    taken.current = shown;
     const from = goes.current ?? offset.current;
     const goTo = (most: number) => {
-      goes.current = Math.max(0, from + Math.min(down, most));
+      goes.current = Math.max(0, from + Math.min(lifts ? down : Math.min(down, 0), most));
       go();
     };
-    if (by === 0) goTo(down);
+    if (shown === 0) goTo(down);
     else
       (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_left, top) =>
         notice.current?.measureInWindow((_x, y) => goTo(y - top - LINE_KEPT)),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [by]);
+  }, [shown]);
 
   return {
-    by,
+    by: lifts ? shown : 0,
     notice,
     onNotice: ({ nativeEvent }: LayoutChangeEvent) => setHigh(nativeEvent.layout.height + GAP),
     onTall: (part: 'page' | 'seen', height: number) => {
@@ -269,37 +289,58 @@ function Review({
   resend,
   who,
   setup,
-  act,
+  named,
+  guard,
+  stands,
   hold,
   usable,
+  onEnd,
 }: {
   resend: Resend;
   who: Who;
   setup: Setup;
-  act: (one: Act) => void;
+  /** The message, as its first line. */
+  named: string;
+  guard: ReviewGuard;
+  stands: boolean;
   hold: Hold;
   usable: number;
+  /** Told how tall the card's end is, from a charge of three lines down, or null where it has none. */
+  onEnd: (tall: number | null) => void;
 }) {
   const speech = useWords();
   const { t } = speech;
-  const { opened, says, found, ticked, waits, saying, namesAll } = resend;
+  const over = marksOver(useTextScale());
+  const { opened, says, found, ticked, waits, namesAll } = resend;
   const { receipt } = who;
-  const nobody = says.people.length === 0 ? nobodyWords(speech, says) : null;
-  const words = resendWords(speech, says, found);
-  const forms = useMemo(() => formsOf(speech, receipt, opened), [speech, receipt, opened]);
-  const { keeps, part, onPart } = useKept(usable);
   const sent = sentOf(setup, receipt);
-  const checking = waits?.for === 'check';
-  const { touches, pressedOn, aimed } = usePressedOn(checking ? null : saying, found != null);
-  /** A check's notice moves every control of the card. A count, which comes after each channel, moves none. */
-  const meant = (one: Act) => () => {
-    if (found == null ? aimed() : pressedOn() === saying) act(one);
+  const nobody = says.people.length === 0 ? nobodyWords(speech, says) : null;
+  const held = sent == null ? null : heldIn(setup, sent, says);
+  const words = resendWords(speech, says, found, held);
+  const forms = useMemo(
+    () => (stands ? [] : formsOf(speech, receipt, opened)),
+    [stands, speech, receipt, opened],
+  );
+  const { keeps, part, onPart } = useKept(stands ? 0 : usable);
+  const ending = useRef({ tall: 0, wraps: false });
+  const tellEnd = (now: Partial<typeof ending.current>) => {
+    ending.current = { ...ending.current, ...now };
+    onEnd(ending.current.wraps ? ending.current.tall + (over ? INSET.over : PAD) + EDGE : null);
   };
-  const send = () => act({ do: 'who', act: { do: 'sendAll', saying: pressedOn() } });
+  const { meant } = guard;
   const onAll = meant({ do: 'who', act: { do: 'namesAll' } });
 
   return (
-    <View style={styles.card} testID="demo.automatic.resend.card" {...touches}>
+    <View
+      style={[styles.card, over && styles.cardOver]}
+      testID="demo.automatic.resend.card"
+      {...guard.touches}
+    >
+      <View onLayout={onPart('named')}>
+        <Words size={13} line={1.3} weight="semibold" ink={INK2} accessible>
+          {named}
+        </Words>
+      </View>
       {nobody != null ? (
         <>
           <Words
@@ -329,6 +370,17 @@ function Review({
               </Words>
             )}
           </Room>
+          {(words.people.length > 0 || keeps) && (
+            <Room forms={forms} keeps={keeps} onHigh={part.people}>
+              {(form) => (
+                <People
+                  words={form ?? words}
+                  onLists={meant({ do: 'lists' })}
+                  lists={form == null ? hold('who.lists') : null}
+                />
+              )}
+            </Room>
+          )}
           <View onLayout={onPart('already')}>
             <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
               {t(
@@ -356,10 +408,13 @@ function Review({
           {CHANNELS.map((channel) => (
             <ChannelChip
               key={channel}
-              word={channelWords(t, channel)}
+              word={unbroken(channelWords(t, channel))}
+              spoken={channelWords(t, channel)}
               on={ticked.includes(channel)}
               alone
-              disabled={checking || isHeld(setup, who, channel)}
+              over={over}
+              reason={held?.channel === channel ? words.held?.said : undefined}
+              disabled={waits?.for === 'check'}
               onPress={meant({ do: 'who', act: { do: 'tick', channel } })}
               testID={`demo.automatic.resend.by.${channel}`}
             />
@@ -374,79 +429,89 @@ function Review({
             <Explains
               words={form ?? words}
               all={form == null && namesAll}
+              charged={stands}
               onAll={onAll}
-              onLists={meant({ do: 'lists' })}
-              lists={form == null ? hold('who.lists') : null}
             />
           )}
         </Room>
       )}
-      <View style={styles.actions} onLayout={onPart('actions')}>
-        {nobody == null && (
-          <WideButton
-            label={words.send}
-            kind="main"
-            glyph="plane"
-            tall
-            dim={checking ? ON_ITS_WAY : undefined}
-            onPress={send}
-            testID="demo.automatic.resend.send"
-          />
-        )}
-        <LinkButton
-          label={t('eventMessages.changeIt')}
-          hint={nobody?.guidance}
-          onPress={meant({ do: 'who', act: { do: 'resendBack' } })}
-          testID="demo.automatic.resend.change"
+      {nobody != null && (
+        <Words size={14} line={1.45} weight="medium" ink={INK2} accessible>
+          {nobody.leads}
+        </Words>
+      )}
+      {!stands && (
+        <ResendEnd
+          resend={resend}
+          words={words}
+          guard={guard}
+          again={!keeps}
+          onLayout={(event) => {
+            onPart('actions')(event);
+            tellEnd({ tall: event.nativeEvent.layout.height });
+          }}
+          onWraps={(wraps) => tellEnd({ wraps })}
         />
+      )}
+    </View>
+  );
+}
+
+function People({
+  words: { people, counted },
+  onLists,
+  lists,
+}: {
+  words: ResendWords;
+  onLists: () => void;
+  lists: Ref<ViewInstance>;
+}) {
+  const { t } = useWords();
+  if (people.length === 0) return null;
+
+  return (
+    <View style={counted && styles.counted}>
+      <View style={styles.most} testID="demo.automatic.resend.people">
+        {people.map((one) => (
+          <Words key={one} size={13.5} line={1.33} weight="semibold" figures={counted} accessible>
+            {one}
+          </Words>
+        ))}
       </View>
+      {counted && (
+        <LinkButton
+          ref={lists}
+          label={story(t, 'viewLists')}
+          onPress={onLists}
+          style={styles.toLists}
+          testID="demo.automatic.resend.lists"
+        />
+      )}
     </View>
   );
 }
 
 function Explains({
-  words: { people, counted, unsure, left, cost, costs },
+  words: { held, free, unsure, left, cost },
   all,
+  charged,
   onAll,
-  onLists,
-  lists,
 }: {
   words: ResendWords;
   all: boolean;
+  /** What it takes stands over Send in sight, so here it is only said against what it was. */
+  charged: boolean;
   onAll: () => void;
-  onLists: () => void;
-  lists: Ref<ViewInstance>;
 }) {
-  const { t } = useWords();
+  const uses = charged && !cost.changed ? null : cost.uses;
 
   return (
     <View style={styles.explains}>
-      {people.length > 0 && (
-        <View style={counted && styles.counted}>
-          <View style={styles.most} testID="demo.automatic.resend.people">
-            {people.map((one) => (
-              <Words
-                key={one}
-                size={13.5}
-                line={1.33}
-                weight="semibold"
-                figures={counted}
-                accessible
-              >
-                {one}
-              </Words>
-            ))}
-          </View>
-          {counted && (
-            <LinkButton
-              ref={lists}
-              label={story(t, 'viewLists')}
-              onPress={onLists}
-              style={styles.toLists}
-              testID="demo.automatic.resend.lists"
-            />
-          )}
-        </View>
+      {held != null && <HeldLine words={held} />}
+      {free != null && (
+        <Words size={14} line={1.45} ink={INK2} accessible testID="demo.automatic.resend.free">
+          {free}
+        </Words>
       )}
       {unsure != null && (
         <Words size={14} line={1.45} ink={INK2} figures accessible>
@@ -454,27 +519,69 @@ function Explains({
         </Words>
       )}
       {left != null && <Left left={left} all={all} onAll={onAll} />}
-      <View style={styles.cost}>
-        {cost.map((one, at) => {
-          const changed = at === 0 && costs === 'changed';
-
-          return (
+      {(uses != null || cost.rest.length > 0) && (
+        <View style={styles.cost}>
+          {uses != null && (
             <Words
-              key={one}
               size={14}
               line={1.45}
-              weight={changed ? 'semibold' : 'regular'}
-              ink={changed ? tokens.colorInk : INK2}
+              weight={cost.changed ? 'semibold' : 'regular'}
+              ink={cost.changed ? tokens.colorInk : INK2}
               figures
               accessible
             >
+              {uses}
+            </Words>
+          )}
+          {cost.rest.map((one) => (
+            <Words key={one} size={14} line={1.45} ink={INK2} figures accessible>
               {one}
             </Words>
-          );
-        })}
-      </View>
+          ))}
+        </View>
+      )}
     </View>
   );
+}
+
+/** Why a channel stays ticked. The channel itself says it aloud, so it is no stop of its own. */
+function HeldLine({ words }: { words: HeldWords }) {
+  const side = useMarkSize(16);
+  const over = marksOver(useTextScale());
+
+  return (
+    <View
+      style={[styles.held, over && styles.heldOver]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      testID="demo.automatic.resend.held"
+    >
+      <AtFirstLine on={!over} words={14} line={1.45} mark={side}>
+        <KitMark name="info" size={side} ink={INK2} weight={2.2} />
+      </AtFirstLine>
+      <Words size={14} line={1.45} weight="medium" style={!over && styles.grow}>
+        {words.shown}
+      </Words>
+    </View>
+  );
+}
+
+/** What the page leaves under a card whose charge takes three lines: with the label just under the bar, and Change it still clear of the tabs. */
+function endRoom({
+  seen,
+  end,
+  room,
+  tabs,
+}: {
+  seen: number;
+  end: number;
+  room: number;
+  tabs: number;
+}): number {
+  const clear = Math.max(0, seen - end - LABEL_KEPT);
+
+  return Math.min(room, Math.max(clear, tabs + LINE_KEPT));
 }
 
 /** Who still cannot be told, and why: the first of them until See all is pressed. */
@@ -500,14 +607,22 @@ function Left({ left, all, onAll }: { left: LeftWords; all: boolean; onAll: () =
 
 /** Whether the card keeps room for its tallest form: not where that would make it taller than what is in sight. It is told from the parts, which are the same height with the room and without it. */
 function useKept(usable: number) {
-  const [highs, setHighs] = useState({ title: 0, already: 0, chips: 0, explains: 0, actions: 0 });
+  const [highs, setHighs] = useState({
+    named: 0,
+    title: 0,
+    people: 0,
+    already: 0,
+    chips: 0,
+    explains: 0,
+    actions: 0,
+  });
   type Part = keyof typeof highs;
   const { part, onPart } = useMemo(() => {
     const set = (one: Part) => (high: number) =>
       setHighs((was) => (was[one] === high ? was : { ...was, [one]: high }));
 
     return {
-      part: { title: set('title'), explains: set('explains') },
+      part: { title: set('title'), people: set('people'), explains: set('explains') },
       onPart:
         (one: Part) =>
         ({ nativeEvent }: LayoutChangeEvent) =>
@@ -580,7 +695,7 @@ const styles = StyleSheet.create({
   missed: { paddingTop: 2, paddingHorizontal: 4 },
   notice: { paddingHorizontal: 4 },
   card: {
-    maxWidth: 520,
+    maxWidth: CARD_MOST,
     gap: GAP,
     padding: PAD,
     borderWidth: EDGE,
@@ -588,6 +703,9 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: tokens.colorCard,
   },
+  cardOver: { paddingHorizontal: INSET.over },
+  held: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  heldOver: { flexDirection: 'column', gap: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   explains: { gap: GAP },
   counted: {
@@ -601,5 +719,4 @@ const styles = StyleSheet.create({
   toLists: { maxWidth: '100%', alignSelf: 'center' },
   left: { alignItems: 'flex-start', gap: 3 },
   cost: { gap: 2 },
-  actions: { gap: 4, paddingTop: 4 },
 });

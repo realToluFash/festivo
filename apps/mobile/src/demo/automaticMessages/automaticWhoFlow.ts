@@ -10,6 +10,7 @@ import {
   type Receipt,
   audienceOf,
   foundBetween,
+  holds,
   onPageOnly,
   reachedBy,
   sentOf,
@@ -32,6 +33,8 @@ export interface Resend {
   saying: number;
   waits: { for: 'count' | 'check'; key: number } | null;
   found: Found | null;
+  /** What came last moved what is pressed: a notice that came or went, or the review itself in the list's place. */
+  moved: boolean;
   namesAll: boolean;
 }
 
@@ -99,6 +102,7 @@ function resendOf(setup: Setup, who: Who, by?: readonly Channel[]): Resend | nul
         saying: 0,
         waits: null,
         found: null,
+        moved: false,
         namesAll: false,
       };
 }
@@ -108,12 +112,9 @@ const without = (ticked: readonly Channel[], channel: Channel) =>
 
 /** A channel stays ticked while it alone tells anybody: only the last check leaves a resend to nobody. */
 export function isHeld(setup: Setup, who: Who, channel: Channel): boolean {
-  const ticked = who.resend?.ticked ?? [];
+  const sent = sentOf(setup, who.receipt);
 
-  return (
-    ticked.includes(channel) &&
-    (audienceBy(setup, who, without(ticked, channel))?.people.length ?? 0) === 0
-  );
+  return sent != null && holds(setup, sent, who.resend?.ticked ?? [], channel);
 }
 
 /** Whether any of the channels, ticked or not, could tell one of those it is about. */
@@ -159,7 +160,9 @@ export function stepWho(flow: Flow, act: WhoAct): Flow {
       const now = landed(flow);
       const opens = setup.may.manage && now.who != null ? resendOf(now.live.setup, now.who) : null;
 
-      return opens == null ? now : { ...withWho(now, { resend: opens }), whoLanded: null };
+      return opens == null
+        ? now
+        : { ...withWho(now, { resend: { ...opens, moved: true } }), whoLanded: null };
     }
     case 'resendBack':
       return withWho(flow, { resend: null });
@@ -262,7 +265,13 @@ function count(flow: Flow, who: Who, resend: Resend): Flow {
   // Still nobody: what the last check found stands, and is not said again.
   if (says.people.length === 0) return withResend(flow, { says, waits: null });
 
-  return withResend(flow, { says, saying: resend.saying + 1, waits: null, found: null });
+  return withResend(flow, {
+    says,
+    saying: resend.saying + 1,
+    waits: null,
+    found: null,
+    moved: resend.found != null,
+  });
 }
 
 /** The last look before anything goes: where the people or the cost are not what the card says, nothing does. */
@@ -280,6 +289,7 @@ function check(flow: Flow, who: Who, resend: Resend): Flow {
       saying: resend.saying + 1,
       waits: null,
       found,
+      moved: true,
     });
   const at = new Date(setup.now).toISOString();
   const again = now.people.flatMap(({ id, by }) =>

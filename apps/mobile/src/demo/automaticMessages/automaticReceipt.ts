@@ -255,6 +255,43 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
   };
 }
 
+const reach = (setup: Setup, sent: Sent, ticked: readonly Channel[]): number =>
+  audienceOf(setup, sent, ticked).people.length;
+
+/** Whether the resend tells somebody now and nobody without this channel. */
+export const holds = (
+  setup: Setup,
+  sent: Sent,
+  ticked: readonly Channel[],
+  channel: Channel,
+): boolean =>
+  ticked.includes(channel) &&
+  reach(setup, sent, ticked) > 0 &&
+  reach(
+    setup,
+    sent,
+    ticked.filter((one) => one !== channel),
+  ) === 0;
+
+export interface Held {
+  channel: Channel;
+  guests: number;
+  /** Each of the others that could tell somebody, by itself. */
+  others: readonly Channel[];
+}
+
+/** The channel that has to stay by what the card says, so that its line, the names and the cost change together. */
+export function heldIn(setup: Setup, sent: Sent, { ticked, people }: Audience): Held | null {
+  const channel = ticked.find((one) => holds(setup, sent, ticked, one));
+  if (channel == null) return null;
+
+  return {
+    channel,
+    guests: people.length,
+    others: CHANNELS.filter((one) => one !== channel && reach(setup, sent, [one]) > 0),
+  };
+}
+
 /** The most the card names of those who get it now, and of those it no longer goes to. */
 export const NAMED = 2;
 

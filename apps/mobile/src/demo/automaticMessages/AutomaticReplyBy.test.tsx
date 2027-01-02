@@ -115,6 +115,7 @@ vi.mock('../writeToGuests/WriteList.tsx', () => ({
 }));
 vi.mock('./AutomaticInbox.tsx', () => ({ LaterInbox: () => null }));
 vi.mock('./AutomaticWho.tsx', () => ({ WhoReached: () => null }));
+vi.mock('./AutomaticWhoFoot.tsx', () => ({ useWhoFoot: () => ({ foot: null }) }));
 vi.mock('./AutomaticPreview.tsx', () => ({ PreviewSheet: () => null }));
 vi.mock('./AutomaticRules.tsx', () => ({ DeliveryRules: () => null }));
 

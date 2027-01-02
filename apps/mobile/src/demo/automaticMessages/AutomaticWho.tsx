@@ -23,10 +23,10 @@ import {
   useMarkSize,
   useStacked,
 } from '../overviewStages/StageMarks.tsx';
-import { FootScroll } from '../phoneFoot.tsx';
+import { FootScroll, PhoneFoot, TabFade, useEndsOver } from '../phoneFoot.tsx';
 import { Pressable } from '../pressedRow.tsx';
 import { EventLine } from '../writeToGuests/WriteEvent.tsx';
-import { type FrameFoot, useFoot } from '../writeToGuests/WriteFrame.tsx';
+import { useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { Card, PRESS_ROUND } from '../writeToGuests/WriteParts.tsx';
 import type { Act } from './automaticFlow.ts';
 import { whenItGoes } from './automaticLines.ts';
@@ -38,6 +38,7 @@ import { useWords } from './AutomaticSpeech.tsx';
 import type { Start } from './automaticStates.ts';
 import type { WhoPage } from './automaticWho.ts';
 import type { Who } from './automaticWhoFlow.ts';
+import type { WhoFoot } from './AutomaticWhoFoot.tsx';
 import { Guest } from './AutomaticWhoGuest.tsx';
 import { LINE_KEPT, WhoHead, useWhoInset } from './AutomaticWhoHead.tsx';
 import { WhoMark, partFill } from './AutomaticWhoMark.tsx';
@@ -52,8 +53,7 @@ export function WhoReached({
   automatic,
   who,
   page,
-  room,
-  over,
+  standing,
   placeRef,
   onMessage,
   onElse,
@@ -61,10 +61,7 @@ export function WhoReached({
   automatic: AutomaticPage;
   who: Who;
   page: WhoPage;
-  /** What the list leaves under itself. */
-  room: number;
-  /** What stands over the list's end beside it: a phone has it over the tabs. */
-  over: FrameFoot | null;
+  standing: WhoFoot;
   /** Where the state has the page, for as long as nothing has gone there yet. */
   placeRef: RefObject<Start['place']>;
   /** Back to the message it is of, where that is open behind it. */
@@ -76,9 +73,21 @@ export function WhoReached({
   const phone = useShellLayout() === 'phone';
   const foot = useFoot();
   const reviewing = who.resend != null;
+  const over = standing.foot;
+  const review = who.resend != null && (
+    <ResendReview
+      resend={who.resend}
+      who={who}
+      page={page}
+      setup={setup}
+      hold={hold}
+      foot={standing}
+    />
+  );
 
   return (
     <View style={styles.grow}>
+      {standing.measured}
       <Behind
         covered={reviewing}
         style={[styles.grow, reviewing && styles.behind]}
@@ -91,29 +100,24 @@ export function WhoReached({
           setup={setup}
           act={act}
           hold={hold}
-          room={room}
+          standing={standing}
           placeRef={placeRef}
           onMessage={onMessage ?? (() => onElse(page.title))}
           onElse={onElse}
         />
       </Behind>
-      {who.resend != null && (
-        <ResendReview
-          resend={who.resend}
-          who={who}
-          page={page}
-          setup={setup}
-          act={act}
-          hold={hold}
-        />
+      {phone || !reviewing || over == null ? (
+        review
+      ) : (
+        <PhoneFoot tall={over.tall}>
+          {review}
+          <TabFade image={over.image} />
+        </PhoneFoot>
       )}
-      {!phone && over == null && <FootFade height={foot} />}
-      {!phone && over != null && (
-        <>
-          <FootFade height={over.tall} image={over.image} />
-          {over.children}
-        </>
+      {!phone && !(reviewing && over != null) && (
+        <FootFade height={over?.tall ?? foot} {...(over != null && { image: over.image })} />
       )}
+      {!phone && over?.children}
     </View>
   );
 }
@@ -124,7 +128,7 @@ function Receipt({
   setup,
   act,
   hold,
-  room,
+  standing: { room, follows, onSeen },
   placeRef,
   onMessage,
   onElse,
@@ -134,7 +138,7 @@ function Receipt({
   setup: Setup;
   act: (one: Act) => void;
   hold: Hold;
-  room: number;
+  standing: WhoFoot;
   placeRef: RefObject<Start['place']>;
   onMessage: () => void;
   onElse: (what: string) => void;
@@ -143,6 +147,7 @@ function Receipt({
   const { t } = speech;
   const phone = useShellLayout() === 'phone';
   const inset = useWhoInset(4);
+  const endsOver = useEndsOver();
   const scroll = useRef<ScrollViewInstance>(null);
   const body = useLayerScroll(scroll, {});
   const list = useRef<ViewInstance>(null);
@@ -178,7 +183,8 @@ function Receipt({
         body.laidOut();
         onLaidOut();
       }}
-      onLayout={() => {
+      onLayout={({ nativeEvent }) => {
+        onSeen(nativeEvent.layout.height + endsOver);
         body.laidOut();
         body.resized();
       }}
@@ -238,6 +244,7 @@ function Receipt({
               </View>
             ))}
           </View>
+          {follows}
           {who.receipt === 'before' && (
             <View style={styles.rule}>
               <Words
