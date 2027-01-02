@@ -16,10 +16,11 @@ import {
   PageHeader,
   Row,
   SectionCard,
-  SwitchRow,
   TapRow,
 } from '../pagePattern/PagePatternParts.tsx';
 import { PatternPage } from '../pagePattern/PagePatternScreen.tsx';
+import { SwitchRow } from '../pagePattern/PagePatternSwitch.tsx';
+import type { Language } from '../replyBy/replyByWords.ts';
 import type { SavedRow } from '../pagePattern/useClearOfToast.ts';
 import { andList } from '../whosHere/WhosHereModel.ts';
 import { CoverBanner, LinkCard, ManageRow, Prose } from './OverviewHomeParts.tsx';
@@ -38,6 +39,7 @@ import {
   sampleOf,
   whatsNext,
 } from './overviewHomeRules.ts';
+import { settingsWords } from './settingsWords.ts';
 
 const MENU_AFTER_MS = 600;
 
@@ -236,6 +238,7 @@ export function OverviewPageScreen({
   fromTop = 0,
   savedRow = null,
   datesRef,
+  language = 'en',
 }: {
   page: OverviewPage;
   shown: PageShown;
@@ -247,7 +250,10 @@ export function OverviewPageScreen({
   savedRow?: SavedRow | null;
   /** The Dates row, once it no longer opens. */
   datesRef?: Ref<ViewInstance>;
+  /** Event settings' own. The other two pages are drawn in English. */
+  language?: Language;
 }) {
+  const words = page === 'settings' ? settingsWords(language) : null;
   const { kind } = useLayout();
   const beside = kind !== 'phone';
   const { first, second } =
@@ -255,13 +261,18 @@ export function OverviewPageScreen({
       ? peopleCards(shown, ways)
       : page === 'about'
         ? aboutCards(shown, ways, datesRef)
-        : settingsCards(shown, switches);
+        : settingsCards(shown, switches, settingsWords(language));
 
   return (
-    <PatternPage back="Overview" fromTop={fromTop} savedRow={savedRow}>
+    <PatternPage
+      back={words?.back ?? 'Overview'}
+      said={words == null ? undefined : { back: words.backSaid, bell: words.bell }}
+      fromTop={fromTop}
+      savedRow={savedRow}
+    >
       {(_side, tablet) => (
         <View style={styles.stack}>
-          <PageHeader title={PAGES[page].title} tablet={tablet} />
+          <PageHeader title={words?.title ?? PAGES[page].title} tablet={tablet} />
           {notice}
           {beside ? (
             <View style={styles.columns}>
@@ -525,39 +536,43 @@ function aboutCards(
   };
 }
 
-function settingsCards({ edits, manage, flows }: PageShown, switches: Switches): Halves {
+function settingsCards(
+  { edits, manage, flows }: PageShown,
+  switches: Switches,
+  words: ReturnType<typeof settingsWords>,
+): Halves {
   return {
     first: (
       <>
-        <SectionCard heading="Guests’ page">
+        <SectionCard heading={words.guestsPage}>
           <TapRow
             glyph="eye"
-            label="Preview guests’ page"
+            label={words.preview}
             value=""
             onPress={open('settings-preview')}
             testID="demo.overviewHome.settings.preview"
           />
           {edits && (
             <SwitchRow
-              label="Guests can write"
-              help="Changes it for everyone on this event."
+              {...words.guestsWrite}
+              states={words.states}
               start={switches.guestsWrite}
               onChange={(on) => switches.onChange?.('guestsWrite', on)}
               testID="demo.overviewHome.settings.guestsCanWrite"
             />
           )}
         </SectionCard>
-        <SectionCard heading="Just for you">
+        <SectionCard heading={words.justForYou}>
           <SwitchRow
-            label="Mute this event"
-            help="Nobody else on this event is affected."
+            {...words.mute}
+            states={words.states}
             start={switches.muted}
             onChange={(on) => switches.onChange?.('muted', on)}
             testID="demo.overviewHome.settings.mute"
           />
           <TapRow
             glyph="bell"
-            label="Notification settings"
+            label={words.notifications}
             value=""
             onPress={open('settings-notifications')}
             testID="demo.overviewHome.settings.notifications"
@@ -566,13 +581,12 @@ function settingsCards({ edits, manage, flows }: PageShown, switches: Switches):
       </>
     ),
     second: manage.length > 0 && (
-      <SectionCard heading="Manage">
+      <SectionCard heading={words.manage}>
         {manage.map((key) => (
           <ManageRow
             key={key}
             glyph={MANAGE[key].glyph}
-            label={MANAGE[key].label}
-            line={MANAGE[key].line}
+            {...words.action(key)}
             onPress={go(key === 'duplicate' ? flows.duplicate : hrefOf(MANAGE[key].to))}
             testID={`demo.overviewHome.settings.${key}`}
           />

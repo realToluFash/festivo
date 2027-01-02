@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { type ReactNode, type Ref, act } from 'react';
+import { type ReactNode, type Ref, act, useRef } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { Pressable as PlainPressable } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -164,6 +164,20 @@ function Row({ name }: { name: string }) {
   return <Pressable onPress={() => phone.pressed.push(name)} testID={name} />;
 }
 
+function Labelled() {
+  const label = useRef<HTMLElement>(null);
+
+  return (
+    <Pressable
+      label={label as never}
+      onPress={() => phone.pressed.push('labelled')}
+      testID="labelled"
+    >
+      <span data-name="label" ref={label} />
+    </Pressable>
+  );
+}
+
 function AppsOwn() {
   return (
     <PlainPressable ref={usePressedRow()} onPress={() => phone.pressed.push('own')} testID="own" />
@@ -257,6 +271,38 @@ describe('a touch at the foot of a phone’s page (sc-190505)', () => {
     stands('row', FADE_AT - enough, tall);
 
     expect(tap('row', FADE_AT - 1)).toEqual(['row']);
+  });
+
+  it.each([
+    ['over the edge', -9],
+    ['as far into the fade as they are read', 14],
+  ])('opens a row from the whole of its words, where they end %s (COPY-11)', (_where, past) => {
+    const end = FADE_AT + past;
+    draw(<Labelled />);
+    stands('labelled', end - 32, 44);
+    stands('label', end - 20, 20);
+
+    expect([tap('labelled', end - 19), tap('labelled', end - 1)]).toEqual([
+      ['labelled'],
+      ['labelled'],
+    ]);
+    expect(tap('labelled', Math.max(end, FADE_AT))).toEqual([]);
+  });
+
+  it('opens no row whose words are lost in the fade, from over the edge or under it', () => {
+    draw(<Labelled />);
+    stands('labelled', FADE_AT - 17, 44);
+    stands('label', FADE_AT - 5, 20);
+
+    expect([tap('labelled', FADE_AT - 1), tap('labelled', FADE_AT + 10)]).toEqual([[], []]);
+  });
+
+  it('presses no row by its words on a page that takes only whole rows', () => {
+    draw(<Labelled />, TALL, 0, undefined, true);
+    stands('labelled', FADE_AT - 41, 44);
+    stands('label', FADE_AT - 29, 20);
+
+    expect(tap('labelled', FADE_AT - 20)).toEqual([]);
   });
 
   it('presses nothing the fade cuts on a page that takes only whole rows, but for a screen reader', () => {

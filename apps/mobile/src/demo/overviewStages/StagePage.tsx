@@ -7,6 +7,7 @@ import { EventsShell } from '../events/Route.tsx';
 import type { Choice } from '../guestList/guestListRules.ts';
 import { OverviewPageScreen, type Ways } from '../overviewHome/OverviewHomeScreen.tsx';
 import type { OverviewPage } from '../overviewHome/overviewHomeRules.ts';
+import type { Language } from '../replyBy/replyByWords.ts';
 import { type FormPart, type FormsStart, type OpenForm, useEventForms } from './StageForms.tsx';
 import { guestsHref, isOver, wayTo } from './overviewStagesLinks.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
@@ -63,6 +64,8 @@ interface PageProps {
   /** The event it is a page of, where the link names one. */
   event?: string | null;
   forms?: FormsStart;
+  /** Event settings' own; the other pages are in English. */
+  language?: Language;
 }
 
 export function StagePage(props: PageProps) {
@@ -85,7 +88,7 @@ export function StagePage(props: PageProps) {
   );
 }
 
-function Page({ page, state, event = null, forms: from }: PageProps) {
+function Page({ page, state, event = null, forms: from, language = 'en' }: PageProps) {
   const told = toldFor(useVisit(), state, event);
   const { id } = told.event;
   const [start] = useState(() => switchesOf(visitNow(), id, told.reader));
@@ -114,6 +117,7 @@ function Page({ page, state, event = null, forms: from }: PageProps) {
           fromTop={fromTop}
           savedRow={savedRow}
           datesRef={datesRef}
+          language={language}
         />
       </Behind>
       {forms}

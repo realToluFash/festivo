@@ -1,4 +1,4 @@
-import type { ReactNode, Ref, RefCallback } from 'react';
+import { type ReactNode, type Ref, type RefCallback, useRef } from 'react';
 import {
   Platform,
   type StyleProp,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 
 import { MessageGlyph } from '../../components/MessageMarks.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -124,6 +125,7 @@ export function LinkRow({
   const stacked = useStacked();
   const scale = useTextScale();
   const mark = useMarkSize(16);
+  const label = useRef<TextHandle>(null);
 
   return (
     <View
@@ -145,6 +147,7 @@ export function LinkRow({
       </Words>
       <Pressable
         ref={ref}
+        label={label}
         onPress={onPress}
         hitSlop={{ left: 12, right: 12 }}
         style={({ pressed }) => [
@@ -156,7 +159,13 @@ export function LinkRow({
         accessibilityLabel={spoken}
         testID={testID}
       >
-        <PillWords size={15} weight="semibold" ink={tokens.colorAccent} style={styles.shrink}>
+        <PillWords
+          ref={label}
+          size={15}
+          weight="semibold"
+          ink={tokens.colorAccent}
+          style={styles.shrink}
+        >
           {link}
         </PillWords>
         <KitMark name="chevron" size={mark} ink={tokens.colorAccent} weight={2.4} />

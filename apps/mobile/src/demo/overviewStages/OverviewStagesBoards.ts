@@ -13,6 +13,12 @@ const PAGE: Record<Door, string> = {
   settings: 'Event settings',
 };
 
+const SETTINGS_IN = [
+  ['es', 'Spanish'],
+  ['fr', 'French'],
+  ['pt', 'Portuguese'],
+] as const;
+
 const DOORS: readonly Door[] = ['people', 'about', 'settings'];
 
 export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
@@ -421,6 +427,18 @@ export const OVERVIEW_STAGES_BOARDS: readonly OverviewStagesBoard[] = [
     what: 'Opened after the wedding on the day: Guests can write is as the visit left it for the event, Mute this event is this member’s own. A page’s link keeps the visit; only a state’s own link starts it again',
     href: doorHref('settings', 'dayThreeKinds'),
   },
+  ...SETTINGS_IN.flatMap(([language, name]) => [
+    {
+      title: `Event settings in ${name}, from Planning`,
+      what: 'Each switch has its short line, its state in words and a tip with all that it does',
+      href: doorHref('settings', 'planning', null, language),
+    },
+    {
+      title: `Event settings in ${name}, on the day`,
+      what: 'The same page with End now in place of Call off',
+      href: doorHref('settings', 'day', null, language),
+    },
+  ]),
   ...DOORS.flatMap((door) => [
     {
       title: `${PAGE[door]}, from Planning`,

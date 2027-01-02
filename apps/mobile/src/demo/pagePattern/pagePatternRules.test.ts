@@ -121,11 +121,14 @@ describe('the shared page pattern', () => {
 
   it('builds its parts with the sizes the first review asked for (PP-02, PP-04, PP-05)', () => {
     const tile = part('PagePatternParts.tsx', 'FactTile');
-    const row = part('PagePatternParts.tsx', 'SwitchRow');
+    const row = part('PagePatternSwitch.tsx', 'SwitchRow');
 
     expect(tile).toContain('[styles.tileAcross, { minWidth: atLeast }]');
     expect(tile.indexOf('{fact.label}')).toBeLessThan(tile.indexOf('{fact.value}'));
-    expect(row).toContain('style={[styles.labelWithHelp, { minWidth }]}');
+    expect(row).toContain('style={styles.labelWithHelp}');
+    expect(source('PagePatternSwitch.tsx')).toContain(
+      "labelWithHelp: { flexShrink: 1, flexBasis: 'auto' }",
+    );
     expect(styleOf('row')).toContain('minHeight: tokens.sizeHitPhonePrimary');
     expect(styleOf('cards')).toContain('gap: tokens.spaceXl');
     expect(styleOf('group')).toContain('gap: tokens.spaceSm');
