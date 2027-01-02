@@ -104,7 +104,9 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
       const height =
         testID === 'demo.automatic.who.frame'
           ? (device.frame ?? device.seen)
-          : (own.current?.textContent?.length ?? 0);
+          : testID === 'demo.automatic.resend.charge'
+            ? 100
+            : (own.current?.textContent?.length ?? 0);
       if (told.current === height) return;
       told.current = height;
       onLayout?.({
@@ -1173,6 +1175,15 @@ describe('the review of a resend', () => {
     open('resend-1250', 'phone', 'es');
 
     expect(there(REVIEW).dataset.room).toBe('96');
+  });
+
+  it('makes room for a third line of the charge as it opens, before anything is pressed', () => {
+    Object.assign(device, { low: true, scale: 3.571, pair: 900, seen: 130 });
+    open('resend-12500', 'phone', 'es');
+    const charge = [...there(`${REVIEW}.charge`).children].map((one) => one.textContent);
+
+    expect(charge.slice(-3)).toEqual(['Coste SMS:', '12.500', 'créditos']);
+    expect(Number(there(REVIEW).dataset.room)).toBeLessThan(96);
   });
 
   it('draws a WhatsApp charge at the largest text as a sentence, with nothing over it', async () => {

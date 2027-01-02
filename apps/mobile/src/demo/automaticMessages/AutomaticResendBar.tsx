@@ -1,7 +1,9 @@
-import { useLayoutEffect, useState } from 'react';
+import { useContext, useLayoutEffect, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { Measured } from '../../components/Measured.tsx';
+import { TitleCap } from '../../components/Text.tsx';
+import { labelStart } from '../../layout/textSize.ts';
 import { Words, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { LinkButton, WideButton } from '../writeToGuests/WriteParts.tsx';
 import { marksOver } from './AutomaticParts.tsx';
@@ -185,27 +187,22 @@ function ChargeLines({ words, onWraps }: { words: string; onWraps: (wraps: boole
   const look = { size: 14, line: 1.25, weight: 'semibold', figures: true } as const;
   const [wide, setWide] = useState(0);
   const pair = `${amount}\u00a0${unit}`;
-  const fit = chargeFit({ wide, room, size: 14 * scale, letters: pair.length });
-  const tell = (nextWide: number, nextRoom: number) => {
-    if (nextWide > 0 && nextRoom > 0)
-      onWraps(
-        chargeFit({ wide: nextWide, room: nextRoom, size: 14 * scale, letters: pair.length }) ===
-          'apart',
-      );
-  };
-  // Without its lines, Send and the page's end are as they are for any other charge.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => () => onWraps(false), []);
+  const drawn = labelStart(look.size, scale, useContext(TitleCap) ?? Infinity);
+  const fit = chargeFit({ wide, room, size: drawn, letters: pair.length });
+  const wraps = fit === 'apart';
+
+  useLayoutEffect(() => {
+    onWraps(wraps);
+    return () => onWraps(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wraps]);
 
   return (
     <View
       style={styles.lines}
       accessible
       accessibilityLabel={words}
-      onLayout={({ nativeEvent: { layout } }) => {
-        setRoom(layout.width);
-        tell(wide, layout.width);
-      }}
+      onLayout={({ nativeEvent: { layout } }) => setRoom(layout.width)}
       testID="demo.automatic.resend.charge"
     >
       <Measured>
@@ -214,17 +211,14 @@ function ChargeLines({ words, onWraps }: { words: string; onWraps: (wraps: boole
             key={pair}
             style={styles.natural}
             testID="demo.automatic.resend.pair"
-            onLayout={({ nativeEvent: { layout } }) => {
-              setWide(layout.width);
-              tell(layout.width, room);
-            }}
+            onLayout={({ nativeEvent: { layout } }) => setWide(layout.width)}
           >
             <Words {...look}>{pair}</Words>
           </View>
         </View>
       </Measured>
       {label !== '' && <Words {...look}>{label}</Words>}
-      {fit === 'apart' ? (
+      {wraps ? (
         <>
           <Words {...look}>{amount}</Words>
           <Words {...look}>{unit}</Words>
