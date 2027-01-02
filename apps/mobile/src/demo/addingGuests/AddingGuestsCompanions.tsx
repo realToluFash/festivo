@@ -21,7 +21,7 @@ import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { AllergyChip, GroupChip } from '../guestList/GuestListParts.tsx';
 import { Chevron, Hairline, Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
-import { FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
+import { FormHeading, PICKED_TEXT_SIZE, PlainCard } from './AddingGuestsFormParts.tsx';
 import { RemovedStrip } from './AddingGuestsRemoved.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -160,7 +160,10 @@ function Companion({
         testID={testID}
       >
         <View style={styles.name}>
-          <Wording size={17} ink={words.named ? tokens.colorInk : tokens.colorInkSecondary}>
+          <Wording
+            size={PICKED_TEXT_SIZE}
+            ink={words.named ? tokens.colorInk : tokens.colorInkSecondary}
+          >
             {words.shown}
           </Wording>
           {!stacked && <NeedChips chips={chips} />}

@@ -159,8 +159,13 @@ const save = () => {
   answered();
 };
 const valueOf = (field: string) => (get(`${FIELDS}.${field}`) as HTMLInputElement).value;
-const savedAddress = (testID: string) => get(testID).querySelector<HTMLElement>('[data-address]');
-const addressIn = (testID: string) => savedAddress(testID)?.textContent;
+const addressIn = (testID: string) => get(testID).querySelector('[data-address]')?.textContent;
+const sizesIn = (within: Element | null) =>
+  [...(within?.querySelectorAll<HTMLElement>('[data-size]') ?? [])].map(({ dataset }) =>
+    Number(dataset.size),
+  );
+const savedSizes = (field: string) =>
+  sizesIn(get(`${FORM}.${field}`).querySelector('[aria-label]')).slice(1);
 const canSave = () => get(`${FORM}.save`).dataset.disabled === 'false';
 const kept = () =>
   Object.values(visitNow().pages[LONG_LIST.id] ?? {}).find(({ fullName }) =>
@@ -252,14 +257,13 @@ describe('two hosts at once', () => {
   });
 
   it.each([false, true])(
-    'draws the saved address as the app draws one, at the size of a field, never stepped down, and says and takes it as saved (large text: %s)',
+    'draws the saved address as the app draws one, never stepped down, and says and takes it as saved (large text: %s)',
     (stacked) => {
       shell.stacked = stacked;
       draw('contacts');
       const asked = get(`${FORM}.email`);
 
       expect(addressIn(`${FORM}.email`)).toBe('dr.nwosu@example.com');
-      expect(savedAddress(`${FORM}.email`)?.dataset.size).toBe(String(CONTROL_TEXT_SIZE));
       expect(asked.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain(
         'Saved version: dr.nwosu@example.com.',
       );
@@ -269,6 +273,28 @@ describe('two hosts at once', () => {
       expect(canSave()).toBe(false);
     },
   );
+
+  it.each([
+    ['contacts', 'email'],
+    ['contacts', 'mobile'],
+    ['cleared', 'email'],
+    ['conflict', 'greetAs'],
+    ['needs', 'allergies'],
+  ] as const)('in %s, draws the saved %s at the size of a typed field', (state, field) => {
+    draw(state);
+
+    expect(savedSizes(field)).toEqual([CONTROL_TEXT_SIZE]);
+  });
+
+  it('draws a saved group and a saved companion at the size of the one above', () => {
+    draw('conflict');
+    expect(savedSizes('group')).toEqual([sizesIn(get(`${FIELDS}.group`))[0]]);
+
+    draw('needs');
+    const [above] = sizesIn(get(`${FIELDS}.companion.1`));
+    expect(above).toBeGreaterThan(0);
+    expect(new Set(savedSizes('companions'))).toEqual(new Set([above]));
+  });
 
   it.each([false, true])(
     'keeps Save in sight, off, until all is chosen (large text: %s)',
