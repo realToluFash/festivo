@@ -1,0 +1,11 @@
+# sc-140932 (qa8): on the iPhone, Seating with five colleagues on Table 2 shows no rings, pills or chips (sc-4027).
+appId: host.exp.Exponent
+---
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/here?who=a,b,c,d,e,f,g' } }
+- runScript: { file: ../scripts/sc140932-ask.js, env: { ASK: '/choose?who=a,b,c,d,e&n=2' } }
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: 'Table 2.*', timeout: 30000 }
+- swipe: { duration: 3000, start: '99%,99%', end: '99%,98%' }
+- assertNotVisible: '.*Funmi Lawal.*'
+- assertNotVisible: '.*choix fait par.*'
+- takeScreenshot: ${SHOT}-phone-seating

@@ -1,0 +1,28 @@
+# sc-160678: Start again clears the turn mid-answer; needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!long'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 8000
+- tapOn:
+    id: assistant.startAgain
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.turn
+    timeout: 5000
+- assertVisible:
+    id: assistant.ask
+- assertNotVisible:
+    id: assistant.stop
+- assertNotVisible:
+    id: assistant.turn
+- assertNotVisible:
+    id: assistant.writing
+- takeScreenshot: startagain-cleared

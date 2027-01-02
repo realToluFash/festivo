@@ -1,0 +1,34 @@
+# sc-145124: on a tablet in ${ORIENT}, Seating's view kept as ${VIEW}, then ${GUEST}'s ${ACTION} (change or seat) from Guests opens Seating on ${VIEW}, the panel on Seat, no sheet, the bar naming them with Cancel. Leaves them picked. Vars: METRO_URL, ORIENT, EV, VIEW, GUEST, GUESTNAME, ACTION.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${VIEW != 'none'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=seating
+      - extendedWaitUntil: { visible: { id: 'seating\.view\.${VIEW}' }, timeout: 40000 }
+      - tapOn: { id: 'seating\.view\.${VIEW}' }
+      - waitForAnimationToEnd
+      - tapOn: { id: 'seating\.tab\.arrange', optional: true }
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.${ACTION}' }, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guest\.seat\.${ACTION}', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.cancel' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.pickOne}}'
+- assertVisible: { id: 'seating\.bar\.cancel' }
+- assertVisible: { id: 'seating\.tab\.seat', selected: true }
+- assertNotVisible: { id: 'seating\.sheet\.close' }
+- takeScreenshot: picked

@@ -1,0 +1,90 @@
+# sc-199213 (qa1): in EV, open the sent message whose words match MSG, Write a follow-up, type a draft, Send for the check, then Change it; a shot at each step for the To row's chip. TAG names the case.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- runFlow:
+    when:
+      visible:
+        id: messages.conversation.back
+    commands:
+      - tapOn:
+          id: messages.conversation.back
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: event.nav.messages
+    commands:
+      - tapOn:
+          id: event.nav.messages
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*${MSG}.*'
+    timeout: 40000
+- scrollUntilVisible:
+    element: '.*${MSG}.*'
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- tapOn: '.*${MSG}.*'
+- extendedWaitUntil:
+    visible:
+      id: messages.conversation.back
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 20000
+- takeScreenshot: fu-${TAG}-sent
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- takeScreenshot: fu-${TAG}-composer-empty
+- tapOn:
+    id: messages.body
+- eraseText: 200
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: fu-${TAG}-composer
+- runFlow:
+    when:
+      visible:
+        id: messages.send
+    commands:
+      - tapOn:
+          id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.change
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: fu-${TAG}-check
+# Taps the check's head, above its body, so the keyboard drops and the scroll below starts on the check.
+- tapOn:
+    point: 50%,24%
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: messages.check.change
+- takeScreenshot: fu-${TAG}-check-foot
+- tapOn:
+    id: messages.check.change
+- extendedWaitUntil:
+    notVisible:
+      id: messages.check.go
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: fu-${TAG}-changeit

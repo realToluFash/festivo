@@ -1,0 +1,6 @@
+# sc-87600: sends Expo Go to the background and brings it back, so Today reads its events again.
+appId: host.exp.Exponent
+---
+- pressKey: home
+- launchApp: { appId: host.exp.Exponent, stopApp: false }
+- waitForAnimationToEnd: { timeout: 3000 }

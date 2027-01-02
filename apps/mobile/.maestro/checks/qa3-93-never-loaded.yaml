@@ -1,0 +1,22 @@
+# sc-93 qa3: ${EVENT_ID} opened while the stack answers, the stack stopped, then Budget opened for the first time.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}
+- extendedWaitUntil:
+    visible: '.*QA Never Loaded.*'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: ready
+- extendedWaitUntil:
+    visible: '.*(Hors ligne|Offline).*'
+    timeout: 60000
+    optional: true
+- tapOn:
+    text: 'Budget'
+    index: 0
+- waitForAnimationToEnd: { timeout: 8000 }
+- extendedWaitUntil:
+    visible: '.*'
+    timeout: 5000
+- takeScreenshot: ${LAYOUT}-never

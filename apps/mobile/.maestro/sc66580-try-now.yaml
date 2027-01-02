@@ -1,0 +1,12 @@
+# sc-66580: on the night, wait for the queue to send (tap Try now if it shows), then read Notification Center. Takes SHOT.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      visible: { id: 'night\.try' }
+    commands:
+      - tapOn: { id: 'night\.try' }
+- extendedWaitUntil:
+    notVisible: '.*waiting to send.*'
+    timeout: 30000
+- takeScreenshot: ${SHOT}-night

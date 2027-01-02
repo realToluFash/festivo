@@ -1,0 +1,29 @@
+# sc-134695 (qa3): New's Send refused 422 for nobody matching (MODE=nobody) or for its message (MODE=message) keeps today's answer: no line under the check's buttons, no countdown, and the refusal's own words shown. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --method POST --path '^/api/events/[^/]+/messages$' --status 422 --body apps/mobile/.maestro/checks/qa3-sc134695/${MODE}.json` and ${METRO_URL}, ${EV1}, ${MODE}, ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil: { visible: { id: messages.mini }, timeout: 40000 }
+- tapOn: { id: messages.mini }
+- extendedWaitUntil: { visible: { id: messages.body }, timeout: 20000 }
+- eraseText: 300
+- inputText: 'Refused here (${MODE}).'
+- tapOn: { id: messages.send }
+- extendedWaitUntil: { visible: { id: messages.check.go }, timeout: 30000 }
+- swipe: { start: '50%, 45%', end: '50%, 22%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: messages.check.go, enabled: true }, timeout: 20000 }
+- tapOn: { id: messages.check.go }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runFlow:
+    when:
+      true: ${MODE == 'nobody'}
+    commands:
+      - assertVisible: '{{t:eventMessages.nobodyMatches}}'
+- runFlow:
+    when:
+      true: ${MODE == 'message'}
+    commands:
+      - assertVisible: 'This message was refused.'
+- assertNotVisible: { id: messages.check.notSent }
+- assertNotVisible: { id: messages.countdown }
+- takeScreenshot: refused-${MODE}-${LAYOUT}

@@ -1,0 +1,10 @@
+# sc-610 (qa2): the app demo's Single sign-on, state test_passed, for a side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/sign-in-rules/single-sign-on?state=test_passed
+- extendedWaitUntil:
+    visible:
+      id: 'sso\..*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-test_passed

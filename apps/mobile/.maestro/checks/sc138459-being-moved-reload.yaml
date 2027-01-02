@@ -1,0 +1,48 @@
+# sc-138459 (guests with no reply, as a draft event's are; the flow shows them with Also show Not sure yet and No reply): on ${EV}'s tablet List, with ${PICKED} picked from the Seat tab and ${TABLE} open, a colleague seats ${PICKED} in chair 2 and ${OTHER} in chair 3; Seat here on chair 3 is refused, the plan is read again, and chair 2 says Being moved while chair 3 offers Swap (the reload route, Decided 10 Dec 2026). ORIENT=PORTRAIT or LANDSCAPE_LEFT. Vars: METRO_URL, API_URL, EMAIL, PASSWORD, EV, ORIENT, PICKED, OTHER, TABLE.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../sc138459-colleague.js
+    env:
+      STEP: reset
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.view\.list'
+    timeout: 40000
+- tapOn:
+    id: 'seating\.view\.list'
+- tapOn:
+    id: 'seating\.tab\.all'
+- tapOn:
+    id: 'seating\.tab\.seat'
+- runFlow:
+    when:
+      notVisible:
+        id: 'seating\.party\.${PICKED}'
+    commands:
+      - tapOn:
+          id: 'seating\.unsure'
+- tapOn:
+    id: 'seating\.party\.${PICKED}'
+- tapOn:
+    id: 'seating\.row\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.list\.seatHere\.3'
+    timeout: 10000
+- runScript:
+    file: ../sc138459-colleague.js
+    env:
+      STEP: seat
+- tapOn:
+    id: 'seating\.list\.seatHere\.3'
+- extendedWaitUntil:
+    visible: '{{t:seating.beingMoved}}'
+    timeout: 15000
+- assertVisible:
+    id: 'seating\.list\.swap\.3'
+- assertNotVisible:
+    id: 'seating\.list\.swap\.2'
+- takeScreenshot: being-moved-reload
