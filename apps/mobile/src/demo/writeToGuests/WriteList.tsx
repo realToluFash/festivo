@@ -40,7 +40,7 @@ import {
 import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
-import { attemptLine, attemptRow, endedRow } from './scheduleAttempt.ts';
+import { attemptLine, attemptRow, endedRow, missedLine } from './scheduleAttempt.ts';
 import { unsentRow } from './unsentRow.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 
@@ -56,6 +56,9 @@ export function useUnbroken(): (words: string) => string {
 
   return (words) => (stacked ? words : words.replaceAll(' ', '\u00a0'));
 }
+
+const isScheduling = ({ attempt, missed }: Draft): boolean =>
+  attempt?.goesAt != null || missed != null;
 
 const day = (locale: string, at: string) =>
   new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
@@ -245,9 +248,15 @@ export function MessagesList({
 
   const draftRow = (draft: Draft) => {
     const { people, saved } = flow;
-    const { written, attempt } = draft;
+    const { written, attempt, missed } = draft;
     const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
-    const asked = attempt?.goesAt == null ? null : attemptRow(speech, attempt);
+    const refused = missed == null ? null : missedLine(speech, missed);
+    const asked =
+      refused != null
+        ? { shown: refused, said: refused }
+        : attempt?.goesAt == null
+          ? null
+          : attemptRow(speech, attempt);
     const status = (attempt && attemptLine(t, attempt)) ?? unsent;
     const line = draftLine(
       speech,
@@ -261,7 +270,7 @@ export function MessagesList({
     return (
       <Alone key={draft.id} chosen={selected === draft.id}>
         <Row
-          disc={asked == null ? 'edit' : 'clock'}
+          disc={attempt?.goesAt == null ? 'edit' : 'clock'}
           title={title}
           titleLines={opens ? 2 : undefined}
           line={
@@ -306,10 +315,10 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
-        {drafts.filter((one) => one.attempt?.goesAt != null).map(draftRow)}
+        {drafts.filter(isScheduling).map(draftRow)}
         {automatic}
         {inbox}
-        {drafts.filter((one) => one.attempt?.goesAt == null).map(draftRow)}
+        {drafts.filter((one) => !isScheduling(one)).map(draftRow)}
         {counting.map((message) => (
           <Alone key={message.id} chosen={selected === message.id}>
             <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
