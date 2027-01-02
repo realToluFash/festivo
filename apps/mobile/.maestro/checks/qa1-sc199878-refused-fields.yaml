@@ -1,0 +1,91 @@
+# sc-199878 (qa1): on a phone on its side in EV, a New message (or, with MID, a follow-up to it) typed with the keys up, Send refused by the Soirely stop notice (MODE=stop) or by the numbers not loading (MODE=offline, the API stopped through batch/helper.js), then Subject tapped and Message tapped straight from the refused page, with typing kept in the draft. Shots named by TAG.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow:
+    when:
+      true: ${MID != 'none'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MID}
+      - extendedWaitUntil:
+          visible:
+            id: messages.mini
+          timeout: 35000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: messages.mini
+- runFlow:
+    when:
+      true: ${MID == 'none'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=messages
+      - extendedWaitUntil:
+          visible:
+            id: 'messages\.(new|mini|conversation\.back)'
+          timeout: 35000
+      - runFlow:
+          when:
+            visible:
+              id: messages.conversation.back
+          commands:
+            - tapOn:
+                id: messages.conversation.back
+            - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible:
+              id: messages.new
+          commands:
+            - tapOn:
+                id: messages.new
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.body
+          commands:
+            - tapOn:
+                id: messages.mini
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.body
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${MODE == 'offline'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /api?to=stopped
+- tapOn:
+    id: messages.send
+- runFlow:
+    when:
+      true: ${MODE == 'offline'}
+    commands:
+      - extendedWaitUntil:
+          visible: '{{t:eventMessages.figuresFailed}}'
+          timeout: 45000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages\.check(\..*)?'
+- tapOn:
+    id: messages.subject
+- waitForAnimationToEnd
+- inputText: Doors
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.subject
+- takeScreenshot: ${TAG}-refusedfields-1-subject
+- tapOn:
+    id: messages.body
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.body
+- takeScreenshot: ${TAG}-refusedfields-2-message

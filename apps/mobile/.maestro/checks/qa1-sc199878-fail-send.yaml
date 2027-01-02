@@ -1,0 +1,63 @@
+# sc-199878 (qa1): in EV, a follow-up to MID typed with the keys up and Send pressed; on the check the API is stopped through batch/helper.js, Send to … fails, and is pressed again: the check stays at its buttons with the refusal in reach. ORIENT is PORTRAIT or LANDSCAPE_LEFT. Shots named by TAG.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MID}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 35000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- waitForAnimationToEnd
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.check(\..*)?'
+    timeout: 20000
+- waitForAnimationToEnd
+- repeat:
+    times: 6
+    while:
+      notVisible:
+        id: messages.check.change
+    commands:
+      - swipe:
+          start: 60%,75%
+          end: 60%,45%
+          duration: 600
+      - waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: ${TAG}-failsend-1-foot
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 12000
+    optional: true
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: ${TAG}-failsend-2-failed
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 12000
+    optional: true
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: ${TAG}-failsend-3-again

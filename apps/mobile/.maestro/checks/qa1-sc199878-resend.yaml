@@ -1,0 +1,90 @@
+# sc-199878 (qa1): in EV, the sent message MID: Who it reached, Resend, and the resend check's top and buttons reached by dragging, then Change it. DRAFT=yes has a follow-up typed first, which must come back. ORIENT is PORTRAIT or LANDSCAPE_LEFT. Shots named by TAG.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MID}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 35000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${DRAFT == 'yes'}
+    commands:
+      - tapOn:
+          id: messages.mini
+      - waitForAnimationToEnd
+      - tapOn:
+          id: messages.body
+      - inputText: Kept words
+      - waitForAnimationToEnd
+      - runFlow: ../keys-away.yaml
+      - waitForAnimationToEnd
+      - assertVisible:
+          id: 'messages\..*'
+      - takeScreenshot: ${TAG}-resend-0-draft
+- repeat:
+    times: 5
+    while:
+      notVisible:
+        id: messages.who
+    commands:
+      - swipe:
+          start: 60%,40%
+          end: 60%,80%
+          duration: 500
+      - waitForAnimationToEnd
+- tapOn:
+    id: messages.who
+- extendedWaitUntil:
+    visible:
+      id: messages.reached
+    timeout: 20000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: messages.resend
+    direction: DOWN
+    timeout: 15000
+- assertVisible:
+    id: messages.resend
+- takeScreenshot: ${TAG}-resend-1-who
+- tapOn:
+    id: messages.resend
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.check(\..*)?'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.check(\..*)?'
+- takeScreenshot: ${TAG}-resend-2-check
+- swipe:
+    start: 60%,55%
+    end: 60%,85%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.check(\..*)?'
+- takeScreenshot: ${TAG}-resend-3-top
+- repeat:
+    times: ${DRAGS}
+    commands:
+      - swipe:
+          start: 70%,70%
+          end: 70%,40%
+          duration: 600
+      - waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\.check\.(change|keep)'
+- takeScreenshot: ${TAG}-resend-4-foot
+- tapOn:
+    id: 'messages\.check\.(change|keep)'
+    retryTapIfNoChange: false
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.go
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-resend-5-changed
