@@ -50,6 +50,21 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
   });
 
   it(
+    'names the event, and explains the extra credits between the total and the balance (sc-219127)',
+    SLOW,
+    async () => {
+      const dialog = await sheet('tellAskedLonger');
+
+      expect(within(dialog).getByText('Adaeze & Tunde’s wedding')).toBeDefined();
+      expect(within(dialog).getByText(/^Texts and WhatsApp messages use/u).textContent).toBe(
+        'Texts and WhatsApp messages use 65 credits.' +
+          'The date question makes 22 texts use more parts. The total includes 22 extra credits for this.' +
+          'Balance after sending: 1,435 credits.',
+      );
+    },
+  );
+
+  it(
     'keeps the sheet and the note when Send fails, then sends on the next press',
     SLOW,
     async () => {
@@ -225,7 +240,7 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
           .getAllByRole('listitem')
           .map((one) => one.textContent),
       ).toEqual([
-        `The dates are now Fri, Nov 6 – Sun, Nov 8 (was Thu, Nov 5 – Sat, Nov 7).${counts[0]}`,
+        `The dates are now Fri, Nov 6 – Sun, Nov 8 (was Thu, Nov 5 – Sat, Nov 7). Can you still come?${counts[0]}`,
         `The venue is now Rosewood London (was The Landmark).${counts[1]}`,
       ]);
     },

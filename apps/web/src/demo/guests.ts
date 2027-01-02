@@ -68,6 +68,15 @@ import {
   withLongNamedGuest,
 } from './guestGroups.ts';
 import {
+  type NewDates,
+  NDW,
+  NEW_DATES_PAGE,
+  NEW_DATES_STATES,
+  datesTally,
+  isNewDatesState,
+  newDatesStart,
+} from './guestsNewDates.ts';
+import {
   type HouseholdRefusal,
   comingWithout,
   householdReplyOf,
@@ -84,6 +93,7 @@ export type Choice = 'all' | 'invited' | Reply;
 /** sc-4331: Changed since you looked sits apart from the reply choices and outside their add-up-to-All rule. */
 export type Filter = Choice | 'changed';
 export type Answer = 'coming' | 'notComing' | 'notSure';
+export type DatesReply = 'agreed' | 'asked' | 'notAsked';
 
 export const ANSWERS: readonly Answer[] = ['coming', 'notComing', 'notSure'];
 
@@ -197,6 +207,8 @@ export interface Guest {
   notComingByGuest?: boolean;
   /** sc-184191: their own erasure has completed; their details read as sc-30193's erased guest, with nothing to change. */
   erased?: boolean;
+  /** sc-219127: whether a Coming guest's yes is for the event's current dates. */
+  newDates?: DatesReply;
 }
 
 /** sc-1363: when a guest who answered Not sure yet will be, or was, asked again; Not sent: too late reads as nothing chosen. */
@@ -1638,6 +1650,7 @@ function recorded(
           )
         : answer,
     recorded: { by: READER, how, on },
+    ...(answer === 'coming' ? { newDates: 'agreed' as const } : {}),
     replied: one.reply === 'notYet' ? on : one.replied,
     reopened: null,
     companions: one.companions.map((companion) => ({
@@ -1756,6 +1769,8 @@ export type CardStepDoes = 'add' | 'write' | 'makeLive' | 'changeDates';
 export interface GuestsCard {
   tags: readonly { kind: 'draft' | 'live' | 'now' | 'paused' | null; word: string }[];
   says: string;
+  /** sc-219127: the guest parties who agreed to the current dates, once the host has asked. */
+  agreed?: string;
   arrived: string | null;
   line: string | null;
   step: CardStepDoes | null;
@@ -1771,10 +1786,11 @@ export function guestsCardOf(
   now: Date,
   manages: boolean,
   events: boolean = manages,
+  newDates: NewDates | null = null,
 ): GuestsCard {
   const counts = countsOf(list);
   const replyBy = replyByOf(event.id);
-  const comingOf = GW.comingOf(counts.coming, counts.invited);
+  const comingOf = (newDates == null ? GW.comingOf : NDW.coming)(counts.coming, counts.invited);
   const held = list.length === 0 ? GW.noGuests : comingOf;
 
   if (event.status === 'draft') {
@@ -1845,6 +1861,7 @@ export function guestsCardOf(
   return {
     tags: [],
     says: comingOf,
+    ...(newDates == null ? {} : { agreed: NDW.agreed(datesTally(list).agreed, newDates.now) }),
     arrived: null,
     line: [who, close].filter(Boolean).join(' '),
     step: manages && counts.havent > 0 ? 'write' : null,
@@ -1991,6 +2008,7 @@ export interface GuestsStart {
   undo: Removed | null;
   /** sc-3981: false for a member without messages.manage, whose guest details offer no Send reminder. */
   messages?: boolean;
+  newDates?: NewDates | null;
 }
 
 /** sc-3981: Can view holds guests.read and not messages.manage, so a guest's details offer no Send reminder. */
@@ -2665,6 +2683,7 @@ export const GUESTS_STATES = [
   { key: 'householdRecord', name: 'Record a reply: Chief first, unticked, the rest Coming' },
   { key: 'householdRecordRefused', name: 'Record a reply: Coming with every row unticked' },
   { key: 'householdList', name: 'The list: the household’s reply on its row and filter' },
+  ...NEW_DATES_STATES,
 ] as const;
 
 export type GuestsState = (typeof GUESTS_STATES)[number]['key'];
@@ -2757,6 +2776,17 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     list: groupedWedding(start.list),
     groups: [...WEDDING_GROUPS],
   };
+  if (isNewDatesState(state)) {
+    const status =
+      state === 'newDatesLoading' ? 'loading' : state === 'newDatesFailed' ? 'failed' : 'ready';
+
+    return {
+      ...picked,
+      ...(state === 'newDatesViewer' ? CAN_VIEW : {}),
+      ...newDatesStart(state, start.list),
+      status,
+    };
+  }
   const cousins: GuestGroup = { id: 'g-cousins', name: 'Cousins' };
   const groupsPane = (from: GroupsStart = {}, more: Partial<GuestsStart> = {}): GuestsStart => ({
     ...grouped,
@@ -3681,6 +3711,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'closesLater',
     'repliesClosedLive',
   ]),
+  NEW_DATES_PAGE,
   group('The list’s other states', [
     'loading',
     'failed',

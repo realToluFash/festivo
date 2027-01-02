@@ -14,12 +14,15 @@ const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', mes
 export function AreaStrip({
   chosen,
   without,
+  only = AREAS,
   word = (area) => AREA_WORDS[area],
   onArea,
   testID,
 }: {
   chosen: AreaKey;
   without?: AreaKey | undefined;
+  /** The areas a reader has, where that is not every one. */
+  only?: readonly AreaKey[];
   word?: (area: AreaKey) => string;
   onArea: (area: AreaKey) => void;
   testID: string;
@@ -33,27 +36,29 @@ export function AreaStrip({
         contentContainerStyle={styles.stripRow}
         accessibilityRole="tablist"
       >
-        {AREAS.filter((area) => area !== without).map((area) => {
-          const on = area === chosen;
-          const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
+        {only
+          .filter((area) => area !== without)
+          .map((area) => {
+            const on = area === chosen;
+            const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
 
-          return (
-            <Pressable
-              key={area}
-              onPress={() => onArea(areaOf(area) ?? chosen)}
-              style={[areaTrack.tab, on && styles.stripOn]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={word(area)}
-              testID={`${testID}.${area}`}
-            >
-              <Mark name={STRIP_GLYPH[area] ?? AREA_GLYPH[area]} size={18} ink={ink} />
-              <BarWords size={15} weight="semibold" ink={ink}>
-                {word(area)}
-              </BarWords>
-            </Pressable>
-          );
-        })}
+            return (
+              <Pressable
+                key={area}
+                onPress={() => onArea(areaOf(area) ?? chosen)}
+                style={[areaTrack.tab, on && styles.stripOn]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={word(area)}
+                testID={`${testID}.${area}`}
+              >
+                <Mark name={STRIP_GLYPH[area] ?? AREA_GLYPH[area]} size={18} ink={ink} />
+                <BarWords size={15} weight="semibold" ink={ink}>
+                  {word(area)}
+                </BarWords>
+              </Pressable>
+            );
+          })}
       </ScrollView>
     </View>
   );

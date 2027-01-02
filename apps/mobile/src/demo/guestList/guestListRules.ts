@@ -25,6 +25,8 @@ export interface Guest {
   needs: readonly string[];
   companions: readonly Companion[];
   changed: boolean;
+  /** Whether a yes is for the event's dates as they are now (sc-219127). Left out, it is. */
+  dates?: 'agreed' | 'asked' | 'notAsked';
 }
 
 export const STATES: readonly GuestState[] = [
@@ -380,6 +382,18 @@ export const STATE_KEYS = [
   'fromCompanion',
   'allInvited',
   'sameName',
+  'newDates',
+  'newDatesAnswer',
+  'newDatesMany',
+  'newDatesAll',
+  'newDatesNobody',
+  'newDatesOneDay',
+  'newDatesNotAsked',
+  'newDatesOther',
+  'newDatesViewer',
+  'newDatesLoading',
+  'newDatesFailed',
+  'newDatesLarge',
 ] as const;
 export type StateKey = (typeof STATE_KEYS)[number];
 
@@ -393,6 +407,10 @@ export function stateHref(state: StateKey): string {
 
 /** The first read of the list. Once it has answered, a later one that fails leaves the list standing. */
 export type Read = 'loading' | 'failed' | 'read';
+
+/** How a list stands once the event's dates have moved (sc-219127). */
+export type StartDates =
+  'asked' | 'answer' | 'many' | 'all' | 'nobody' | 'oneDay' | 'notAsked' | 'other';
 
 export interface Start {
   stage: Stage;
@@ -416,6 +434,7 @@ export interface Start {
   largerText: boolean;
   /** Make live's question open, on a phone in a 360 by 640 window at twice the text where it is `small`. */
   asks?: { atEnd: boolean; small: boolean };
+  dates?: StartDates;
 }
 
 const START: Start = {
@@ -500,6 +519,18 @@ export const STARTS: Record<StateKey, Start> = {
   fromCompanion: { ...START, typed: 'adanna', guest: 'Dr Emeka Nwosu', companion: 'Adanna Nwosu' },
   allInvited: { ...START, allInvited: true },
   sameName: { ...START, typed: 'tunde bakare' },
+  newDates: { ...START, dates: 'asked' },
+  newDatesAnswer: { ...START, dates: 'answer' },
+  newDatesMany: { ...START, dates: 'many' },
+  newDatesAll: { ...START, dates: 'all' },
+  newDatesNobody: { ...START, dates: 'nobody' },
+  newDatesOneDay: { ...START, dates: 'oneDay' },
+  newDatesNotAsked: { ...START, dates: 'notAsked' },
+  newDatesOther: { ...START, dates: 'other' },
+  newDatesViewer: { ...START, dates: 'asked', member: 'viewer' },
+  newDatesLoading: { ...START, dates: 'asked', read: 'loading' },
+  newDatesFailed: { ...START, dates: 'asked', read: 'failed' },
+  newDatesLarge: { ...START, dates: 'many', largerText: true },
 };
 
 /** A read made today has its hour alone. */
