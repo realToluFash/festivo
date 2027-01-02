@@ -194,6 +194,7 @@ vi.mock('./WriteComposer.tsx', () => ({
 }));
 vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteFrame.tsx', () => ({
+  useFrameBar: () => null,
   useFoot: () => 0,
   useGutter: () => 0,
   WriteFrame: ({ children, onArea, ...ways }: ComponentProps<typeof WriteFrame>) => {
@@ -235,6 +236,8 @@ vi.mock('./WriteParts.tsx', () => ({
 }));
 vi.mock('./WritePicture.tsx', () => ({ BubblesPicture: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
+vi.mock('./WriteTalk.tsx', () => ({ TalkPage: () => null, talkName: () => '' }));
+vi.mock('./WriteFollowUp.tsx', () => ({ FollowPreview: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));

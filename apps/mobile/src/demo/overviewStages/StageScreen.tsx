@@ -206,6 +206,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   const open: Open = (to, from = null) => {
     const part = FORMS.find((one) => one === to);
     if (part != null) openForm(part, from);
+    else if (to === 'messages') toMessages();
     else if (to === 'duplicate') copying.open(from);
     else if (to === 'makeLive') {
       askOpener.current = from;

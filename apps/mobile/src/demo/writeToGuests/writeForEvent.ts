@@ -1,7 +1,6 @@
 import { type Guest, stateOf } from '../guestList/guestListRules.ts';
 import { detailsIn } from '../guestPage/guestsKept.ts';
-import { areaHref } from '../overviewStages/overviewStagesLinks.ts';
-import type { Told } from '../overviewStages/overviewStagesSample.ts';
+import { type Told, isTheWedding } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
   type Visit,
@@ -10,6 +9,8 @@ import {
   openEvent,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
+import { TALKS, talksOf } from './talkSample.ts';
+import type { Talks } from './talks.ts';
 import { type Flow, type Guests, reduce, shut, startFlow } from './writeFlow.ts';
 import type { Person, To } from './writeRules.ts';
 import type { StateKey } from './writeStates.ts';
@@ -31,14 +32,18 @@ export function writeHref(
   return `/demo/write-to-guests?event=${encodeURIComponent(id)}${to}${state}&words=${language}`;
 }
 
-/** Messages, from the event's other areas: its box once something was written in it. Until then it is the conversations, as the app has them today. */
-export function messagesWay(visit: Visit, told: Told, language: string): string {
-  const { id } = told.event;
-  const { drafts = [], messages = [] } = visit.letters[id] ?? {};
+/** Messages, from the event's other areas. */
+export function messagesWay({ event }: Told, language: string): string {
+  return writeHref(event.id, null, language);
+}
 
-  return drafts.length + messages.length > 0
-    ? writeHref(id, null, language)
-    : areaHref(id, 'messages', language);
+/** Who has written, as many as the event's Overview counts. */
+function talksIn(visit: Visit, id: string, people: readonly Person[]): Talks {
+  const told = visit.events[id]?.told;
+  const waiting = told?.waiting ?? 0;
+  if (told == null || waiting === 0) return [];
+
+  return isTheWedding(told.event) ? TALKS : talksOf(people, waiting, told.now);
 }
 
 const GROUP_IDS = Object.keys(GROUPS) as (keyof typeof GROUPS)[];
@@ -92,8 +97,10 @@ function readIn(visit: Visit, id: string): Guests {
 
 /** The event's messages as they were left, with a blank one open where a reminder was asked for. */
 export function flowIn(visit: Visit, id: string, asked: string | null, wire = ''): Flow {
+  const read = readIn(visit, id);
   const flow = startFlow({
-    ...readIn(visit, id),
+    ...read,
+    talks: talksIn(visit, id, read.people),
     saved: [],
     balance: BALANCE,
     ...visit.letters[id],

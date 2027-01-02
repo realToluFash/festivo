@@ -1,5 +1,6 @@
 import type { MessageToken } from '@soirely/domain';
 import {
+  type ComponentProps,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -43,6 +44,7 @@ import { useAutomaticPage } from '../automaticMessages/useAutomaticPage.ts';
 import { WhoReached } from '../automaticMessages/AutomaticWho.tsx';
 import { whoPageOf } from '../automaticMessages/automaticWho.ts';
 import { useWhoFoot } from '../automaticMessages/AutomaticWhoFoot.tsx';
+import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import {
@@ -57,7 +59,8 @@ import { CheckSheet } from './WriteCheck.tsx';
 import { Composer } from './WriteComposer.tsx';
 import { tokenNames } from './WriteField.tsx';
 import { EventLine } from './WriteEvent.tsx';
-import { type Area, WriteFrame, useFoot, useGutter } from './WriteFrame.tsx';
+import { FollowPreview } from './WriteFollowUp.tsx';
+import { type Area, WriteFrame, useFoot, useFrameBar, useGutter } from './WriteFrame.tsx';
 import { GuestsTab } from './WriteGuestsTab.tsx';
 import { InsertMenu } from './WriteInsert.tsx';
 import { LayerBody, Over, type Spot, useSpot } from './WriteLayer.tsx';
@@ -67,6 +70,7 @@ import { PreviewAs } from './WritePreview.tsx';
 import { CancelQuestion, LeaveQuestion } from './WriteQuestion.tsx';
 import { WaitingPage } from './WriteQueue.tsx';
 import { SpeechProvider, useSpeech } from './WriteSpeech.tsx';
+import { TalkPage, talkName } from './WriteTalk.tsx';
 import { BackInTheBox } from './WriteToast.tsx';
 import { ToPicker } from './WriteTo.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
@@ -81,9 +85,9 @@ import {
   looksOwed,
   maySend,
   openRow,
-  opensAtEnd,
   reduce,
   sendOwed,
+  threadOf,
   unsaved,
 } from './writeFlow.ts';
 import { laterDate, laterTime, titleOr } from './writeLines.ts';
@@ -94,12 +98,17 @@ import { moveFocus } from './moveFocus.ts';
 import { NoAccess } from './WriteNoAccess.tsx';
 import { type Retry, useTriesAgain } from './useTriesAgain.ts';
 import { type Start, type StateKey, STARTS } from './writeStates.ts';
-import type { Language } from './writeWords.ts';
+import { type Waiting, isOnItsWay as answerIsOnItsWay, waitingIn } from './talks.ts';
+import type { Language, Speech } from './writeWords.ts';
 
 const SECOND = 1000;
 /** How long the demo waits for a reply that does not come: time to close When it goes and look. */
 export const REPLY_MS = 8000;
 export const CHECK_MS = 2000;
+/** How long an answer to a guest is on its way. */
+export const ANSWER_MS = 2000;
+/** How long the demo’s list takes to be read. */
+export const LOAD_MS = { slow: 4000, again: 1500 } as const;
 /** Past the end of any message: Insert goes last until the caret has been put somewhere. */
 const AT_THE_END = Number.MAX_SAFE_INTEGER;
 const OPENS_THE_BOX: readonly Act['do'][] = ['new', 'openDraft', 'cancel', 'change'];
@@ -199,7 +208,14 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
   const counting = flow.messages.some((one) => one.state === 'counting' || one.sending != null);
-  const begun = start.conversations || flow.messages.length > 0;
+  const begun = start.conversations || flow.messages.length + flow.talks.length > 0;
+  const [load, setLoad] = useState<'held' | 'slow' | 'again' | 'failed' | null>(start.load ?? null);
+  useEffect(() => {
+    if (load !== 'slow' && load !== 'again') return undefined;
+    const wait = setTimeout(() => setLoad(null), LOAD_MS[load]);
+
+    return () => clearTimeout(wait);
+  }, [load]);
   const listed = area === 'messages' && page.kind === 'list';
   const [schedule] = useState(() => automaticOf(start));
   const automatic = useAutomaticPage(schedule, {
@@ -207,7 +223,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     credits: flow.balance,
     away: !listed,
   });
-  const timeline = listed && automatic.shown;
+  const timeline = listed && automatic.shown && load == null && !flow.denied;
   const { setup } = automatic.flow.live;
   const { who } = automatic.flow;
   const [reported, setReported] = useState<string | null>(null);
@@ -231,7 +247,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       credits,
     });
   }, [reported, setup]);
-  const told = about?.told ?? TOLD[start.stage === 'draft' ? 'setup' : 'planning'];
+  const told = about?.told ?? TOLD[start.told ?? (start.stage === 'draft' ? 'setup' : 'planning')];
   const [lost, setLost] = useState(start.offlineAsOf ?? null);
   const asOf = told.offlineAsOf ?? lost;
   const fails = useRef(start.fails ?? 0);
@@ -263,6 +279,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
   const onTold = useCallback(() => setToldOf(flow.cancelled), [flow.cancelled]);
   const go = (one: Act) => {
+    if (one.do === 'follow') caretRef.current = { at: AT_THE_END, next: null };
+    if (one.do === 'answer') readOut(t('eventMessages.sending'));
     if (OPENS_THE_BOX.includes(one.do)) {
       caretRef.current = { at: AT_THE_END, next: null };
       setBox(({ opened }) => ({
@@ -301,6 +319,16 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     onward.current = null;
     if (!composing) way();
   }, [sheet, composing]);
+  const answering = flow.talks.some(answerIsOnItsWay);
+  useEffect(() => {
+    if (!answering) return undefined;
+    const wait = setTimeout(() => {
+      act({ do: 'arrive' });
+      readOut(t('eventMessages.stateDelivered'));
+    }, ANSWER_MS);
+
+    return () => clearTimeout(wait);
+  }, [answering, t]);
   const { scheduled } = flow;
   const { attempt } = flow;
   const replyOwed =
@@ -335,6 +363,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     else if (sheet != null) go({ do: 'sheet', sheet: null });
     else if (flow.previewing) go({ do: 'preview', on: false });
     else if (composing) ask(close);
+    else if (page.kind === 'waiting' && page.from != null) go({ do: 'openMessage', id: page.from });
     else go({ do: 'list' });
   };
 
@@ -362,7 +391,13 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   );
   useEffect(() => {
     if (flow.cancelled === 0 || (phone && composing)) return;
-    readOut(t(composing ? 'eventMessages.cancelledBack' : 'eventMessages.cancelledSaid'));
+    readOut(
+      t(
+        composing || flow.under != null
+          ? 'eventMessages.cancelledBack'
+          : 'eventMessages.cancelledSaid',
+      ),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow.cancelled]);
 
@@ -393,27 +428,39 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     onNew: () => leaveFor({ do: 'new' }),
     onDraft: (id) => leaveFor({ do: 'openDraft', id }),
     onMessage: (id) => leaveFor({ do: 'openMessage', id }),
+    onTalk: (id) => leaveFor({ do: 'openTalk', id }),
     onWaiting: () => leaveFor({ do: 'waiting' }),
     onElse: (what) => ask(() => onElse(what)),
-    onMakeLive: () => onElse(t('eventLive.makeLive')),
+    onMakeLive: about?.ways[AREA_WORDS.overview] ?? onElse,
   };
   const found = useRef<TextHandle>(null);
   useFound(flow, attempt != null && attempt.state !== 'unsure', found);
-  const last = about == null ? null : (flow.messages[0] ?? null);
+  const resting = about != null && page.kind === 'list';
+  const last = resting ? (flow.messages.find((one) => one.under == null) ?? null) : null;
+  const first = resting && last == null ? (flow.talks[0] ?? null) : null;
   const selected =
-    page.kind === 'message'
+    page.kind === 'message' || page.kind === 'guest'
       ? page.id
       : page.kind === 'waiting'
         ? 'waiting'
-        : (scheduled?.id ?? openRow(flow));
+        : page.kind === 'list'
+          ? ((last ?? first)?.id ?? null)
+          : (scheduled?.id ?? openRow(flow));
   const message =
     page.kind === 'message'
       ? (flow.messages.find((one) => one.id === page.id) ?? null)
       : phone && composing
         ? scheduled
-        : !phone && page.kind === 'list'
-          ? last
-          : null;
+        : phone
+          ? null
+          : last;
+  const talk =
+    page.kind === 'guest'
+      ? (flow.talks.find((one) => one.id === page.id) ?? null)
+      : phone
+        ? null
+        : first;
+  const typing = start.typing === 'anywhere' && page === start.flow.page;
   const openReport = (one: Message) => {
     const { language } = setup.event;
     const sent = reportOf(flow, one, event, language, titleOr(t, one.written.title));
@@ -421,22 +468,52 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     setReported(one.id);
     automatic.act({ do: 'report', sent });
   };
-  useReturnTo(whoRef, who != null, message?.id === reported);
+  useReturnTo(whoRef, who != null, reported != null && newestOf(flow, message) === reported);
+  const from =
+    page.kind === 'waiting' ? flow.messages.find((one) => one.id === page.from) : undefined;
+  const fromName = from == null ? null : titleOr(t, from.written.title);
   const detail =
-    message != null ? (
-      <MessagePage
-        message={message}
-        flow={flow}
+    talk != null ? (
+      <TalkOf
+        key={talk.id}
+        talk={talk}
+        draft={flow.replies[talk.id] ?? ''}
         act={go}
         sends={start.sends}
-        cancelRef={cancelRef}
-        whoRef={whoRef}
+        typing={typing}
         titleRef={found}
-        onWho={() => openReport(message)}
+        onMore={() => onElse(t('eventMessages.moreActions', { name: talkName(t, talk) }))}
       />
+    ) : message != null ? (
+      flow.under != null && flow.previewing ? (
+        <FollowPreview flow={flow} act={go} asRef={asRef} titleRef={title} />
+      ) : (
+        <MessagePage
+          key={message.id}
+          message={message}
+          flow={flow}
+          act={go}
+          sends={start.sends}
+          cancelRef={cancelRef}
+          whoRef={whoRef}
+          titleRef={found}
+          onBack={() => go({ do: 'list' })}
+          onWho={openReport}
+          box={{ bodyRef: body, caretRef, insertRef, sendRef, typing }}
+        />
+      )
     ) : page.kind === 'waiting' ? (
-      <WaitingPage flow={flow} />
+      <Detail key={page.kind} startsAtEnd={false}>
+        <WaitingPage flow={flow} backName={phone ? null : fromName} onBack={back} />
+      </Detail>
     ) : null;
+  const ownBar =
+    phone && area === 'messages' && who == null && !composing && (talk ?? message) != null;
+  const waiting = waitingIn(flow.talks);
+  const badge =
+    load != null || flow.denied || start.stage === 'draft' ? null : badgeOf(speech, waiting);
+  /** The list keeps its height under a page: a taller one would lose its place. */
+  const [listTall, setListTall] = useState(0);
   const overList = phone && (detail != null || timeline);
   const composer = composing && (
     <Composer
@@ -460,7 +537,6 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     />
   );
   const covered = sheet != null || (phone && composing) || automatic.covered;
-  if (flow.denied) return <NoAccess />;
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
@@ -473,15 +549,24 @@ function Page({ start, about }: { start: Start; about: About | null }) {
             phone && (timeline || who != null)
               ? toList
               : phone && area === 'messages' && detail != null
-                ? () => go({ do: 'list' })
+                ? back
                 : null
           }
           closes={closing ? back : automatic.closes}
           closesFirst={
             closing && (sheet != null || (phone && composing)) ? back : automatic.closesFirst
           }
-          backWords={who == null ? undefined : { name: t('frame.back'), said: t('frame.back') }}
+          backWords={
+            who != null
+              ? { name: t('frame.back'), said: t('frame.back') }
+              : fromName == null
+                ? undefined
+                : { name: fromName, said: t('outsideEvent.backTo', { name: fromName }) }
+          }
           alone={who != null}
+          ownBar={ownBar}
+          badge={badge}
+          assistantOpen={start.assistant === true}
           over={standing.foot}
           leave={about?.root === true ? undefined : about?.leave}
           ways={about?.ways}
@@ -508,6 +593,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
               titleRef={title}
               onElse={onElse}
             />
+          ) : flow.denied ? (
+            <NoAccess />
           ) : (
             <View style={styles.columns}>
               <Behind
@@ -516,7 +603,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                   phone ? styles.fill : { width: listWidth },
                   layout === 'portrait' && styles.listUpright,
                   overList && styles.behind,
+                  overList && listTall > 0 && { bottom: undefined, height: listTall },
                 ]}
+                onLayout={({ nativeEvent }) => {
+                  if (!overList) setListTall(nativeEvent.layout.height);
+                }}
                 pointerEvents={overList ? 'none' : 'auto'}
               >
                 <TitleCap.Provider value={listCap}>
@@ -543,8 +634,10 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                     sends={start.sends}
                     named={<EventLine />}
                     scrolled={start.scrolled}
-                    longer={start.scrolled}
-                    selected={page.kind === 'list' ? (last?.id ?? null) : phone ? null : selected}
+                    load={load == null || load === 'failed' ? load : 'loading'}
+                    onRetry={() => setLoad('again')}
+                    blocked={start.blocked ?? NONE}
+                    selected={phone ? null : selected}
                     acts={acts}
                     titleRef={title}
                     newRef={newButton}
@@ -561,7 +654,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                       : undefined
                   }
                 >
-                  {timeline ? (
+                  {load != null ? null : timeline ? (
                     <AutomaticPane automatic={automatic} onElse={onElse} />
                   ) : !phone && composing ? (
                     composer
@@ -574,6 +667,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                           button={t('eventMessages.new')}
                           glyph="plus"
                           sends={start.sends}
+                          blocked={start.blocked ?? NONE}
                           acts={acts}
                         />
                       </View>
@@ -584,12 +678,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                       style={[styles.fill, who != null && styles.behind]}
                       pointerEvents={who == null ? 'auto' : 'none'}
                     >
-                      <Detail
-                        key={page.kind === 'message' ? page.id : page.kind}
-                        startsAtEnd={message != null && opensAtEnd(message)}
-                      >
-                        {detail}
-                      </Detail>
+                      {detail}
                     </Behind>
                   )}
                   {who != null && report != null && (
@@ -684,6 +773,34 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       ))}
     </View>
   );
+}
+
+const NONE: readonly never[] = [];
+
+function TalkOf(props: Omit<ComponentProps<typeof TalkPage>, 'bar'>) {
+  const bar = useFrameBar();
+  const phone = useShell().layout === 'phone';
+
+  return <TalkPage {...props} bar={phone && <View style={styles.talkBar}>{bar}</View>} />;
+}
+
+const newestOf = (flow: Flow, message: Message | null): string | null =>
+  message == null ? null : (threadOf(flow, message.id).at(-1)?.id ?? null);
+
+/** One figure for both, and each of them in words. */
+function badgeOf({ t }: Speech, { guests, unmatched }: Waiting) {
+  const words = [
+    guests > 0 ? t('eventMessages.waitingCount', { count: guests }) : null,
+    unmatched > 0 ? t('eventMessages.notMatchedCount', { count: unmatched }) : null,
+  ].filter((one) => one != null);
+
+  return words.length === 0
+    ? null
+    : {
+        count: guests + unmatched,
+        name: [t('eventNav.messages'), ...words].join(', '),
+        words: words.join(' · '),
+      };
 }
 
 /** A check under way for a schedule, each on its own clock. */
@@ -812,6 +929,7 @@ const styles = StyleSheet.create({
     backgroundImage: LOOK.foot,
   },
   fill: { flex: 1, minWidth: 0 },
+  talkBar: { paddingHorizontal: 20 },
   columns: { flex: 1, flexDirection: 'row' },
   listUpright: { paddingTop: 8 },
   behind: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0 },

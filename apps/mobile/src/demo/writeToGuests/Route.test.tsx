@@ -141,12 +141,15 @@ vi.mock('./WriteNoAccess.tsx', () => ({ NoAccess: () => null }));
 vi.mock('./WriteMessage.tsx', () => ({ MessagePage: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
 vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));
+vi.mock('./WriteTalk.tsx', () => ({ TalkPage: () => null, talkName: () => '' }));
+vi.mock('./WriteFollowUp.tsx', () => ({ FollowPreview: () => null }));
 vi.mock('./WriteQueue.tsx', () => ({ WaitingPage: () => null }));
 vi.mock('./WriteToast.tsx', () => ({ BackInTheBox: () => null }));
 vi.mock('./WriteTo.tsx', () => ({ ToPicker: () => null }));
 vi.mock('./WriteWhen.tsx', () => ({ WhenSheet: () => null }));
 vi.mock('./WriteEvent.tsx', () => ({ EventLine: () => null }));
 vi.mock('./WriteFrame.tsx', () => ({
+  useFrameBar: () => null,
   useFoot: () => 0,
   useGutter: () => 0,
   WriteFrame: ({ children, ...frame }: ComponentProps<typeof WriteFrame>) => {

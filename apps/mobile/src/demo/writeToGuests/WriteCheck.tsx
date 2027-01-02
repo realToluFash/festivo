@@ -322,7 +322,7 @@ export function CheckSheet({
                 testID="demo.write.check.send"
               />
               <View style={[styles.pair, stacked && styles.pairStacked]}>
-                {at == null && (
+                {at == null && flow.under == null && (
                   <WideButton
                     ref={later}
                     onFocus={() => showFocused(later.current)}

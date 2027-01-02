@@ -54,6 +54,7 @@ vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({ children }: { children: ReactNode }) => children,
   useWholeWindow: () => shell.window,
 }));
+vi.mock('../writeToGuests/WriteTalk.tsx', () => ({ talkName: () => '' }));
 vi.mock('../writeToGuests/WritePicture.tsx', () => ({ BubblesPicture: () => null }));
 vi.mock('./AutomaticRail.tsx', () => ({ Rail: () => null }));
 vi.mock('./AutomaticReplyBy.tsx', () => ({ ReplyBySaved: () => null }));
@@ -178,12 +179,12 @@ it('gives the title of a sent message its lines, and one to be sent a single lin
       conversations={false}
       sends
       scrolled={false}
-      longer={false}
       selected={null}
       acts={{
         onNew: nothing,
         onDraft: nothing,
         onMessage: nothing,
+        onTalk: nothing,
         onWaiting: nothing,
         onElse: nothing,
         onMakeLive: nothing,

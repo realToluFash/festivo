@@ -7,13 +7,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { reduce, shut } from '../writeToGuests/writeFlow.ts';
-import { NOT_REPLIED, flowIn, writeHref } from '../writeToGuests/writeForEvent.ts';
+import { writeHref } from '../writeToGuests/writeForEvent.ts';
 import type { StageFrame } from './StageFrame.tsx';
 import { Grown } from './StageMarks.tsx';
 import { OverviewStagesScreen } from './StageScreen.tsx';
-import { areaHref } from './overviewStagesLinks.ts';
-import { type Seen, arrive, eventOf, keepLetters, visitNow } from './overviewStagesVisit.ts';
+import { type Seen, arrive, eventOf } from './overviewStagesVisit.ts';
 
 const drawn = vi.hoisted(() => ({
   frame: null as unknown,
@@ -124,21 +122,17 @@ afterEach(() => {
 
 const frame = () => drawn.frame as ComponentProps<typeof StageFrame>;
 
-it('opens the event’s own message box from the bar once something was written in it (sc-190522)', () => {
-  const event = eventOf('planning');
+it('opens the event’s own Messages from the bar and from its card (sc-213302)', () => {
+  const there = writeHref(eventOf('planning'), null, 'en');
   arrive('planning', null);
   act(() => root.render(<OverviewStagesScreen state="planning" atEnd={false} event={null} />));
 
   act(() => frame().onMessages());
-  expect(drawn.href).toBe(areaHref(eventOf('planning'), 'messages'));
+  expect(drawn.href).toBe(there);
 
-  const reminder = flowIn(visitNow(), event, NOT_REPLIED);
-  keepLetters(event, shut(reduce(reminder, { do: 'write', part: { title: 'Please reply' } })));
-  act(() => frame().onMessages());
-  expect(drawn.href).toBe(writeHref(event, null, 'en'));
-
+  Object.assign(drawn, { href: null });
   act(() => frame().open('messages'));
-  expect(drawn.href).toBe(areaHref(eventOf('planning'), 'messages'));
+  expect(drawn.href).toBe(there);
 });
 
 it('goes back to the event’s message box where one is open behind it, and not to another event’s', () => {
@@ -147,7 +141,7 @@ it('goes back to the event’s message box where one is open behind it, and not 
   drawn.routes = [box(eventOf('dayLarge')), { name: 'overview-stages' }];
   act(() => root.render(<OverviewStagesScreen state="planning" atEnd={false} event={null} />));
   act(() => frame().onMessages());
-  expect([drawn.dismissed, drawn.href]).toEqual([0, areaHref(eventOf('planning'), 'messages')]);
+  expect([drawn.dismissed, drawn.href]).toEqual([0, writeHref(eventOf('planning'), null, 'en')]);
 
   Object.assign(drawn, { href: null });
   drawn.routes = [box(eventOf('planning')), { name: 'people' }, { name: 'overview-stages' }];

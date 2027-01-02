@@ -8,6 +8,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { LayerBody } from './WriteLayer.tsx';
 import { MessagesList } from './WriteList.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
+import { TAB_STARTS } from './tabStates.ts';
 import { type Act, type Flow, reduce } from './writeFlow.ts';
 import { missedLine } from './scheduleAttempt.ts';
 import { type StateKey, GOES_AT, STARTS } from './writeStates.ts';
@@ -50,6 +51,7 @@ vi.mock('../layerHooks.ts', () => ({
 }));
 vi.mock('../overviewStages/StageMarks.tsx', async () => (await drawn()).MARKS);
 vi.mock('./WritePicture.tsx', () => ({ BubblesPicture: () => null }));
+vi.mock('./WriteTalk.tsx', () => ({ talkName: () => '' }));
 vi.mock('./WriteFrame.tsx', () => ({ useFoot: () => 130, useGutter: () => 20 }));
 const room = vi.hoisted(() => ({ stays: true }));
 vi.mock('./useHeadRoom.ts', () => ({ useHeadRoom: () => room }));
@@ -73,12 +75,12 @@ function List({ flow }: { flow?: Flow }) {
       named={<b>Adaeze & Tunde’s wedding</b>}
       sends={start.sends}
       scrolled={false}
-      longer
       selected={null}
       acts={{
         onNew: nothing,
         onDraft: nothing,
         onMessage: nothing,
+        onTalk: nothing,
         onWaiting: nothing,
         onElse: nothing,
         onMakeLive: nothing,
@@ -191,8 +193,21 @@ it.each(LANGUAGES)(
   },
 );
 
+it('counts a follow-up down on the row of the message it follows, with no row of its own (sc-213302)', () => {
+  const counting = (
+    [{ do: 'send' }, { do: 'confirm', at: '2026-10-24T08:41:00Z', without: null }] as const
+  ).reduce(reduce, TAB_STARTS['follow-up']().flow);
+  const follows = counting.messages.find((one) => one.state === 'counting');
+  draw(<List flow={counting} />, null);
+
+  expect(at('demo.write.message.shuttles').textContent?.replaceAll('\u00a0', ' ')).toContain(
+    'Sending in 10…',
+  );
+  expect(host.querySelector(`[data-testid="demo.write.message.${follows?.id}"]`)).toBeNull();
+});
+
 describe.each([
-  ['the list', <List key="list" />, 'demo.write.list', 'demo.write.conversation.laila'],
+  ['the list', <List key="list" />, 'demo.write.list', 'demo.write.conversation.unknown'],
   ['a message', <Opened key="opened" />, 'demo.write.detail', 'line'],
 ])('the foot of Messages: %s (sc-190505)', (_, page, scroll, row) => {
   it('keeps a touch from what is under the fade, on a phone alone', () => {

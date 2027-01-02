@@ -1,5 +1,12 @@
 import { usePreventRemove } from 'expo-router';
-import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+} from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,12 +20,23 @@ import {
 } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { startOf } from '../assistant/assistantModel.ts';
-import { AssistantProvider } from '../assistant/AssistantState.tsx';
+import {
+  AssistantProvider,
+  useAssistant,
+  useAssistantOpener,
+} from '../assistant/AssistantState.tsx';
 import { BandOver, type Steps, useBandOver } from '../BandPlace.tsx';
-import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
+import {
+  type AreaBadge,
+  EventBar,
+  EventSidebar,
+  MoreSheet,
+  useFrameWord,
+} from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
-import type { AreaKey } from '../events/EventsSample.ts';
+import { AREAS, type AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { FOOT_FADE } from '../guestList/footFade.ts';
 import { Band } from '../guestList/GuestListFrame.tsx';
@@ -26,7 +44,7 @@ import { ListSpeech } from '../guestList/GuestListSpeech.tsx';
 import { listWords } from '../guestList/guestListWords.ts';
 import { Measured } from '../../components/Measured.tsx';
 import { AreaStrip } from '../overviewStages/AreaStrip.tsx';
-import { BarWords, Dots, Mark } from '../overviewStages/StageMarks.tsx';
+import { BarWords, Dots, Mark, useStacked } from '../overviewStages/StageMarks.tsx';
 import { RootBack } from '../overviewStages/RootBack.tsx';
 import { useBehind } from '../overviewStages/useBehind.ts';
 import { useStageBell } from '../overviewStages/useStageBell.tsx';
@@ -55,6 +73,13 @@ export function useFoot(): number {
     : tokens.space6xl;
 }
 
+const Bar = createContext<ReactNode>(null);
+
+/** The frame’s own bar, for a page that has it over its heading or scrolls it away. */
+export function useFrameBar(): ReactNode {
+  return useContext(Bar);
+}
+
 const NO_WAYS = {};
 const NOWHERE = () => undefined;
 const atOnce = (way: () => void) => way();
@@ -80,6 +105,10 @@ interface FrameProps {
   backWords?: { name: string; said: string } | undefined;
   /** The page has a phone to itself: its way back over it, and no tabs. */
   alone?: boolean;
+  /** The page has a phone to itself and draws the bar, from `useFrameBar`, or one of its own. */
+  ownBar?: boolean;
+  badge?: AreaBadge | null;
+  assistantOpen?: boolean;
   over?: FrameFoot | null;
   /** Where the page was opened from, for an event's own guests: the app's Back in place of Events. */
   leave?: (() => void) | undefined;
@@ -104,7 +133,13 @@ export function WriteFrame(props: FrameProps) {
   const { language } = useSpeech();
 
   return (
-    <AssistantProvider start={{ ...startOf('titleMessages'), titleIn: language }}>
+    <AssistantProvider
+      start={{
+        ...startOf('titleMessages'),
+        titleIn: language,
+        open: props.assistantOpen === true,
+      }}
+    >
       <Framed {...props} />
     </AssistantProvider>
   );
@@ -119,6 +154,8 @@ function Framed({
   closesFirst = null,
   backWords,
   alone = false,
+  ownBar = false,
+  badge = null,
   over = null,
   leave,
   ways = NO_WAYS,
@@ -141,7 +178,14 @@ function Framed({
   const word = useFrameWord();
   const opener = useBehind();
   const phone = layout === 'phone';
-  const bare = phone && alone;
+  const bare = phone && (alone || ownBar);
+  const assistant = useAssistant();
+  const assistantRef = useAssistantOpener();
+  const panel = layout === 'landscape' ? assistant : null;
+  const sheet = layout === 'portrait' ? assistant : null;
+  const large = useStacked();
+  const twoRows = large && !worded;
+  const named = worded || twoRows;
   const side = useGutter();
   const shell = useShell();
   const held = useMemo<Shell>(
@@ -190,81 +234,99 @@ function Framed({
   );
   const bandOver = useBandOver(band, { steps });
 
+  const bar = (
+    <View style={[styles.bar, twoRows ? styles.barRows : styles.barRow]} onLayout={widthOf('bar')}>
+      <Pressable
+        onPress={behind.go}
+        onLayout={widthOf('back')}
+        style={({ pressed }) => [
+          styles.back,
+          twoRows && styles.backAbove,
+          layout === 'landscape' && styles.gone,
+          pressed && styles.pressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={behind.said}
+        testID="demo.write.back"
+      >
+        <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
+        <BarWords size={15} weight="semibold">
+          {behind.name}
+        </BarWords>
+      </Pressable>
+      <View style={[styles.ends, phone && alone && styles.gone]}>
+        <Pressable
+          key={named ? 'word' : 'mark'}
+          ref={assistantRef}
+          onPress={() => assistant?.setOpen(!assistant.open)}
+          onLayout={named ? widthOf('word') : undefined}
+          style={({ pressed }) => [
+            named ? styles.assistant : styles.round,
+            named && phone && !twoRows && styles.assistantPhone,
+            assistant?.open === true && styles.assistantOpen,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t('assistant.title')}
+          accessibilityState={{ expanded: assistant?.open === true }}
+          testID="demo.write.assistant"
+        >
+          <Mark name="star" size={18} ink={tokens.colorInk} />
+          {named && (
+            <BarWords size={14} weight="semibold">
+              {t('assistant.title')}
+            </BarWords>
+          )}
+        </Pressable>
+        <Pressable
+          onPress={() => onElse(t('guestPageWriting.more'))}
+          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('guestPageWriting.more')}
+          testID="demo.write.actions"
+        >
+          <Dots />
+        </Pressable>
+        <Pressable
+          ref={bellRef}
+          onPress={onBell}
+          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={t('notifications.heading')}
+          testID="demo.write.bell"
+        >
+          <Glyph name="bell" size={19} ink={tokens.colorInk} />
+        </Pressable>
+      </View>
+    </View>
+  );
   const drawn = (
     <View style={styles.page}>
-      <View
-        style={{
-          paddingTop: phone ? insets.top : layout === 'landscape' ? tokens.spaceSm : 0,
-          paddingHorizontal: side,
-        }}
-      >
-        <View style={styles.bar} onLayout={widthOf('bar')}>
-          <Pressable
-            onPress={behind.go}
-            onLayout={widthOf('back')}
-            style={({ pressed }) => [
-              styles.back,
-              layout === 'landscape' && styles.gone,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={behind.said}
-            testID="demo.write.back"
-          >
-            <Glyph name="back" size={20} ink={tokens.colorInk} weight={2.4} />
-            <BarWords size={15} weight="semibold">
-              {behind.name}
-            </BarWords>
-          </Pressable>
-          <View style={[styles.ends, bare && styles.gone]}>
-            <Pressable
-              key={worded ? 'word' : 'mark'}
-              onPress={() => onElse(t('assistant.title'))}
-              onLayout={worded ? widthOf('word') : undefined}
-              style={({ pressed }) => [
-                worded ? styles.assistant : styles.round,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={t('assistant.title')}
-              testID="demo.write.assistant"
-            >
-              <Mark name="star" size={18} ink={tokens.colorInk} />
-              {worded && (
-                <BarWords size={14} weight="semibold">
-                  {t('assistant.title')}
-                </BarWords>
-              )}
-            </Pressable>
-            <Pressable
-              onPress={() => onElse(t('guestPageWriting.more'))}
-              style={({ pressed }) => [styles.round, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={t('guestPageWriting.more')}
-              testID="demo.write.actions"
-            >
-              <Dots />
-            </Pressable>
-            <Pressable
-              ref={bellRef}
-              onPress={onBell}
-              style={({ pressed }) => [styles.round, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={t('notifications.heading')}
-              testID="demo.write.bell"
-            >
-              <Glyph name="bell" size={19} ink={tokens.colorInk} />
-            </Pressable>
-          </View>
+      {!(phone && ownBar) && (
+        <View
+          style={{
+            paddingTop: phone ? insets.top : layout === 'landscape' ? tokens.spaceSm : 0,
+            paddingHorizontal: side,
+          }}
+        >
+          {bar}
         </View>
-      </View>
+      )}
       <View style={layout !== 'portrait' && styles.gone}>
-        <AreaStrip chosen={area} word={word} onArea={toArea} testID="demo.write.area" />
+        <AreaStrip
+          chosen={area}
+          word={word}
+          badge={badge}
+          onArea={toArea}
+          testID="demo.write.area"
+        />
       </View>
       <ListSpeech language={language}>
         {measured}
         <BandOver over={bandOver}>
-          <View style={styles.grow}>{children}</View>
+          <Bar.Provider value={bar}>
+            <View style={styles.grow}>{children}</View>
+          </Bar.Provider>
         </BandOver>
       </ListSpeech>
       {phone && (over != null || !bare) && (
@@ -278,7 +340,7 @@ function Framed({
           <EventBar
             bottom={tabFoot(insets.bottom)}
             at={AREA_WORDS[area]}
-            badge={null}
+            badge={badge}
             onTab={(next) => (next == null ? setMore(true) : toArea(next))}
           />
           <MoreSheet
@@ -297,6 +359,11 @@ function Framed({
     <PhoneFoot tall={!phone ? null : (over?.tall ?? (bare ? 0 : FOOT_FADE))}>{drawn}</PhoneFoot>
   );
 
+  const asked = {
+    shown: AREAS,
+    onArea: toArea,
+    onDates: () => toArea('overview'),
+  };
   const rootBack = (
     <RootBack onBack={bellOver ?? closesFirst ?? backToList ?? closes ?? behind.go} />
   );
@@ -305,6 +372,15 @@ function Framed({
     return (
       <>
         {page}
+        {assistant != null && (
+          <AssistantSheet
+            assistant={assistant}
+            layout="phone"
+            eventName={shown.name}
+            area={area}
+            areas={asked}
+          />
+        )}
         {rootBack}
       </>
     );
@@ -325,7 +401,7 @@ function Framed({
               now={now}
               area={area}
               onArea={toArea}
-              badge={null}
+              badge={badge}
               without={undefined}
               loading={false}
               behind={{ ...opener, onPress: () => ask(opener.onPress) }}
@@ -333,8 +409,22 @@ function Framed({
           </ShellContext.Provider>
         }
       >
-        {page}
+        <View style={styles.beside}>
+          <View style={styles.grow}>{page}</View>
+          {panel != null && (
+            <AssistantPanel assistant={panel} eventName={shown.name} area={area} areas={asked} />
+          )}
+        </View>
       </Landscape>
+      {sheet != null && (
+        <AssistantSheet
+          assistant={sheet}
+          layout="portrait"
+          eventName={shown.name}
+          area={area}
+          areas={asked}
+        />
+      )}
       {rootBack}
     </>
   );
@@ -396,16 +486,13 @@ function useSteps(props: ComponentProps<typeof Band> | null, pane: boolean) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   gone: { display: 'none' },
+  beside: { flex: 1, flexDirection: 'row' },
   page: { flex: 1, minWidth: 0, backgroundColor: BOARD.colorPage },
   statusRoom: { backgroundColor: BOARD.colorPage },
   pressed: { opacity: tokens.opacityPressed },
-  bar: {
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: tokens.spaceSm,
-  },
+  bar: { justifyContent: 'space-between', gap: tokens.spaceSm },
+  barRow: { height: 56, flexDirection: 'row', alignItems: 'center' },
+  barRows: { paddingVertical: tokens.spaceSm },
   back: {
     height: tokens.sizeHit,
     flexDirection: 'row',
@@ -416,6 +503,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
+  backAbove: { alignSelf: 'flex-start' },
   ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, marginLeft: 'auto' },
   assistant: {
     height: tokens.sizeHit,
@@ -428,6 +516,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorCard,
   },
+  assistantPhone: { paddingHorizontal: 13 },
+  assistantOpen: { borderWidth: 1.5, borderColor: tokens.colorAccent },
   round: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,

@@ -84,6 +84,7 @@ function Page({ start }: { start: Start }) {
     onNew: () => onElse(t('eventMessages.new')),
     onDraft: () => undefined,
     onMessage: () => onElse(t('eventMessages.scheduled')),
+    onTalk: () => onElse('A guest’s conversation'),
     onWaiting: () => undefined,
     onElse,
     onMakeLive: () => onElse(t('eventLive.makeLive')),
@@ -125,7 +126,6 @@ function Page({ start }: { start: Start }) {
                 conversations={list.conversations}
                 sends={setup.may.manage}
                 scrolled={false}
-                longer={false}
                 selected={null}
                 acts={acts}
                 automatic={

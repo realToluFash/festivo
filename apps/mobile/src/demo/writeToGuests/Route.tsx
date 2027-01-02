@@ -2,6 +2,7 @@ import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import { guestsHref } from '../overviewStages/overviewStagesLinks.ts';
+import type { Told } from '../overviewStages/overviewStagesSample.ts';
 import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
 import {
   keepVisit,
@@ -13,8 +14,20 @@ import { openBox } from './writeForEvent.ts';
 import type { Guests } from './writeFlow.ts';
 import { WriteShell } from './WriteScreen.tsx';
 import { useTriesAgain } from './useTriesAgain.ts';
-import { type StateKey, STARTS } from './writeStates.ts';
+import type { Blocker } from './WriteBlocked.tsx';
+import { type Start, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
+
+/** A draft has its way to go live in place of a first message, or what keeps it from that. */
+function stageOf({ event, now }: Told): Pick<Start, 'stage' | 'blocked'> {
+  if (event.status !== 'draft') return { stage: 'planning' };
+  const blocked: Blocker[] = [
+    ...(Date.parse(event.endsAt) <= Date.parse(now) ? (['dates'] as const) : []),
+    ...(event.hosts.length === 0 ? (['hosts'] as const) : []),
+  ];
+
+  return { stage: 'draft', blocked };
+}
 
 /** The message box for one event's guests, opened from its list or from a guest's page, and gone back from to there. */
 export function WriteForEvent({
@@ -66,6 +79,7 @@ export function WriteForEvent({
         flow: box.flow,
         typing: typed == null || 'anywhere',
         conversations: false,
+        ...stageOf(told),
         sends: told.reader.messages,
       })}
       language={language}

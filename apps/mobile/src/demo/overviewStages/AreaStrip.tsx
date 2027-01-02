@@ -2,7 +2,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { areaTrack } from '../events/EventFrame.tsx';
+import { type AreaBadge, areaTrack } from '../events/EventFrame.tsx';
 import { AREAS, type AreaKey, areaOf } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { BarWords, Mark, type StageGlyph } from './StageMarks.tsx';
@@ -15,12 +15,14 @@ export function AreaStrip({
   chosen,
   without,
   word = (area) => AREA_WORDS[area],
+  badge = null,
   onArea,
   testID,
 }: {
   chosen: AreaKey;
   without?: AreaKey | undefined;
   word?: (area: AreaKey) => string;
+  badge?: AreaBadge | null;
   onArea: (area: AreaKey) => void;
   testID: string;
 }) {
@@ -36,6 +38,7 @@ export function AreaStrip({
         {AREAS.filter((area) => area !== without).map((area) => {
           const on = area === chosen;
           const ink = on ? tokens.colorAccent : tokens.colorInkSecondary;
+          const counted = area === 'messages' ? badge : null;
 
           return (
             <Pressable
@@ -44,13 +47,18 @@ export function AreaStrip({
               style={[areaTrack.tab, on && styles.stripOn]}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={word(area)}
+              accessibilityLabel={counted?.name ?? word(area)}
               testID={`${testID}.${area}`}
             >
               <Mark name={STRIP_GLYPH[area] ?? AREA_GLYPH[area]} size={18} ink={ink} />
               <BarWords size={15} weight="semibold" ink={ink}>
                 {word(area)}
               </BarWords>
+              {counted != null && (
+                <BarWords size={14} weight="semibold" ink={ink} figures>
+                  {`· ${counted.words}`}
+                </BarWords>
+              )}
             </Pressable>
           );
         })}
