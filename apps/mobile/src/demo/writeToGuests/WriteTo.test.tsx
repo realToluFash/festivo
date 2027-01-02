@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useReducer,
+  useState,
 } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,8 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { longestWordAt } from '../../kit/longestWord.ts';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { ToPicker } from './WriteTo.tsx';
-import { FRESH, reduce, startFlow } from './writeFlow.ts';
+import { type Flow, FRESH, reduce, startFlow } from './writeFlow.ts';
 import type { Person, To } from './writeRules.ts';
+import { type StateKey, STARTS } from './writeStates.ts';
+import { LANGUAGES, STORY_WORDS } from './writeWords.ts';
 
 interface ScrollProps {
   children?: ReactNode;
@@ -38,6 +41,7 @@ const window = vi.hoisted(() => ({
   stacked: true,
   holds: 0,
   keysUp: false,
+  heard: [] as string[],
   form: { top: 0, high: 0, fieldTop: 0 },
 }));
 
@@ -98,7 +102,10 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../motion.ts', () => ({ glide: () => ({ start: () => {}, stop: () => {} }) }));
 vi.mock('../../reducedMotion.ts', () => ({ useReducedMotion: () => true }));
-vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
+vi.mock('../../components/ReadOut.tsx', () => ({
+  readOut: (words: string) => window.heard.push(words),
+  useReadOut: () => undefined,
+}));
 vi.mock('../../components/Screen.tsx', async () => {
   const { createContext } = await import('react');
 
@@ -185,6 +192,9 @@ vi.mock('./WriteParts.tsx', () => ({
   BarPill: Drawn,
   Between: () => null,
   Card: Drawn,
+  ErrorLine: ({ words, testID }: { words: string; testID?: string }) => (
+    <p data-testid={testID}>{words}</p>
+  ),
   HelpLine: () => null,
   LinkButton: Drawn,
   SheetBar: () => null,
@@ -467,5 +477,110 @@ describe('Change, for a message to one guest', () => {
   it('opens at the audiences for two guests, and for a filter that matches one', () => {
     expect(opened({ kind: 'chosen', ids: ['ruth', 'other'] })).toBeNull();
     expect(opened({ kind: 'preset', preset: 'coming' })).toBeNull();
+  });
+});
+
+describe('guests whose party still owes a meal choice (sc-216614)', () => {
+  const OPTION = 'demo.write.condition.kind.mealPending';
+  const CHIP = 'demo.write.condition.mealPending';
+  const MATCHES = 'demo.write.matches';
+  const REFUSED = 'demo.write.matches.refused';
+  const SAVED_ROW = 'demo.write.audience.saved.meal-bride';
+  const words = STORY_WORDS.en;
+
+  function Opened({ state, language }: { state: StateKey; language: (typeof LANGUAGES)[number] }) {
+    const [{ flow: first, opensAt = null }] = useState(() => STARTS[state]());
+    const [flow, move] = useReducer(reduce, first satisfies Flow);
+
+    return (
+      <SpeechProvider language={language}>
+        <ToPicker
+          flow={flow}
+          act={move}
+          at={{ x: 0, y: 0, width: 100, height: 40 }}
+          choosing={null}
+          opensAt={opensAt}
+        />
+      </SpeechProvider>
+    );
+  }
+  const show = (state: StateKey, language: (typeof LANGUAGES)[number] = 'en') =>
+    act(() => root.render(<Opened key={`${state}.${language}`} {...{ state, language }} />));
+  const text = (testID: string) => find(testID)?.textContent ?? null;
+
+  beforeEach(() => {
+    window.stacked = false;
+    window.heard.length = 0;
+  });
+
+  it('adds one chip, from an option that is its label alone, before Is in group', () => {
+    show('meal-option');
+    const kinds = [...(find('demo.write.condition.kinds')?.children ?? [])].map((one) =>
+      one.getAttribute('data-testid')?.split('.').at(-1),
+    );
+
+    expect(kinds.slice(4, 7)).toEqual(['notSure', 'mealPending', 'inGroup']);
+    expect(text(OPTION)).toBe(words.mealPending);
+    press(OPTION);
+
+    expect(text(CHIP)).toBe(words.mealPending);
+    expect(text(MATCHES)).toBe('7 guests');
+    press('demo.write.condition.add');
+    expect(find(OPTION)).toBeNull();
+  });
+
+  it('says who matches, and with a group only those in it', () => {
+    show('meal-see-who');
+    expect(text('demo.write.audience.who')).toContain('Kwame Mensah');
+    show('meal-group');
+    expect(text(MATCHES)).toBe('2 guests');
+    expect(text('demo.write.audience.who')).toBe('Ifeoma NwosuLaila Rahman');
+  });
+
+  it('says Nobody matches, with no See who, and may still be saved', () => {
+    show('meal-nobody');
+
+    expect(text(MATCHES)).toBe('Nobody matches');
+    expect(find(SEE_WHO)).toBeNull();
+    press(SAVE_THIS);
+    expect(find('name')).not.toBeNull();
+  });
+
+  it('names both conditions of a saved audience', () => {
+    show('meal-saved');
+
+    expect(text(SAVED_ROW)).toContain(`${words.mealPending} · `);
+  });
+
+  it('is not offered, nor an audience that asks it, with Messaging access alone', () => {
+    show('meal-no-access');
+
+    expect(find('demo.write.condition.kind.notSure')).not.toBeNull();
+    expect(find(OPTION)).toBeNull();
+    expect(find(SAVED_ROW)).toBeNull();
+    expect(find('demo.write.audience.saved.evening')).not.toBeNull();
+  });
+
+  it('refuses in place of the count once access is lost, and saves nothing, until the chip goes', () => {
+    show('meal-lost');
+
+    expect([text(MATCHES), find(SEE_WHO)]).toEqual([null, null]);
+    expect(text(REFUSED)).toBe(words.mealRefused);
+    press(SAVE_THIS);
+    expect(find('name')).toBeNull();
+    expect(window.heard).toEqual([words.mealRefused]);
+
+    press(CHIP);
+    expect(find(REFUSED)).toBeNull();
+    expect(text(MATCHES)).toMatch(/^\d+ guests$/u);
+    press('demo.write.condition.add');
+    expect(find(OPTION)).toBeNull();
+  });
+
+  it.each(LANGUAGES)('has its chip and its refusal in %s', (language) => {
+    show('meal-lost', language);
+
+    expect(text(CHIP)).toBe(STORY_WORDS[language].mealPending);
+    expect(text(REFUSED)).toBe(STORY_WORDS[language].mealRefused);
   });
 });

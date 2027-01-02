@@ -73,7 +73,7 @@ import { FIELD_MOST, LINES_IN_SIGHT, keptOverKeys } from './composerFit.ts';
 import type { Retry } from './useTriesAgain.ts';
 import { Rows, useBring, useParts, useWhole, useWholeRows } from './useWholeRows.ts';
 import { MESSAGE, MESSAGE_CARET, RECOUNTS } from './wholeRows.ts';
-import { type Act, type Flow, maySend, nameAlone, writtenTo } from './writeFlow.ts';
+import { type Act, type Flow, maySend, mealsLost, nameAlone, writtenTo } from './writeFlow.ts';
 import {
   barLine,
   channelNames,
@@ -171,7 +171,16 @@ export function Composer({
     act({ do: 'sheet', sheet: which });
   };
   const one = nameAlone(flow);
-  const who = barLine(speech, written.to, flow.saved, writtenTo(flow).length, one, asOf);
+  const lost = mealsLost(flow);
+  const previews = ready && !lost;
+  const who = barLine(
+    speech,
+    written.to,
+    flow.saved,
+    lost ? null : writtenTo(flow).length,
+    one,
+    asOf,
+  );
   const wideWho = !phone || one != null || (asOf != null && who.length > 1);
   const named = layout !== 'landscape';
   const typedIn = useCallback(
@@ -437,6 +446,7 @@ export function Composer({
                 ) : (
                   <SavedTo flow={flow} asOf={asOf} />
                 )}
+                {lost && <MealsRefused pressed={problem === 'meals'} />}
               </Row>
               <Row at="by">
                 <By flow={flow} act={act} />
@@ -509,24 +519,24 @@ export function Composer({
               act({ do: 'preview', on: true });
             }}
             onLayout={scheduled == null ? onLastTool : undefined}
-            disabled={!ready}
+            disabled={!previews}
             style={({ pressed }) => [styles.tool, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={t('eventMessages.preview')}
-            accessibilityState={{ disabled: !ready }}
+            accessibilityState={{ disabled: !previews }}
             testID="demo.write.preview"
           >
             <KitMark
               name="eye"
               size={mark}
-              ink={ready ? tokens.colorAccent : tokens.colorInkTertiary}
+              ink={previews ? tokens.colorAccent : tokens.colorInkTertiary}
               weight={2.1}
             />
             <PillWords
               size={15}
               line={1.25}
               weight="semibold"
-              ink={ready ? tokens.colorAccent : tokens.colorInkTertiary}
+              ink={previews ? tokens.colorAccent : tokens.colorInkTertiary}
             >
               {t('eventMessages.preview')}
             </PillWords>
@@ -717,7 +727,8 @@ function ToRow({
   const open = flow.sheet === 'to';
   const word = chipWord(t, written.to, saved);
   const stale = written.to.kind === 'chosen' ? null : asOf;
-  const counted = hasNoConditionYet(written.to) ? null : countLine(speech, count, stale);
+  const counted =
+    hasNoConditionYet(written.to) || mealsLost(flow) ? null : countLine(speech, count, stale);
   const all = written.to.kind === 'preset' && written.to.preset === 'all';
   const said = `${t('eventMessages.to')}: ${[word, counted?.said].filter(Boolean).join(', ')}`;
   useCountedAgain(asOf, counted != null && stale != null, said);
@@ -803,6 +814,17 @@ function ToRow({
   );
 }
 
+/** In place of the count, and read out when Send is pressed and refused. */
+function MealsRefused({ pressed }: { pressed: boolean }) {
+  const { t } = useSpeech();
+  const words = story(t, 'mealRefused');
+  useEffect(() => {
+    if (pressed) readOut(words);
+  }, [pressed, words]);
+
+  return <ErrorLine words={words} testID="demo.write.to.meals" />;
+}
+
 /** Fixed once a message is scheduled. An audience with no name of its own is a phrase that begins with To. */
 function SavedTo({ flow, asOf }: { flow: Flow; asOf: string | null }) {
   const speech = useSpeech();
@@ -810,19 +832,23 @@ function SavedTo({ flow, asOf }: { flow: Flow; asOf: string | null }) {
   const { to } = flow.written;
   const named = to.kind === 'preset' || to.kind === 'saved';
   const phrase = toLine(t, to, flow.saved, nameAlone(flow));
-  const count = countLine(speech, writtenTo(flow).length, asOf);
+  const lost = mealsLost(flow);
+  const count = lost ? null : countLine(speech, writtenTo(flow).length, asOf);
   const word = chipWord(t, to, flow.saved);
   const filtered = to.kind === 'filter';
   const said = named
-    ? `${t('eventMessages.to')}: ${word}, ${count.said}`
-    : [phrase.said, ...(filtered ? [count.said] : [])].join('. ');
-  useCountedAgain(asOf, named || filtered, said);
+    ? `${t('eventMessages.to')}: ${[word, count?.said].filter(Boolean).join(', ')}`
+    : [phrase.said, ...(filtered && count != null ? [count.said] : [])].join('. ');
+  useCountedAgain(asOf, count != null && (named || filtered), said);
 
   return (
     <Fixed
       row="to"
       label={named ? t('eventMessages.to') : null}
-      facts={[named ? word : phrase.shown, ...(named || filtered ? runOn(count.shown, asOf) : [])]}
+      facts={[
+        named ? word : phrase.shown,
+        ...(count != null && (named || filtered) ? runOn(count.shown, asOf) : []),
+      ]}
       said={said}
       testID="demo.write.to.saved"
     />
@@ -872,12 +898,9 @@ function By({ flow, act }: { flow: Flow; act: (one: Act) => void }) {
   const { part, control } = useParts('by');
   const { channels } = flow.written;
   const audience = writtenTo(flow);
-  const planned = plannedLines(
-    speech,
-    planOf(audience, channels),
-    channels,
-    excludedFrom(audience, channels),
-  );
+  const planned = mealsLost(flow)
+    ? []
+    : plannedLines(speech, planOf(audience, channels), channels, excludedFrom(audience, channels));
   const reaches = deliveryLine(speech, channels, nameAlone(flow) != null);
   const press = (channel: Channel) =>
     act({

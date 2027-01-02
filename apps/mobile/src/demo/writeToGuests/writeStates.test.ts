@@ -43,6 +43,7 @@ describe('the states', () => {
     ['check-chosen', 3, 0, 0],
     ['check-filter', 31, 0, 0],
     ['check-one', 1, 0, 0],
+    ['meal-check', 7, 0, 0],
   ] as const)('opens %s with the board’s figures', (state, people, sms, whatsApp) => {
     const { people: to, smsWaits, whatsAppWaits } = check(state);
 

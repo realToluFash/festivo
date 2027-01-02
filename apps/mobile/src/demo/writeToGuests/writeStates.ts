@@ -7,7 +7,8 @@ import {
   sent,
   startFlow,
 } from './writeFlow.ts';
-import { type Condition, type To, EVERYONE } from './writeRules.ts';
+import { type Condition, type To, EVERYONE, MEAL_PENDING } from './writeRules.ts';
+import type { OpensAt } from './WriteTo.tsx';
 import {
   type EventFacts,
   ADDED,
@@ -18,6 +19,7 @@ import {
   BEGUN,
   CHOSEN,
   EVENT,
+  MEAL_SAVED,
   SAVED,
   TITLE,
   WALK_IN,
@@ -110,6 +112,15 @@ export const BOARD_OF = {
   'unsent-link': null,
   'unsent-address': null,
   'unsent-long-word': null,
+  'meal-option': null,
+  'meal-see-who': null,
+  'meal-group': null,
+  'meal-saved': null,
+  'meal-nobody': null,
+  'meal-no-access': null,
+  'meal-lost': null,
+  'meal-lost-send': null,
+  'meal-check': null,
 } as const;
 /** Drawn with a guest’s page, by its numbers (sc-190519). */
 export const DRAWN_THERE = {
@@ -162,6 +173,8 @@ export interface Start {
   typing: boolean | 'anywhere';
   /** To opens at the guests to tick, with these words in its search. */
   choosing: string | null;
+  /** To opens at a filter, with this open in it. */
+  opensAt?: OpensAt;
   goesAt: string;
   /** In place of the sample's event. */
   event?: EventFacts;
@@ -286,6 +299,20 @@ const keysUp = (part: Partial<Written>, more: Partial<Flow> = {}): Start => ({
   ...BASE,
   flow: composing({ ...FRESH, wire: ASKS_MORE, ...part }, more),
   typing: 'anywhere',
+});
+
+const BRIDE_MEALS: readonly Condition[] = [MEAL_PENDING, { type: 'inGroup', groupId: 'bride' }];
+const filtering = (
+  conditions: readonly Condition[],
+  more: Partial<Flow> = {},
+  opensAt?: OpensAt,
+): Start => ({
+  ...BASE,
+  flow: composing(
+    { to: { kind: 'filter', conditions } },
+    { saved: [...SAVED, MEAL_SAVED], sheet: 'to', ...more },
+  ),
+  ...(opensAt != null && { opensAt }),
 });
 
 const LONGEST: Start = {
@@ -486,4 +513,20 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'unsent-link': () => begun(BEGUN.link),
   'unsent-address': () => begun(BEGUN.address),
   'unsent-long-word': () => begun(BEGUN.longWord),
+  'meal-option': () => filtering([], { saved: SAVED }, 'adding'),
+  'meal-see-who': () => filtering([MEAL_PENDING], { saved: SAVED }, 'seeing'),
+  'meal-group': () => filtering(BRIDE_MEALS, {}, 'seeing'),
+  'meal-saved': () => ({
+    ...BASE,
+    flow: composing(
+      { to: { kind: 'saved', id: MEAL_SAVED.id } },
+      { saved: [...SAVED, MEAL_SAVED], sheet: 'to' },
+    ),
+  }),
+  'meal-nobody': () => filtering([MEAL_PENDING, { type: 'inGroup', groupId: 'work' }]),
+  'meal-no-access': () => filtering([{ type: 'coming' }], { readsMeals: false }, 'adding'),
+  'meal-lost': () => filtering(BRIDE_MEALS, { readsMeals: false }),
+  'meal-lost-send': () =>
+    filtering(BRIDE_MEALS, { readsMeals: false, sheet: null, problem: 'meals' }),
+  'meal-check': () => filtering([MEAL_PENDING], { sheet: 'check' }),
 };

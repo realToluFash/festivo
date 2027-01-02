@@ -92,6 +92,9 @@ const STORY = {
     toFiltered_other: 'To {{count, number}} matching guests',
     toFilter: 'To filtered guests',
     changeOne: 'To {{name}}, change recipient',
+    mealPending: 'Has a meal choice pending in their party',
+    mealRefused:
+      'You need access to guests’ meal choices to use this condition. Choose another audience.',
   },
   es: {
     write: 'Escribir a los invitados',
@@ -181,6 +184,9 @@ const STORY = {
     toFiltered_many: 'Para {{count, number}} de invitados del filtro',
     toFilter: 'Para: Invitados con filtro',
     changeOne: 'Para {{name}}, cambiar de destinatario',
+    mealPending: 'Tiene una elección de menú pendiente en su invitación',
+    mealRefused:
+      'Para usar esta condición, necesita acceso a las elecciones de menú de los invitados. Elija otro público.',
   },
   fr: {
     write: 'Écrire aux invités',
@@ -272,6 +278,9 @@ const STORY = {
     toFiltered_many: 'À {{count, number}} d’invités filtrés',
     toFilter: 'À\u00a0: Invités filtrés',
     changeOne: 'À {{name}}, modifier le destinataire',
+    mealPending: 'A un choix de menu en attente sur son invitation',
+    mealRefused:
+      'Vous devez avoir accès aux choix de menu des invités pour utiliser cette condition. Choisissez une autre audience.',
   },
   pt: {
     write: 'Escrever aos convidados',
@@ -361,6 +370,9 @@ const STORY = {
     toFiltered_many: 'Para {{count, number}} de convidados do filtro',
     toFilter: 'Para: Convidados com filtro',
     changeOne: 'Para {{name}}, alterar o destinatário',
+    mealPending: 'Tem uma escolha de refeição por fazer no mesmo convite',
+    mealRefused:
+      'Para usar esta condição, precisa de acesso às escolhas de refeição dos convidados. Escolha outro público.',
   },
 } as const;
 

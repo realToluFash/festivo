@@ -147,6 +147,8 @@ export function totalsLine(t: Say, totals: Totals): string {
 }
 
 export function conditionLine(t: Say, condition: Condition): string {
+  if (condition.type === 'mealPending') return story(t, 'mealPending');
+
   return conditionWords(condition, IN_GROUPS, t as unknown as TFunction);
 }
 
@@ -190,11 +192,14 @@ export function barLine(
   { t, locale }: Read,
   to: To,
   saved: readonly Saved[],
-  count: number,
+  /** Null where its host may not know it. */
+  count: number | null,
   one: string | null = null,
   asOf: string | null = null,
 ): readonly string[] {
   if (one != null) return [toOne(t, one)];
+  if (count == null)
+    return [to.kind === 'filter' ? story(t, 'toFilter') : toLine(t, to, saved).shown];
   const [guests = '', ...time] = countLine({ t, locale }, count, asOf).shown;
   if (to.kind === 'chosen') return [story(t, 'toTicked', { count })];
   if (to.kind === 'filter')
@@ -566,13 +571,16 @@ function joinedTo(to: Line, parts: readonly string[]): Line {
 export function draftLine(
   { t, locale }: Read,
   written: Written,
-  people: number,
+  people: number | null,
   saved: readonly Saved[],
   alone: string | null = null,
 ): Line {
   const unsent = t('eventMessages.notSentYet');
   const to = alone == null ? rowTo(t, written.to, saved) : paused(toOne(t, alone));
-  const count = alone == null && !hasNoConditionYet(written.to) ? [guestCount(t, people)] : [];
+  const count =
+    alone == null && people != null && !hasNoConditionYet(written.to)
+      ? [guestCount(t, people)]
+      : [];
 
   return {
     shown: [to.shown, ...count, unsent].join(DOT),

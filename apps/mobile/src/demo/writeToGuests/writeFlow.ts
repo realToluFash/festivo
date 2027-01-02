@@ -16,9 +16,11 @@ import {
   type To,
   CHANNELS,
   EVERYONE,
+  asksMeals,
   audienceOf,
   checkOf,
   chosenAlone,
+  conditionsOf,
   isBlank,
   sameTo,
 } from './writeRules.ts';
@@ -64,12 +66,14 @@ export type Page =
   | { kind: 'compose'; asked?: true }
   | { kind: 'message'; id: string };
 export type Sheet = 'to' | 'insert' | 'as' | 'check' | 'when' | 'leaving' | 'cancelling';
-export type Problem = 'title' | 'message' | 'nobody' | 'choose';
+export type Problem = 'title' | 'message' | 'nobody' | 'choose' | 'meals';
 
 export interface Flow {
   people: readonly Person[];
   added: readonly Person[];
   saved: readonly Saved[];
+  /** Whether the host may read the event's menus and guests, which the meal condition needs. */
+  readsMeals: boolean;
   balance: number;
   page: Page;
   written: Written;
@@ -115,6 +119,7 @@ export type Act =
 
 export function startFlow(part: Partial<Flow> & Pick<Flow, 'people' | 'added' | 'saved'>): Flow {
   return {
+    readsMeals: true,
     balance: 0,
     page: { kind: 'list' },
     written: FRESH,
@@ -151,7 +156,20 @@ export function maySend(written: Written): boolean {
   return !isBlank(written.wire);
 }
 
+/** It asks who owes a meal choice, and its host may no longer read that: nobody is counted, named or sent to. */
+export function mealsLost(flow: Flow, to: To = flow.written.to): boolean {
+  return !flow.readsMeals && asksMeals(conditionsOf(to, flow.saved));
+}
+
+export function usableSaved({ readsMeals, saved }: Flow): readonly Saved[] {
+  return readsMeals
+    ? saved
+    : saved.filter(({ id }) => !asksMeals(conditionsOf({ kind: 'saved', id }, saved)));
+}
+
 export function writtenTo(flow: Flow, written: Written = flow.written): readonly Person[] {
+  if (mealsLost(flow, written.to)) return [];
+
   return audienceOf(flow.people, written.to, flow.saved);
 }
 
@@ -177,6 +195,7 @@ export function unsaved({ page, scheduled, written }: Flow): boolean {
 export function problemOf(flow: Flow): Problem | null {
   const { to, title, wire } = flow.written;
   if (to.kind === 'chosen' && to.ids.length === 0) return 'choose';
+  if (mealsLost(flow)) return 'meals';
   if (writtenTo(flow).length === 0) return 'nobody';
   if (visibleLength(title.trim()) > SUBJECT_MAXIMUM) return 'title';
 

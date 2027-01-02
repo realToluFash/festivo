@@ -10,7 +10,7 @@ import { type Act, type Flow, writtenTo } from './writeFlow.ts';
 import { CHOSEN } from './writeSample.ts';
 import { COMING, type StateKey, STARTS } from './writeStates.ts';
 import type { Rests } from './useRest.ts';
-import type { Language } from './writeWords.ts';
+import { type Language, STORY_WORDS } from './writeWords.ts';
 
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
@@ -176,7 +176,9 @@ vi.mock('./WriteToBand.tsx', () => ({ BandRow: () => null, ToBand: () => null })
 vi.mock('./WriteParts.tsx', () => ({
   BarPill: Pressed,
   BarTitle: () => null,
-  ErrorLine: () => null,
+  ErrorLine: ({ words, testID }: { words: string; testID?: string }) => (
+    <p data-testid={testID}>{words}</p>
+  ),
   HelpLine: ({ words }: { words: string }) => <p data-testid="editing">{words}</p>,
   LinkButton: Pressed,
   PRESS_ROUND: { paddingVertical: 4, marginVertical: -4 },
@@ -929,5 +931,31 @@ describe('the head and the foot of the box', () => {
 
     expect(pill?.dataset['room']).toBe('4 -4');
     expect(pill?.querySelector<HTMLElement>('[data-tall]')?.dataset['tall']).toBe('36');
+  });
+});
+
+describe('to guests whose party still owes a meal choice (sc-216614)', () => {
+  const REFUSED = 'demo.write.to.meals';
+  const disabled = (testID: string) => find(testID)?.getAttribute('data-disabled');
+
+  it('has no number, no reach and the refusal under To once access is lost', () => {
+    const start = flowOf('meal-lost-send', { channels: ['email', 'sms'] });
+    draw({ ...start, problem: null });
+
+    expect(find(REFUSED)?.textContent).toBe(STORY_WORDS.en.mealRefused);
+    expect(find('demo.write.count')).toBeNull();
+    expect(said('demo.write.to')).not.toMatch(/\d/u);
+    expect(host.textContent).not.toContain('planned by SMS');
+    expect(device.heard).toEqual([]);
+
+    draw(start);
+    expect(device.heard).toEqual([STORY_WORDS.en.mealRefused]);
+  });
+
+  it('counts them while the host may read their choices', () => {
+    draw(flowOf('meal-see-who'));
+
+    expect(find(REFUSED)).toBeNull();
+    expect(said('demo.write.to')).toContain('7 guests');
   });
 });

@@ -33,6 +33,7 @@ import {
   doneMessages,
   heldNotices,
   nameAlone,
+  mealsLost,
   writtenTo,
 } from './writeFlow.ts';
 import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
@@ -276,7 +277,7 @@ export function MessagesList({
           const line = draftLine(
             speech,
             written,
-            writtenTo(flow, written).length,
+            mealsLost(flow, written.to) ? null : writtenTo(flow, written).length,
             saved,
             nameAlone({ people, written }),
           );

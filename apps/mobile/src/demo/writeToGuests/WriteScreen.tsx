@@ -594,7 +594,15 @@ function Page({ start, about }: { start: Start; about: About | null }) {
       )}
       {sheet === 'to' && (
         <Anchored root={root} by={chipRef} under={toRef}>
-          {(at) => <ToPicker flow={flow} act={go} at={at} choosing={start.choosing} />}
+          {(at) => (
+            <ToPicker
+              flow={flow}
+              act={go}
+              at={at}
+              choosing={start.choosing}
+              opensAt={start.opensAt ?? null}
+            />
+          )}
         </Anchored>
       )}
       {sheet === 'insert' && (

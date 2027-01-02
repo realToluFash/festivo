@@ -138,6 +138,30 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Not sent yet, a long word first',
     'A screen reader hears that it is a long word (not drawn)',
   ],
+  'meal-option': [
+    'A meal choice pending, the option',
+    'In Add a condition, after Not sure yet: its label alone (sc-216614)',
+  ],
+  'meal-see-who': ['A meal choice pending, See who', 'Its chip, 7 guests, and who they are'],
+  'meal-group': ['A meal choice pending, with a group', 'Both chips, and the 2 guests who match'],
+  'meal-saved': [
+    'A meal choice pending, saved',
+    'The saved audience, with both its conditions under its name',
+  ],
+  'meal-nobody': ['A meal choice pending, nobody', 'With Work: Nobody matches, and no See who'],
+  'meal-no-access': [
+    'Messaging access alone',
+    'Neither the meal option nor the saved audience that holds it',
+  ],
+  'meal-lost': [
+    'Access to meal choices lost',
+    'The refusal in place of the count; the chip stays until it is removed',
+  ],
+  'meal-lost-send': [
+    'Access lost, Send refused',
+    'The refusal under To, with no number; Preview is off and the words are kept',
+  ],
+  'meal-check': ['The check, a meal choice pending', 'Its whole label over the question'],
   'walk-in': [
     'An event with a walk-in',
     'Counted in the totals, with no page to write to (not drawn)',

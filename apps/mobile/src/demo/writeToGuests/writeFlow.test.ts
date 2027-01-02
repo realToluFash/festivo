@@ -19,7 +19,7 @@ import {
   writtenTo,
 } from './writeFlow.ts';
 import { ADDED, BALANCE, CHOSEN, SAVED, TITLE, WIRE, byName } from './writeSample.ts';
-import { GOES_AT } from './writeStates.ts';
+import { GOES_AT, STARTS } from './writeStates.ts';
 
 const START = startFlow({
   people: byName(ADDED),
@@ -565,4 +565,40 @@ it('cancels to the conditions of an audience deleted in the ten seconds', () => 
   expect(writtenTo(back)).toHaveLength(
     writtenTo(wrote({ to: { kind: 'saved', id: 'evening' } })).length,
   );
+});
+
+describe('a message to guests who still owe a meal choice (sc-216614)', () => {
+  it('goes to those who owe one when it goes, not when it was sent', () => {
+    const { flow } = STARTS['meal-check']();
+    const confirmed = reduce(flow, { do: 'confirm', at: '2026-10-24T08:41:00Z', without: null });
+    const chosen = {
+      ...confirmed,
+      people: confirmed.people.map((one) =>
+        one.name === 'Kwame Mensah' ? { ...one, mealPending: false } : one,
+      ),
+    };
+    let gone = chosen;
+    for (let second = 0; second < 10; second += 1) gone = reduce(gone, { do: 'tick' });
+
+    expect(confirmed.messages[0]?.people).toBe(7);
+    expect(gone.messages[0]?.state).toBe('sent');
+    expect(gone.messages[0]?.outcome?.to).toHaveLength(6);
+    expect(gone.messages[0]?.outcome?.to).not.toContain('kwame-mensah');
+  });
+
+  it('opens no check while access is lost, and keeps the message and its conditions', () => {
+    const { flow } = STARTS['meal-lost']();
+    const pressed = reduce({ ...flow, sheet: null }, { do: 'send' });
+
+    expect([pressed.problem, pressed.sheet]).toEqual(['meals', null]);
+    expect(pressed.written).toEqual(flow.written);
+    const { to } = pressed.written;
+    const rest = to.kind === 'filter' ? to.conditions.filter((one) => one.type === 'inGroup') : [];
+    const taken = reduce(pressed, {
+      do: 'write',
+      part: { to: { kind: 'filter', conditions: rest } },
+    });
+    expect(taken.problem).toBeNull();
+    expect(reduce(taken, { do: 'send' }).sheet).toBe('check');
+  });
 });

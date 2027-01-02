@@ -1,10 +1,4 @@
-import {
-  ADDABLE,
-  type Addable,
-  CONDITION_WORDS,
-  audienceNameProblem,
-  conditionKey,
-} from '@soirely/domain';
+import { ADDABLE, type Addable, CONDITION_WORDS, audienceNameProblem } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
@@ -17,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DeleteAsk, NameBody } from '../../components/messages/ToPanels.tsx';
-import { useReadOut } from '../../components/ReadOut.tsx';
+import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { longestWordAt } from '../../kit/longestWord.ts';
 import { nameLine, savedInOrder } from '../../kit/whoWords.ts';
@@ -40,23 +34,34 @@ import {
   BarPill,
   Between,
   Card,
+  ErrorLine,
   HelpLine,
   LinkButton,
   SheetBar,
   WideButton,
 } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
-import { type Act, type Flow, nameAlone, nextSavedId } from './writeFlow.ts';
+import {
+  type Act,
+  type Flow,
+  mealsLost,
+  nameAlone,
+  nextSavedId,
+  usableSaved,
+} from './writeFlow.ts';
 import { conditionLine, conditionsOfSaved, guestCount, presetWord } from './writeLines.ts';
 import {
   type Condition,
   type Person,
   type Saved,
   type To,
+  MEAL_PENDING,
   STANDINGS,
   audienceOf,
   conditionsOf,
   hasNoConditionYet,
+  keyOf,
+  namesOf,
   presetCounts,
   sameTo,
   withCondition,
@@ -73,6 +78,15 @@ const CHOOSE_TALL = 566;
 const WHO_MOST = 180;
 const FOOT_GAP = 9;
 
+type Kind = Addable | 'mealPending';
+/** What asks about a party's meals comes before Is in group. */
+const KINDS: readonly Kind[] = ADDABLE.flatMap((kind): Kind[] =>
+  kind === 'inGroup' ? ['mealPending', kind] : [kind],
+);
+
+/** What a filter opens with: the conditions to add, or who matches. */
+export type OpensAt = 'adding' | 'seeing';
+
 /** What the foot of a filter has open. */
 interface FootOpen {
   seeing: boolean;
@@ -88,18 +102,21 @@ export function ToPicker({
   act,
   at,
   choosing: startsChoosing,
+  opensAt = null,
 }: {
   flow: Flow;
   act: (one: Act) => void;
   at: Spot | null;
   choosing: string | null;
+  opensAt?: OpensAt | null;
 }) {
   const { t } = useSpeech();
   const { layout } = useShell();
   const phone = layout === 'phone';
   const stacked = useStacked();
   const { bottom } = useSafeAreaInsets();
-  const { people, saved } = flow;
+  const { people } = flow;
+  const saved = usableSaved(flow);
   const [picked, setPicked] = useState(flow.written.to);
   const [choosing, setChoosing] = useState(startsChoosing != null || nameAlone(flow) != null);
   const [ticked, setTicked] = useState<readonly string[]>(
@@ -111,7 +128,7 @@ export function ToPicker({
     flow.written.to.kind === 'filter' ? flow.written.to.conditions : [],
   );
   const [startsAtEnd] = useState(flow.written.to.kind === 'filter');
-  const [open, setOpen] = useState(SHUT);
+  const [open, setOpen] = useState<FootOpen>({ ...SHUT, seeing: opensAt === 'seeing' });
   const [filters, setFilters] = useState(false);
   const title = useArrival(false);
   const body = useRef<BodyHandle>(null);
@@ -175,9 +192,13 @@ export function ToPicker({
 
     return () => clearTimeout(settled);
   }, [column, startsAtEnd]);
-  const matches = audienceOf(people, to, saved);
-  const count =
-    matches.length === 0 ? t('eventMessages.nobodyMatches') : guestCount(t, matches.length);
+  const lost = mealsLost(flow, to);
+  const matches = lost ? [] : audienceOf(people, to, flow.saved);
+  const count = lost
+    ? story(t, 'mealRefused')
+    : matches.length === 0
+      ? t('eventMessages.nobodyMatches')
+      : guestCount(t, matches.length);
   const foot = to.kind === 'filter' && footed && (
     <FilterFoot
       flow={flow}
@@ -185,6 +206,7 @@ export function ToPicker({
       conditions={to.conditions}
       matches={matches}
       count={count}
+      lost={lost}
       onSaved={keep}
       open={open}
       setOpen={openFoot}
@@ -328,6 +350,8 @@ export function ToPicker({
                 {to.kind === 'filter' && (
                   <Conditions
                     conditions={to.conditions}
+                    readsMeals={flow.readsMeals}
+                    startsAdding={opensAt === 'adding'}
                     onChange={filter}
                     onOpened={showConditions}
                   />
@@ -443,15 +467,19 @@ function SavedCard({
   const field = useRef<TextInputInstance>(null);
   const keepRef = useRef<ViewInstance>(null);
   const rename = (one: Saved) => {
-    const wrong = audienceNameProblem(flow.saved, name, one.id);
+    const wrong = audienceNameProblem(namesOf(flow.saved), name, one.id);
     if (wrong != null) {
-      setProblem(nameLine(wrong, name, flow.saved, t as unknown as TFunction));
+      setProblem(nameLine(wrong, name, namesOf(flow.saved), t as unknown as TFunction));
       return;
     }
     act({ do: 'rename', id: one.id, name: name.trim() });
     setOpen(null);
     tell(t('eventMessages.renamedSaid', { name: name.trim() }));
   };
+  const usable = usableSaved(flow);
+  const inOrder = savedInOrder(namesOf(usable), locale).flatMap(({ id }) =>
+    usable.filter((one) => one.id === id),
+  );
   const forget = (one: Saved) => {
     setOpen(null);
     if (sameTo(to, { kind: 'saved', id: one.id })) onGone(conditionsOf(to, flow.saved));
@@ -461,7 +489,7 @@ function SavedCard({
 
   return (
     <Card style={styles.clipped}>
-      {savedInOrder(flow.saved, locale).map((one, index) => {
+      {inOrder.map((one, index) => {
         const on = sameTo(to, { kind: 'saved', id: one.id });
         const here = open?.id === one.id ? open.what : null;
         const more = t('eventMessages.moreActions', { name: one.name });
@@ -553,15 +581,19 @@ function SavedCard({
 
 function Conditions({
   conditions,
+  readsMeals,
+  startsAdding,
   onChange,
   onOpened,
 }: {
   conditions: readonly Condition[];
+  readsMeals: boolean;
+  startsAdding: boolean;
   onChange: (conditions: readonly Condition[]) => void;
   onOpened: () => void;
 }) {
   const { t } = useSpeech();
-  const [adding, setAdding] = useState<'top' | 'group' | null>(null);
+  const [adding, setAdding] = useState<'top' | 'group' | null>(startsAdding ? 'top' : null);
   const plus = useMarkSize(18);
   const add = (condition: Condition) => {
     onChange(withCondition(conditions, condition));
@@ -573,16 +605,21 @@ function Conditions({
     <View style={styles.conditions}>
       {conditions.map((condition) => {
         const word = conditionLine(t, condition);
+        const lost = condition.type === 'mealPending' && !readsMeals;
 
         return (
           <Pressable
-            key={conditionKey(condition)}
+            key={keyOf(condition)}
             onPress={() => onChange(withoutCondition(conditions, condition))}
             hitSlop={{ top: 4, bottom: 4 }}
-            style={({ pressed }) => [styles.condition, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.condition,
+              lost && styles.conditionLost,
+              pressed && styles.pressed,
+            ]}
             accessibilityRole="button"
             accessibilityLabel={t('eventMessages.removeCondition', { condition: word })}
-            testID={`demo.write.condition.${conditionKey(condition)}`}
+            testID={`demo.write.condition.${keyOf(condition)}`}
           >
             <Words size={14} line={1.3} weight="semibold" style={styles.shrink}>
               {word}
@@ -612,6 +649,7 @@ function Conditions({
         <AddList
           adding={adding}
           conditions={conditions}
+          readsMeals={readsMeals}
           onAdd={add}
           onGroup={() => {
             setAdding('group');
@@ -626,16 +664,18 @@ function Conditions({
 function AddList({
   adding,
   conditions,
+  readsMeals,
   onAdd,
   onGroup,
 }: {
   adding: 'top' | 'group';
   conditions: readonly Condition[];
+  readsMeals: boolean;
   onAdd: (condition: Condition) => void;
   onGroup: () => void;
 }) {
   const { t, locale, event } = useSpeech();
-  const taken = new Set(conditions.map(conditionKey));
+  const taken = new Set(conditions.map(keyOf));
   const sorted = new Intl.Collator(locale, { sensitivity: 'base' });
   const groups = [
     ...Object.entries(GROUPS)
@@ -643,7 +683,7 @@ function AddList({
       .sort(([, a], [, b]) => sorted.compare(a, b))
       .map(([groupId, name]) => ({ groupId, name })),
     { groupId: null, name: t('eventMessages.noGroup') },
-  ].filter(({ groupId }) => !taken.has(conditionKey({ type: 'inGroup', groupId })));
+  ].filter(({ groupId }) => !taken.has(keyOf({ type: 'inGroup', groupId })));
 
   if (adding === 'group')
     return (
@@ -665,8 +705,19 @@ function AddList({
 
   return (
     <View style={styles.adds} testID="demo.write.condition.kinds">
-      {ADDABLE.filter((kind) => (kind === 'inGroup' ? groups.length > 0 : !types.has(kind))).map(
-        (kind: Addable) => (
+      {KINDS.filter((kind) =>
+        kind === 'inGroup'
+          ? groups.length > 0
+          : !types.has(kind) && (kind !== 'mealPending' || readsMeals),
+      ).map((kind) =>
+        kind === 'mealPending' ? (
+          <Choice
+            key={kind}
+            word={conditionLine(t, MEAL_PENDING)}
+            onPress={() => onAdd(MEAL_PENDING)}
+            testID={`demo.write.condition.kind.${kind}`}
+          />
+        ) : (
           <Choice
             key={kind}
             word={t(
@@ -722,6 +773,7 @@ function FilterFoot({
   conditions,
   matches,
   count,
+  lost,
   onSaved,
   open,
   setOpen,
@@ -735,6 +787,8 @@ function FilterFoot({
   conditions: readonly Condition[];
   matches: readonly Person[];
   count: string;
+  /** The count is a refusal: the host may no longer read guests' meal choices. */
+  lost: boolean;
   onSaved: (to: To) => void;
   open: FootOpen;
   setOpen: (open: FootOpen) => void;
@@ -761,12 +815,12 @@ function FilterFoot({
       refused.current?.(field.current as unknown as ViewInstance | null, form.current);
   }, [refusals]);
   const save = () => {
-    const wrong = audienceNameProblem(flow.saved, name ?? '');
+    const wrong = audienceNameProblem(namesOf(flow.saved), name ?? '');
     if (wrong != null) {
       setRefusals(refusals + 1);
       setOpen({
         ...open,
-        problem: nameLine(wrong, name ?? '', flow.saved, t as unknown as TFunction),
+        problem: nameLine(wrong, name ?? '', namesOf(flow.saved), t as unknown as TFunction),
       });
       return;
     }
@@ -829,9 +883,13 @@ function FilterFoot({
         </View>
       )}
       <View style={[styles.footLine, stacked && styles.footStacked]}>
-        <Words size={17} line={1.3} weight="bold" figures accessible testID="demo.write.matches">
-          {count}
-        </Words>
+        {lost ? (
+          <ErrorLine words={count} testID="demo.write.matches.refused" />
+        ) : (
+          <Words size={17} line={1.3} weight="bold" figures accessible testID="demo.write.matches">
+            {count}
+          </Words>
+        )}
         {matches.length > 0 && (
           <WideButton
             label={t(seeing ? 'eventMessages.done' : 'eventMessages.seeWho')}
@@ -847,7 +905,10 @@ function FilterFoot({
         label={t('eventMessages.saveThisAudience')}
         kind="tint"
         low
-        onPress={() => setOpen({ ...open, name: '', problem: null })}
+        onPress={() => {
+          if (lost) readOut(count);
+          else setOpen({ ...open, name: '', problem: null });
+        }}
         testID="demo.write.audience.save"
       />
     </View>
@@ -919,6 +980,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: '#EDEDF2',
   },
+  conditionLost: { borderWidth: 1, borderColor: tokens.colorBroken },
   add: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   adds: { alignSelf: 'stretch', paddingTop: 4 },
   choice: { minHeight: 48, justifyContent: 'center', paddingVertical: 7 },

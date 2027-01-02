@@ -51,6 +51,16 @@ export const SAVED: readonly Saved[] = [
   },
 ];
 
+/** Saved by a host who may read guests' meal choices. */
+export const MEAL_SAVED: Saved = {
+  id: 'meal-bride',
+  name: 'Bride’s side, meal still to choose',
+  conditions: [
+    { type: 'mealPending' },
+    { type: 'inGroup', groupId: 'bride', group: { name: GROUPS.bride, deleted: false } },
+  ],
+};
+
 const LETTERS = { b: 'bride', g: 'groom', k: 'work', s: 'school', v: 'evening' } as const;
 
 /** Name, group by letter, w WhatsApp agreed, m no mobile, e no email, x stopped address, f no Greet as, companions. */
@@ -174,6 +184,17 @@ Rashid Osman b m
 Taiwo Hassan v
 `;
 
+/** Who replied for a party that can still choose a meal: two on the bride's side, and nobody from work (sc-216614). */
+const OWING = [
+  'Abiodun Salako',
+  'Ayodele Fashola',
+  'Ifeoma Nwosu',
+  'Kwame Mensah',
+  'Laila Rahman',
+  'Rosa Fernandes',
+  'Sade Cole',
+];
+
 const TITLES = ['Alhaji', 'Chief', 'Mrs', 'Dr'];
 const LANGUAGES: Readonly<Record<string, Person['language']>> = {
   'João Almeida': 'pt',
@@ -223,6 +244,7 @@ function readLine(line: string, standing: Standing): Person {
     language: LANGUAGES[name] ?? 'en',
     companions: Number(flags.find((flag) => /\d/.test(flag)) ?? 0),
     walkIn: false,
+    mealPending: OWING.includes(name),
   };
 }
 

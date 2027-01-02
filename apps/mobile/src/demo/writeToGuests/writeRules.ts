@@ -1,15 +1,21 @@
-import type { GuestCondition, GuestMessageChannel, SavedAudience } from '@soirely/api-client';
-import {
-  asCondition,
-  conditionKey,
-  foldedName,
-  sameConditions,
-  sendWithoutOf,
-} from '@soirely/domain';
+import type {
+  GuestCondition,
+  GuestMessageChannel,
+  SavedAudience,
+  ShownCondition,
+} from '@soirely/api-client';
+import { asCondition, conditionKey, foldedName, sendWithoutOf } from '@soirely/domain';
 
 export type Channel = GuestMessageChannel;
-export type Condition = GuestCondition;
-export type Saved = SavedAudience;
+/** Somebody in the party can still choose a meal (sc-216614). The API has no such condition yet. */
+export interface MealPending {
+  type: 'mealPending';
+}
+export const MEAL_PENDING: MealPending = { type: 'mealPending' };
+export type Condition = GuestCondition | MealPending;
+export interface Saved extends Omit<SavedAudience, 'conditions'> {
+  conditions: readonly (ShownCondition | MealPending)[];
+}
 
 export const CHANNELS: readonly Channel[] = ['email', 'sms', 'whatsapp'];
 
@@ -37,6 +43,8 @@ export interface Person {
   companions: number;
   /** Added at the door: counted in the event's totals, with no page to write to. */
   walkIn: boolean;
+  /** Replied for a party in which somebody can still choose a meal. */
+  mealPending?: boolean;
 }
 
 export type To =
@@ -99,9 +107,24 @@ export function meets(person: Person, condition: Condition): boolean {
       return person.email != null;
     case 'hasMobile':
       return person.mobile;
+    case 'mealPending':
+      return person.mealPending === true;
     case 'inGroup':
       return person.group === condition.groupId;
   }
+}
+
+export function keyOf(condition: Condition): string {
+  return condition.type === 'mealPending' ? condition.type : conditionKey(condition);
+}
+
+export function asksMeals(conditions: readonly Condition[]): boolean {
+  return conditions.some((one) => one.type === 'mealPending');
+}
+
+/** The app's rules for names take the API's audiences, which cannot hold every condition here. */
+export function namesOf(saved: readonly Saved[]): SavedAudience[] {
+  return saved.map(({ id, name }) => ({ id, name, conditions: [] }));
 }
 
 /** With no condition nobody matches, as in the app: an empty filter is never everyone. */
@@ -115,7 +138,11 @@ export function conditionsOf(to: To, saved: readonly Saved[]): readonly Conditio
   if (to.kind === 'filter') return to.conditions;
   if (to.kind !== 'saved') return [];
 
-  return saved.find((one) => one.id === to.id)?.conditions.map(asCondition) ?? [];
+  return (
+    saved
+      .find((one) => one.id === to.id)
+      ?.conditions.map((one) => (one.type === 'mealPending' ? one : asCondition(one))) ?? []
+  );
 }
 
 export function audienceOf(event: readonly Person[], to: To, saved: readonly Saved[]): Person[] {
@@ -155,14 +182,19 @@ export function sameTo(a: To, b: To): boolean {
   if (a.kind === 'chosen' && b.kind === 'chosen')
     return a.ids.length === b.ids.length && a.ids.every((id) => b.ids.includes(id));
 
-  return a.kind === 'filter' && b.kind === 'filter' && sameConditions(a.conditions, b.conditions);
+  if (a.kind !== 'filter' || b.kind !== 'filter') return false;
+  const keys = new Set(a.conditions.map(keyOf));
+
+  return (
+    a.conditions.length === b.conditions.length && b.conditions.every((one) => keys.has(keyOf(one)))
+  );
 }
 
 export function withCondition(
   conditions: readonly Condition[],
   condition: Condition,
 ): readonly Condition[] {
-  return conditions.some((one) => conditionKey(one) === conditionKey(condition))
+  return conditions.some((one) => keyOf(one) === keyOf(condition))
     ? conditions
     : [...conditions, condition];
 }
@@ -171,7 +203,7 @@ export function withoutCondition(
   conditions: readonly Condition[],
   condition: Condition,
 ): readonly Condition[] {
-  return conditions.filter((one) => conditionKey(one) !== conditionKey(condition));
+  return conditions.filter((one) => keyOf(one) !== keyOf(condition));
 }
 
 /** A tick the search hides stays ticked: only the pressed guest changes. */
