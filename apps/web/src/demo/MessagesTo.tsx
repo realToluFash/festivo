@@ -595,7 +595,13 @@ export function ToPopover({
                       aria-label={addWord(kind, seatWords.lang)}
                       aria-describedby={addLine(kind) == null ? undefined : `${ids}-add-${kind}`}
                       lang={kind === 'needsSeat' ? seatWords.lang : undefined}
-                      data-to={kind === 'group' ? 'add-group' : undefined}
+                      data-to={
+                        kind === 'group'
+                          ? 'add-group'
+                          : kind === 'needsSeat'
+                            ? 'add-seats'
+                            : undefined
+                      }
                       onClick={() => {
                         if (kind !== 'group') add(kind);
                         else {

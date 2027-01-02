@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { resetInbox } from './messages.ts';
-import { SEAT_WORDS } from './messagesSeats.ts';
+import { checkOf, resetInbox } from './messages.ts';
+import { FAMILY_SEATS, SEAT_CONDITIONS, SEAT_WORDS } from './messagesSeats.ts';
+import { GROUPS } from './messagesTo.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -68,6 +69,29 @@ describe('To: guests whose party still needs a seat, at a desk (sc-216615)', () 
       'Lucía Ortega',
       'Uche Okafor',
     ]);
+  });
+
+  it('counts only those guests on each channel, before the check and in it', SLOW, async () => {
+    await messages('seatPicked');
+    const to = { kind: 'who', pick: 'who', conditions: SEAT_CONDITIONS } as const;
+    const on = { email: true, sms: true, whatsApp: true };
+    const line = 'SMS reaches 5 of 6 · 1 has no mobile number';
+
+    expect(document.querySelector('.mg-to-head')?.textContent).toContain(line);
+    expect(checkOf(to, on, GROUPS)).toMatchObject({
+      count: 6,
+      sms: line,
+      whatsApp: 'WhatsApp reaches 0 of 6 · 1 has no mobile number and 5 haven’t agreed to WhatsApp',
+      cantTell: 0,
+      pills: [
+        { channel: 'email', count: 6 },
+        { channel: 'sms', count: 5 },
+        { channel: 'whatsApp', count: 0 },
+      ],
+    });
+    expect(
+      checkOf({ ...to, conditions: FAMILY_SEATS.conditions }, { ...on, email: false }, GROUPS),
+    ).toMatchObject({ count: 2 });
   });
 
   it('narrows with a group, from a saved audience', SLOW, async () => {

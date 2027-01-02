@@ -718,8 +718,9 @@ export function viewOf(state: MessagesState | null, book: Book): ToView {
     case 'whoCounting':
       return { ...VIEW, counting: true, first: 'add' };
     case 'seatOption':
+      return { ...VIEW, adding: 'top', first: 'add-seats' };
     case 'seatNoAccess':
-      return { ...VIEW, adding: 'top', first: 'add' };
+      return { ...VIEW, adding: 'top', first: 'add-group' };
     case 'seatPicked':
       return { ...VIEW, seeing: true, first: 'see' };
     case 'seatSaved':
