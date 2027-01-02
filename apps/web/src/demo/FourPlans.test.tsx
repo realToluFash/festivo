@@ -97,6 +97,11 @@ describe('Compare plans with Solo and Agency (sc-181851)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Webhook: the plan is paid' }));
     expect(await within(yourPlan()).findByText('Solo')).toBeDefined();
     expect(within(yourPlan()).getByText(/^\$49 a month, renews /u)).toBeDefined();
+
+    const method = screen.getByRole('region', { name: 'Payment method' });
+    expect(within(method).getByText(/5556/u)).toBeDefined();
+    expect(screen.queryByText(/^No payment method\./u)).toBeNull();
+    expect(screen.queryByText(/^Add a payment method to pay for other/u)).toBeNull();
   });
 
   it('on Solo, offers Downgrade on Free and Move to Agency (sc-181853)', async () => {

@@ -77,6 +77,21 @@ describe('A move to Free from a paid plan shows its year (sc-193875)', () => {
     expect(within(yourPlan()).getByText(`Moving to Free on ${date}.`)).toBeDefined();
   });
 
+  it('counts the same live events on the page, in Compare plans and in the question (sc-190495)', async () => {
+    await billing('?state=free_downgrade_solo');
+    const over = /^You have 4 live events; this plan allows 2\./u;
+    const ask = await screen.findByRole('alertdialog', { name: 'Downgrade to Free?' }, FIRST_LOAD);
+    expect(within(ask).getByText(over)).toBeDefined();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep Solo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.getByText('4 of 10 live events')).toBeDefined();
+    expect(screen.queryByText(/1 of \d+ live event/u)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
+    expect(screen.getAllByText(over).length).toBeGreaterThan(0);
+  });
+
   it('dates the scheduled move in French with its year', async () => {
     await billing('?state=free_scheduled_agency_yearly&lang=fr', 'Forfait et facturation');
     expect(screen.getByText(/^Passage à .+ le dimanche 19 déc\. 2027\.$/u)).toBeDefined();

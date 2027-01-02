@@ -43,6 +43,9 @@ export const WAYS: Ways = {
 /** The event in a visit of its own, with nobody on its guest list yet, and its Overview in this page's place. */
 export function openCreated(event: SampleEvent): void {
   const told = { ...TOLD.setup, event, now: NOW };
-  startVisit({ state: 'setup', told, bar: null, allOpen: false }, []);
+  startVisit({ state: 'setup', told, bar: null, allOpen: false }, [], (visit) => ({
+    ...visit,
+    justMade: true,
+  }));
   router.replace(eventHref(event.id) as Href);
 }

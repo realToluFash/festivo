@@ -1,7 +1,7 @@
 import { type RefObject, useContext, useEffect, useRef } from 'react';
 import type { TextInputInstance } from 'react-native';
 
-import { focusChecked } from '../../components/Field.tsx';
+import { focusNewField } from '../../components/Field.tsx';
 import { watchFocusedField } from '../../components/focusedField.ts';
 import { ScreenScroll } from '../../components/Screen.tsx';
 import { SETTLED_MS } from '../../kit/keyboard.ts';
@@ -37,7 +37,8 @@ export function useOtherCursor<T extends string>(
   useEffect(() => {
     if (!otherOn || !owed.current) return;
     owed.current = false;
-    focusChecked(field);
+
+    return focusNewField(field.current);
   }, [otherOn, field]);
 
   useEffect(() => () => letGo.current(), []);

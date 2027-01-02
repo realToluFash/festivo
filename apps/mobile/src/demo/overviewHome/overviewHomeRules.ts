@@ -36,6 +36,8 @@ export interface SampleEvent {
   replyBy: string | null;
   type: string;
   currency: string | null;
+  /** The Currency row's own name, where its form opens in another language. */
+  currencyLabel?: string;
   hosts: readonly string[];
   team: readonly { name: string; role: string }[];
   guests: { coming: number; notReplied: number; cantMake: number } | null;

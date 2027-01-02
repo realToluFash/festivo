@@ -116,7 +116,7 @@ export function ZoneCard({
         {...form}
         field="currency"
         label={t('eventForm.currency')}
-        hint={t('eventForm.currency')}
+        hint={t('orgGeneral.currencyPlaceholder')}
         shown={currencyShown(form.speech, form.draft.currency) || null}
         help={filledFrom}
         onOpen={onCurrency}

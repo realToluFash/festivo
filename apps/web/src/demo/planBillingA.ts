@@ -1,4 +1,4 @@
-import type { PlanKey } from './comparePlans.ts';
+import type { Meter, PlanKey } from './comparePlans.ts';
 import type { Lang } from './credits.ts';
 import type { Method } from './billing.ts';
 import type { DemoLink } from './settings.ts';
@@ -300,6 +300,21 @@ export function sampleOf(state: AState): Sample {
     default:
       return BASE;
   }
+}
+
+/** The page moved to a plan: a paid one always has a payment method. */
+export function movedTo(sample: Sample, plan: PlanKey): Sample {
+  return { ...sample, plan, method: plan === 'free' ? sample.method : (sample.method ?? CARD) };
+}
+
+/** The page on a plan and the counts its comparison and its questions use, so Usage never disagrees with them (sc-190495). */
+export function sampleOn(sample: Sample, plan: PlanKey, meter: Meter): Sample {
+  const { largest } = meter.overPeople > 0 ? ENTERPRISE_USE : FREE_USE;
+
+  return {
+    ...movedTo(sample, plan),
+    usage: { ...sample.usage, liveEvents: meter.liveEvents, seats: meter.seats, largest },
+  };
 }
 
 /** sc-3928's catalogue and sc-3930's ceiling. */
