@@ -154,12 +154,14 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(opened).toContain(
       'lockedTo != null && !followToFolded && onItsSideTyping({ phone, ...frame, keysUp });',
     );
-    expect(opened).toMatch(/detail=\{\s*followCheck != null \|\| scrollsWithComposer/u);
+    expect(opened).toMatch(/detail=\{\s*followCheck != null \|\| toOnPage/u);
     expect(opened).toMatch(
       /<FollowUpScroll[\s\S]*?sideways=\{composerOnPage\}[\s\S]*?foot=\{foot\}/u,
     );
-    expect(opened).toContain('to={scrollsWithComposer || sendOnPage ? lockedTo : null}');
-    expect(followUpPage).toMatch(/\{children\}\s*<\/FollowUpCheckLayout.Provider>\s*\{composer\}/u);
+    expect(opened).toContain('to={toOnPage ? lockedTo : null}');
+    expect(followUpPage).toMatch(
+      /\{children\}\s*<\/StopRefusalLayout\.Provider>\s*<\/FollowUpCheckLayout\.Provider>\s*\{composer\}/u,
+    );
     expect(followUpPage).toContain('scrollsChildToFocus={landscape && !onePage && !checking}');
     expect(followUpPage).toContain('keyboardShouldPersistTaps="handled"');
     expect(followUpPage).toContain(
@@ -209,7 +211,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('keeps the landscape check scroll offset when a channel choice changes the draft', () => {
     expect(followUpPage).toMatch(
-      /useLayoutEffect\(\(\) => \{\s*if \(!checkOnPage\) settle\(\);\s*\}, \[checkOnPage, conversationId, miniOnPage, settle, written\]\);/u,
+      /useLayoutEffect\(\(\) => \{\s*if \(!checkOnPage\) settle\(\);\s*\}, \[checkOnPage, conversationId, miniOnPage, refusalFirst, settle, written\]\);/u,
     );
   });
 
@@ -246,15 +248,13 @@ describe('An opened message on its own screen (sc-125896)', () => {
       /<FollowUpScroll\s+conversationId=\{openId\}[\s\S]*?miniOnPage=\{miniOnPage\}/u,
     );
     expect(opened).toContain('{!barScrolls && conversationBar}');
-    expect(opened).toMatch(
-      /detail=\{\s*followCheck != null \|\| scrollsWithComposer \|\| sendOnPage\s*\? null/u,
-    );
+    expect(opened).toMatch(/detail=\{\s*followCheck != null \|\| toOnPage\s*\? null/u);
     expect(opened).toMatch(
       /const foot =\s*composerFoot != null && footing !== 'readOnly' && stop != null[\s\S]*?<MessagesStopNotice[\s\S]*?\{composerFoot\}/u,
     );
     expect(followUpPage).toContain('const onePage = composerOnPage || checkOnPage || miniOnPage;');
     expect(followUpPage).toMatch(
-      /hold\.current = holdAfter\(hold\.current, \{ kind: 'holdChanged' \}\);[\s\S]*?\}, \[checkOnPage, conversationId, miniOnPage, onePage, sideways, sendOnPage\]\);/u,
+      /startHold\(\);[\s\S]*?\}, \[checkOnPage, conversationId, miniOnPage, onePage, sideways, sendOnPage, startHold\]\);/u,
     );
   });
 
