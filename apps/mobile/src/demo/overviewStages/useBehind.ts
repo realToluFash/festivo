@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { type Language, languageOf } from '../addingGuests/addingGuestsWords.ts';
 import { useFrameWord } from '../events/EventFrame.tsx';
+import { useStarts } from '../settings/savedName.ts';
 import { openedFrom } from '../openedFrom.ts';
 import { EVENTS_HREF } from './overviewStagesRules.ts';
 
@@ -21,6 +22,8 @@ export function useLanguageUnder(asked?: string): Language {
 
 /** ‹ over the screen the event was opened from, and Events where none is under it. Read from this page's own place, as it may be drawn again under another event (sc-190507). */
 export function useBehind() {
+  // A link from outside to the page in front draws nothing again by itself.
+  useStarts();
   const word = useFrameWord();
   const { key } = useRoute();
   const screen = openedFrom.screen(key) ?? 'events';
