@@ -425,6 +425,7 @@ export function MessagesPage({
           act={act}
           tell={tell}
           state={state}
+          linkState={drawn}
           to={to}
           mesh={event.mesh}
           automatic={automatic}
@@ -458,6 +459,7 @@ function Messages({
   act,
   tell,
   state,
+  linkState,
   to,
   mesh,
   automatic,
@@ -469,6 +471,8 @@ function Messages({
   act: Dispatch<Change>;
   tell: Tell;
   state: MessagesState | null;
+  /** The state the address asked for: null for a draft kept from before, whose links must not start it again. */
+  linkState: MessagesState | null;
   to: ToApi;
   mesh: SampleEvent['mesh'];
   automatic: AutoState;
@@ -913,10 +917,8 @@ function Messages({
     if (!autoOpen) return;
     setAutoOpen(false);
     if (auto == null) return;
-    if (id == null)
-      navigate(
-        isHeldState(state) || isDraftState(state) ? `${MESSAGES_AT}?state=${state}` : MESSAGES_AT,
-      );
+    if (id == null) navigate(isHeldState(state) ? `${MESSAGES_AT}?state=${state}` : MESSAGES_AT);
+    else if (isDraftState(state)) navigate(`${MESSAGES_AT}?c=${id}`);
     else navigate(state == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
   }
 
@@ -1113,7 +1115,7 @@ function Messages({
         <div ref={list} className="mg-list-body">
           <AutomaticRow
             line={automatic.notLoaded === true ? null : entryLine(automatic)}
-            href={automaticAt(state)}
+            href={automaticAt(linkState)}
             on={autoOpen}
             mesh={mesh}
             onOpen={() => {
@@ -1121,7 +1123,7 @@ function Messages({
               setHeldOn(false);
               setAutoOpen(true);
               focus('automatic');
-              if (auto == null) navigate(automaticAt(state));
+              if (auto == null) navigate(automaticAt(linkState));
             }}
           />
           {held.length > 0 && (

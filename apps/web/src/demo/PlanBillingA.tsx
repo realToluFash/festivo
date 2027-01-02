@@ -45,6 +45,7 @@ import {
   type Rule,
   type Sample,
   isEnded,
+  movedTo,
   periodRange,
   riseLines,
   rowsOf,
@@ -248,7 +249,7 @@ export function PlanBillingA({
                 manages={manages}
                 tell={tell}
                 onMoved={(plan) => {
-                  if (!ended) setSample((was) => (was.plan === plan ? was : { ...was, plan }));
+                  if (!ended) setSample((was) => (was.plan === plan ? was : movedTo(was, plan)));
                 }}
                 {...(ended && {
                   meter: {

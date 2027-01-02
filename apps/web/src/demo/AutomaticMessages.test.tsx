@@ -191,6 +191,52 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(side().textContent).toContain('Draft');
   });
 
+  it.each(['the sidebar', 'the card’s own way back'])(
+    'keeps a late draft’s timing through Messages by %s (sc-190495)',
+    async (by) => {
+      const sidebar = by === 'the sidebar';
+      if (!sidebar)
+        vi.spyOn(window, 'matchMedia').mockImplementation(
+          (query) =>
+            ({
+              matches: query === ONE_PANE,
+              media: query,
+              addEventListener() {},
+              removeEventListener() {},
+            }) as never,
+        );
+      await open('publishLate');
+      if (sidebar) {
+        const side = screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+        fireEvent.click(within(side).getByRole('link', { name: /^Messages/ }));
+      } else fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull(),
+      );
+
+      fireEvent.click(autoRow());
+      fireEvent.click(await screen.findByRole('button', { name: 'Make live' }));
+      expect(screen.getByText('Next on Tuesday 8 Dec, to 3 guests as things stand.')).toBeTruthy();
+    },
+  );
+
+  it('opens a guest’s conversation from the card of a draft left and come back to (sc-190495)', async () => {
+    const router = await at(`${MESSAGES}?state=closedDraftAnswer`);
+    const side = screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+    const rows = () =>
+      document.querySelectorAll<HTMLElement>('.mg-list-body a:not([data-auto-row])');
+    fireEvent.click(within(side).getByRole('link', { name: /^Messages/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(rows().length).toBeGreaterThan(0);
+
+    fireEvent.click(autoRow());
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${MESSAGES}/automatic`));
+    fireEvent.click(rows()[0] as HTMLElement);
+    await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES));
+    await waitFor(() => expect(rows()[0]?.getAttribute('aria-current')).toBe('true'));
+    expect(autoRow().textContent).toContain(DRAFT);
+  });
+
   it('skips the 7-day reminder when made live 4 days before replies close', async () => {
     await open('publishLate');
     fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
