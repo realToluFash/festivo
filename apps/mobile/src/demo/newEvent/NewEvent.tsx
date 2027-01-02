@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -32,14 +32,15 @@ import { type Picking, PickerLayer, pick, rememberOpener } from '../datePicker/M
 import { DatesForm } from '../editPart/DatesForm.tsx';
 import { HostsForm } from '../editPart/HostsForm.tsx';
 import { NameForm } from '../editPart/NameForm.tsx';
-import { PartCard } from '../editPart/PartFields.tsx';
+import { FieldViews, PartCard } from '../editPart/PartFields.tsx';
 import type { FormProps } from '../editPart/partForm.ts';
 import { timesIn } from '../editPart/partLines.ts';
-import { savedAs } from '../editPart/partRules.ts';
+import { type Field, savedAs } from '../editPart/partRules.ts';
 import { VenueForm } from '../editPart/VenueForm.tsx';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import { ReplyByQuestion } from '../replyBy/ReplyByQuestion.tsx';
 import type { Language } from '../replyBy/replyByWords.ts';
+import { BringRefused, type Refusal } from '../requiredFields/wholeField.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import type { BodyHandle } from '../writeToGuests/WriteLayer.tsx';
 import { LeadCard, type Opens as OpensList, TypeField, ZoneCard } from './NewEventCards.tsx';
@@ -56,6 +57,14 @@ import { useNewEvent } from './useNewEvent.ts';
 
 const ID = 'demo.newEvent';
 const SHOWN_MS = 80;
+/** Pressed, not typed in: a refusal puts the keys down for them. */
+const BOXES: ReadonlySet<Field | 'first'> = new Set([
+  'type',
+  'starts',
+  'ends',
+  'timeZone',
+  'currency',
+]);
 const DEVICE = { phone: 'phone', landscape: 'side', portrait: 'upright' } as const;
 
 const coverAt = (cover: Opens['cover']): Flow =>
@@ -175,15 +184,33 @@ function Page({ start, language, opener }: NewEventProps) {
   };
   useSystemBack(true, back);
   const opened = useSpotAt(opens.at, body);
+  const [fields] = useState(() => new Map<Field, ViewInstance>());
+  const summary = useRef<ViewInstance>(null);
+  const { sent } = made;
+  const refusal = useMemo<Refusal | null>(
+    () =>
+      sent == null || sent.field === 'first'
+        ? null
+        : {
+            shown: {
+              get current() {
+                return fields.get(sent.field as Field) ?? null;
+              },
+            },
+            summary,
+            closing: BOXES.has(sent.field),
+            settled: () => undefined,
+          },
+    [sent, fields],
+  );
 
   const [event] = useState(() => (opens.looks ? NEW_EVENT : savedAs('venue', draft, NEW_EVENT)));
   const showing = useRef<() => void>(() => undefined);
   useEffect(() => () => showing.current(), []);
-  /** A box has no use for the keyboard, and with it up there is not the room to keep the summary in sight as well. */
+  /** A box has no use for the keyboard. Its whole field is brought into sight by BringRefused, as one typed in is. */
   const toBox = (box: ViewInstance | null) => {
     showing.current();
     showing.current = putKeysDownThen(() => {
-      body.current?.show(box);
       if (!phone) moveTabletKeys(box);
     }, SETTLED_MS);
   };
@@ -335,15 +362,20 @@ function Page({ start, language, opener }: NewEventProps) {
       body={body}
       still={dragging}
       notice={
-        made.summary != null ? (
-          <NoticeCard look="ruby" {...made.summary} testID={`${ID}.summary`} />
-        ) : lead != null ? (
-          <NoticeCard
-            look="sapphire"
-            title={t('enquiries.event.filled', { client: ENQUIRY.client })}
-            testID={`${ID}.filled`}
-          />
-        ) : null
+        <>
+          <BringRefused refusal={refusal} />
+          {made.summary != null ? (
+            <View ref={summary} collapsable={false}>
+              <NoticeCard look="ruby" {...made.summary} testID={`${ID}.summary`} />
+            </View>
+          ) : lead != null ? (
+            <NoticeCard
+              look="sapphire"
+              title={t('enquiries.event.filled', { client: ENQUIRY.client })}
+              testID={`${ID}.filled`}
+            />
+          ) : null}
+        </>
       }
       left={left}
       right={right}
@@ -359,19 +391,21 @@ function Page({ start, language, opener }: NewEventProps) {
         testID={`${ID}.under`}
       >
         <ShellContext.Provider value={leaving.held}>
-          {phone ? (
-            page
-          ) : (
-            <Landscape
-              column={null}
-              at={tabOf(opener)}
-              search={false}
-              events={[]}
-              uprightTop={layout === 'portrait' ? <></> : undefined}
-            >
-              {page}
-            </Landscape>
-          )}
+          <FieldViews.Provider value={fields}>
+            {phone ? (
+              page
+            ) : (
+              <Landscape
+                column={null}
+                at={tabOf(opener)}
+                search={false}
+                events={[]}
+                uprightTop={layout === 'portrait' ? <></> : undefined}
+              >
+                {page}
+              </Landscape>
+            )}
+          </FieldViews.Provider>
         </ShellContext.Provider>
       </Behind>
       {list != null && (

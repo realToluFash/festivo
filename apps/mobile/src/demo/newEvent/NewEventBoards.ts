@@ -16,6 +16,8 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'hosts-none': ['No host yet', 'An event is created without one'],
   'hosts-twice': ['A host named twice', 'Refused at the second'],
   refused: ['Two required fields missing', 'Each leaves the summary as it is filled in'],
+  'refused-four': ['Four required fields missing', 'An empty form, as its first press left it'],
+  'ends-missing': ['Only the end missing', 'Press Create event from the foot of the page'],
   'refused-end-host': ['An end and a host missing', 'Named in the page’s order'],
   'refused-host': ['A host with no name', 'Named in the summary, refused at its field'],
   'refused-end-before': ['The end before the start', 'Said over Create event, and under Ends'],

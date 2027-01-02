@@ -34,6 +34,7 @@ vi.mock('../../components/Text.tsx', () => ({ Text: () => null }));
 
 const SCROLL_TOP = 100;
 const resized = new Set<() => void>();
+const told: number[] = [];
 const scroll = {
   ref: {
     current: {
@@ -46,6 +47,7 @@ const scroll = {
   },
   origin: { current: 0 },
   resized,
+  focusedGroup: new Set([(high: number) => told.push(high)]),
 } as unknown as ScreenScrollView;
 
 let host: HTMLElement;
@@ -60,6 +62,7 @@ beforeEach(() => {
   root = createRoot(host);
   keys.top = null;
   tall = 180;
+  told.length = 0;
   act(() =>
     root.render(
       <ScreenScroll.Provider value={scroll}>
@@ -98,11 +101,12 @@ describe('the field typed in, above the keys', () => {
     expect(focusedField()).toBe(whole.current);
   });
 
-  it('is its box alone where it does not fit', () => {
+  it('is its box alone where it does not fit, and the page is told how tall all of it is', () => {
     keys.top = SCROLL_TOP + tall - 1;
     act(() => input().focus());
 
     expect(focusedField()).toBe(box());
+    expect(told).toEqual([tall]);
   });
 
   it('is chosen again as the room changes', () => {
@@ -119,9 +123,11 @@ describe('the field typed in, above the keys', () => {
   it('is let go as focus leaves, and the room changing then takes nothing', () => {
     act(() => input().focus());
     act(() => input().blur());
+    told.length = 0;
     keysTo(SCROLL_TOP + 100);
 
     expect(focusedField()).toBeNull();
+    expect(told).toEqual([]);
   });
 
   it('is let go as the form closes', () => {

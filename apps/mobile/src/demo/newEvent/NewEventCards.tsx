@@ -50,7 +50,7 @@ function ListField({
   useSentToBox(sentTo(sent, field), box, show);
 
   return (
-    <Group>
+    <Group field={field}>
       <LabelRow label={label} required speech={speech} />
       <PickBox
         ref={box}

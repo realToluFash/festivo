@@ -179,7 +179,7 @@ export function DatesForm({
 
   return (
     <PartCard dim={ended} heading={among?.heading} testID={ID}>
-      <Group>
+      <Group field="starts">
         <LabelRow label={t('eventForm.starts')} required reads speech={speech} />
         <MomentBoxes
           {...boxes}
@@ -198,7 +198,7 @@ export function DatesForm({
         {startChanged != null && <MovedLine words={startChanged} testID={`${ID}.starts.changed`} />}
         {replyMoves != null && <MovedLine words={replyMoves} testID={`${ID}.replyMoves`} />}
       </Group>
-      <Group>
+      <Group field="ends">
         <LabelRow label={t('eventForm.ends')} required reads speech={speech} />
         <MomentBoxes
           {...boxes}
@@ -261,7 +261,7 @@ export function ZoneGroup({
   useSentToBox(sentTo(sent, 'timeZone'), ref, show);
 
   return (
-    <Group>
+    <Group field="timeZone">
       <LabelRow label={label} speech={speech} />
       <PickBox
         ref={ref}

@@ -1,4 +1,13 @@
-import { type ReactNode, type Ref, type RefObject, useEffect, useRef } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+} from 'react';
 import {
   Pressable,
   type StyleProp,
@@ -15,11 +24,12 @@ import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { FieldBox, KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
+import { KitMark, LOOK } from '../coverEditor/CoverEditorKit.tsx';
 import { Words, useMarkSize, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { PickBox } from '../replyBy/PickBox.tsx';
 import { fieldDay } from '../replyBy/replyByLines.ts';
 import type { Speech } from '../replyBy/replyByWords.ts';
+import { Shown, TypedBox } from '../requiredFields/wholeField.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { Card, ErrorLine, HelpLine, LinkButton } from '../writeToGuests/WriteParts.tsx';
 import { DrawnField } from '../DrawnField.tsx';
@@ -54,8 +64,39 @@ export function PartCard({
   );
 }
 
-export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.group, style]}>{children}</View>;
+/** Each field from its label to its error, for a page that brings a refused one into sight whole. */
+export const FieldViews = createContext<Map<Field, ViewInstance> | null>(null);
+
+function useFieldView(field: Field | undefined) {
+  const views = useContext(FieldViews);
+
+  return useCallback(
+    (view: ViewInstance | null) => {
+      if (views == null || field == null) return;
+      if (view == null) views.delete(field);
+      else views.set(field, view);
+    },
+    [views, field],
+  );
+}
+
+export function Group({
+  field,
+  children,
+  style,
+}: {
+  /** The field it is all of, where that is a box to press: one typed in keeps its own. */
+  field?: Field;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const view = useFieldView(field);
+
+  return (
+    <View ref={view} collapsable={field == null} style={[styles.group, style]}>
+      {children}
+    </View>
+  );
 }
 
 /** Read as one line where the boxes under it say no more than their own part, and by the field itself everywhere else. */
@@ -174,6 +215,7 @@ export function TypedField({
   const own = fieldRef ?? mine;
   const to = sentTo(sent, field, first);
   const last = useRef(sent);
+  const view = useFieldView(field);
   useEffect(() => {
     // A row brought back by Undo is not sent there again.
     if (sent === last.current) return undefined;
@@ -190,39 +232,52 @@ export function TypedField({
 
   return (
     <>
-      <FieldBox>
-        {!bare && <LabelRow label={label} required={required} onHigh={onLabel} speech={speech} />}
-        <DrawnField
-          {...rest}
-          ref={own}
-          value={value}
-          onChangeText={onChange}
-          placeholderTextColor={INK2}
-          wrong={error != null}
-          submitting={hold === 'held'}
-          editable={hold !== 'locked'}
-          accessibilityLabel={required ? `${says}, ${requiredWord(speech)}` : says}
-          {...(error != null && { accessibilityHint: error })}
-          {...(rest.multiline === true && { up: 12, style: styles.tall })}
-          testID={testID}
-        />
-      </FieldBox>
-      {(error != null || count != null) && (
-        <View style={[styles.under, stacked && styles.underStacked]}>
-          {error != null && (
-            <View style={!stacked && styles.grow}>
-              <ErrorLine words={error} testID={`${testID}.error`} />
-            </View>
-          )}
-          {count != null && (
-            <View style={styles.count}>
-              <Words size={13} line={1.4} ink={INK2} figures accessible testID={`${testID}.count`}>
-                {count}
-              </Words>
-            </View>
-          )}
-        </View>
-      )}
+      <Shown shown={view} style={styles.typed}>
+        <TypedBox>
+          <View style={styles.typed}>
+            {!bare && (
+              <LabelRow label={label} required={required} onHigh={onLabel} speech={speech} />
+            )}
+            <DrawnField
+              {...rest}
+              ref={own}
+              value={value}
+              onChangeText={onChange}
+              placeholderTextColor={INK2}
+              wrong={error != null}
+              submitting={hold === 'held'}
+              editable={hold !== 'locked'}
+              accessibilityLabel={required ? `${says}, ${requiredWord(speech)}` : says}
+              {...(error != null && { accessibilityHint: error })}
+              {...(rest.multiline === true && { up: 12, style: styles.tall })}
+              testID={testID}
+            />
+          </View>
+        </TypedBox>
+        {(error != null || count != null) && (
+          <View style={[styles.under, stacked && styles.underStacked]}>
+            {error != null && (
+              <View style={!stacked && styles.grow}>
+                <ErrorLine words={error} testID={`${testID}.error`} />
+              </View>
+            )}
+            {count != null && (
+              <View style={styles.count}>
+                <Words
+                  size={13}
+                  line={1.4}
+                  ink={INK2}
+                  figures
+                  accessible
+                  testID={`${testID}.count`}
+                >
+                  {count}
+                </Words>
+              </View>
+            )}
+          </View>
+        )}
+      </Shown>
       {error == null && (typeof help === 'string' ? <HelpLine words={help} /> : help)}
     </>
   );
@@ -425,6 +480,7 @@ const styles = StyleSheet.create({
   headed: { paddingTop: 14 },
   dim: { opacity: 0.55 },
   group: { gap: FIELD_GAP, paddingTop: 8, paddingBottom: 12 },
+  typed: { gap: FIELD_GAP },
   label: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
   labelStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   required: {
