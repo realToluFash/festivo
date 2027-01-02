@@ -315,7 +315,7 @@ function SearchField({
             testID="demo.eventsHome.search.clear"
           >
             <View style={styles.clearDisc}>
-              <Glyph name="x" size={12} ink={tokens.colorInkSecondary} weight={2.8} />
+              <Glyph name="x" size={12} ink={tokens.colorInkOnDark} weight={2.8} />
             </View>
           </Pressable>
         )}
@@ -640,7 +640,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 11,
-    backgroundColor: tokens.colorNeutralFill,
+    backgroundColor: tokens.colorFieldBorder,
   },
   filterUnder: { alignSelf: 'flex-start' },
   filter: {
