@@ -135,6 +135,73 @@ describe('todayView', () => {
     expect(day.cards[0]).toMatchObject({ count: { kind: 'dayOf', day: 2, total: 3 }, live: true });
   });
 
+  describe("counts a live event's day by the calendar where it happens", () => {
+    const loadedAt = new Date('2027-01-01T23:20:00Z');
+    const zones = ['Europe/London', 'Africa/Lagos', 'America/New_York'];
+    const gala = event('gala', {
+      phase: 'happening_now',
+      startsAt: '2027-01-01T00:05:00Z',
+      endsAt: '2027-01-01T23:55:00Z',
+      dayCount: 1,
+    });
+    const lagos = event('lagos', {
+      phase: 'happening_now',
+      startsAt: '2027-01-01T11:00:00Z',
+      endsAt: '2027-01-03T11:00:00Z',
+      timeZone: 'Africa/Lagos',
+      dayCount: 3,
+    });
+    const midnight = event('midnight', {
+      phase: 'happening_now',
+      startsAt: '2027-01-01T23:50:00Z',
+      endsAt: '2027-01-02T00:10:00Z',
+      dayCount: 2,
+    });
+    const seen = (events: TodayEvent[], now: string, timeZone: string, at = loadedAt) =>
+      todayView({ events, at }, new Date(now), { timeZone, locale: 'en-GB' });
+
+    it.each(zones)('each on its own day, two at once, read in %s', (timeZone) => {
+      const day = seen([lagos, gala], '2027-01-01T23:21:00Z', timeZone);
+
+      expect(day.now).toMatchObject({ event: { id: 'gala' }, dayToday: 1 });
+      expect(day.cards.map(({ event: { id }, count, live }) => [id, count, live])).toEqual([
+        ['gala', { kind: 'dayOf', day: 1, total: 1 }, true],
+        ['lagos', { kind: 'dayOf', day: 2, total: 3 }, true],
+      ]);
+      expect(day.bars.find((bar) => bar.event.id === 'lagos')?.dayToday).toBe(2);
+      expect(seen([gala], '2027-01-01T23:55:00Z', timeZone).now).toBeNull();
+    });
+
+    it.each(zones)("turning at the event's midnight, read in %s", (timeZone) => {
+      const dayAt = (now: string) => {
+        const day = seen([midnight], now, timeZone, new Date('2027-01-01T23:55:00Z'));
+
+        return [day.now?.dayToday, day.cards[0]?.count, day.bars[0]?.dayToday];
+      };
+
+      expect(dayAt('2027-01-01T23:59:59Z')).toEqual([1, { kind: 'dayOf', day: 1, total: 2 }, 1]);
+      expect(dayAt('2027-01-02T00:00:00Z')).toEqual([2, { kind: 'dayOf', day: 2, total: 2 }, 2]);
+    });
+
+    it("not started yet, though the reader's date is already past its first day", () => {
+      const soon = { ...midnight, phase: 'live' as const };
+
+      expect(seen([soon], '2027-01-01T23:21:00Z', 'Africa/Lagos').cards[0]).toMatchObject({
+        count: { kind: 'today' },
+        live: false,
+      });
+    });
+
+    it.each(zones)('paused on its second day, read in %s', (timeZone) => {
+      const paused = { ...lagos, status: 'paused' as const, phase: 'paused' as const };
+
+      expect(seen([paused], '2027-01-01T23:21:00Z', timeZone).cards[0]).toMatchObject({
+        count: { kind: 'dayOf', day: 2, total: 3 },
+        live: false,
+      });
+    });
+  });
+
   it('two events under way at once are barred in rows of their own, and one after them reuses the first', () => {
     const plan = view([
       event('wedding', { startsAt: '2026-11-02T10:00:00Z', endsAt: '2026-11-04T14:00:00Z' }),
