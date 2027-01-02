@@ -1,0 +1,91 @@
+# On a tablet the development build's LogBox toast covers Insert, so it is dismissed first; its words are React Native's, never translated.
+# sc-224476: the message preview's cover line for each guest language. ${EV} a live event with guests Ada en, Bayo es, Chiamaka fr, Dele pt (ids ${ADA} ${BAYO} ${CHI} ${DELE}); ${LEN} ${LES} ${LFR} ${LPT} the lines expected, as regexes; ${P} prefixes the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '{{t:any:eventMessages.writeToGuests}}'
+    timeout: 40000
+- tapOn: '{{t:any:eventMessages.writeToGuests}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.to
+    timeout: 20000
+- tapOn:
+    id: messages.to
+- tapOn:
+    id: messages.to.choose
+- tapOn:
+    id: messages.choose.${ADA}
+- tapOn:
+    id: messages.choose.${BAYO}
+- tapOn:
+    id: messages.choose.${CHI}
+- tapOn:
+    id: messages.choose.${DELE}
+- tapOn:
+    id: messages.choose.done
+- runFlow:
+    when:
+      visible:
+        id: messages.to.close
+    commands:
+      - tapOn:
+          id: messages.to.close
+- runFlow:
+    when:
+      visible: '.*VirtualizedLists should never.*'
+    commands:
+      - tapOn: '.*VirtualizedLists should never.*'
+      - extendedWaitUntil:
+          visible: '{{t:any:oauth.dismiss}}'
+          timeout: 10000
+      - tapOn: '{{t:any:oauth.dismiss}}'
+      - waitForAnimationToEnd
+- tapOn:
+    id: messages.body
+- inputText: 'See you on '
+- tapOn:
+    id: messages.insert
+- extendedWaitUntil:
+    visible:
+      id: messages.insert.date
+    timeout: 10000
+- tapOn:
+    id: messages.insert.date
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.preview
+- extendedWaitUntil:
+    visible: '.*${LEN}.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-en
+- tapOn:
+    id: messages.previewAs
+- tapOn:
+    id: messages.previewAs.${BAYO}
+- extendedWaitUntil:
+    visible: '.*${LES}.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-es
+- tapOn:
+    id: messages.previewAs
+- tapOn:
+    id: messages.previewAs.${CHI}
+- extendedWaitUntil:
+    visible: '.*${LFR}.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-fr
+- tapOn:
+    id: messages.previewAs
+- tapOn:
+    id: messages.previewAs.${DELE}
+- extendedWaitUntil:
+    visible: '.*${LPT}.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-pt

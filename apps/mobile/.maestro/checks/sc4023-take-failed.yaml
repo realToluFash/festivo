@@ -1,0 +1,38 @@
+# sc-4023: ${TBL} open on Floor for ${EV}; I'll do it on ${RID3} while the API is stopped is refused with the take failed line and the card stays takeable, then a second tap once the API is up and the owner line reads You're on it.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- extendedWaitUntil: { visible: { text: 'Connected.*' }, timeout: 60000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.take.${RID3}' }, timeout: 20000, centerElement: true }
+- takeScreenshot: beforeFail-${L}-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- tapOn: { id: 'floor.request.take.${RID3}' }
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.takeFailed}}', timeout: 60000 }
+- assertVisible: { id: 'floor.request.take.${RID3}' }
+- takeScreenshot: failed-${L}-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- scrollUntilVisible:
+    { element: { id: 'floor.request.take.${RID3}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'floor.request.take.${RID3}' }
+- extendedWaitUntil:
+    {
+      visible: { text: '(?:You’re on it|La atiende usted|Vous vous en occupez|Está consigo).*' },
+      timeout: 15000,
+    }
+- takeScreenshot: retaken-${L}-product

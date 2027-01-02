@@ -1,0 +1,21 @@
+# sc-186366: a guest's conversation in EV's Messages, top and foot, for the sent times, day divider and page-seen lines. Needs ${ORIENT}, ${EV}, ${GUEST} (guest id), ${SEEN} (a seen time on screen, e.g. 00:05), ${SHOT}, ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.guest:${GUEST}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.guest:${GUEST}'
+- extendedWaitUntil:
+    visible: '.*${SEEN}.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}
+- scrollUntilVisible:
+    element: '.*${SEEN}.*'
+    direction: UP
+- assertVisible: '.*${SEEN}.*'
+- takeScreenshot: ${SHOT}-top

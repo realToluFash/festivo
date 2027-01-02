@@ -1,0 +1,42 @@
+# sc-102799: Floor for ${EV}; the list and ${TBL} before any step, Send back seat ${SEAT}, Undo's line under the strip on the table and, upright, on the list, the list's foot, then the last row. L names the layout; LAND=1 turns the tablet first.
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: list-${L}-empty-product
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: table-${L}-empty-product
+- scrollUntilVisible: { element: { id: 'floor.sendBack.${SEAT}' }, timeout: 15000 }
+- tapOn: { id: 'floor.sendBack.${SEAT}' }
+- extendedWaitUntil: { visible: { id: floor.sendBack.sheet }, timeout: 10000 }
+- tapOn: { id: 'floor\.reason\..*', index: 0 }
+- tapOn: { id: floor.sendBack.send }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.undo' }, direction: UP, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: table-${L}-undo-product
+- runFlow:
+    when: { visible: { id: floor.table.back } }
+    commands:
+      - tapOn: { id: floor.table.back }
+      - waitForAnimationToEnd: { timeout: 3000 }
+      - takeScreenshot: list-${L}-undo-product
+- scrollUntilVisible:
+    {
+      element: { id: 'floor\.row\.(Seats|Asientos|Places|Lugares) 1 .* 10' },
+      direction: DOWN,
+      timeout: 15000,
+      optional: true,
+    }
+- scroll
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: list-${L}-undo-foot-product
+- tapOn: { id: 'floor\.row\.(Seats|Asientos|Places|Lugares) 1 .* 10' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: last-${L}-opened-product

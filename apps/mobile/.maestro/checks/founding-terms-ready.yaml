@@ -1,0 +1,54 @@
+# sc-150522: Create an organisation walked to Ready to create it? (NAME, up to 100 characters), the keys down. With CREATE=true it is created too. Needs ${METRO_URL}, NAME, SHOT.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: ${NAME}
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 10000
+- tapOn:
+    id: 'createWalk.search'
+- inputText: 'Portugal'
+- tapOn:
+    id: 'createWalk.country.PT'
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn:
+    id: 'createWalk.primary'
+- waitForAnimationToEnd: { timeout: 4000 }
+# A tap as the keys leave can miss the button.
+- runFlow:
+    when:
+      visible:
+        id: 'createWalk.country.PT'
+    commands:
+      - tapOn:
+          id: 'createWalk.primary'
+      - waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.card|createWalk.terms'
+    timeout: 15000
+- takeScreenshot: ready-${SHOT}
+- runFlow:
+    when:
+      true: ${typeof CREATE !== 'undefined' && CREATE === 'true'}
+    commands:
+      - tapOn:
+          id: 'createWalk.primary'
+      - extendedWaitUntil:
+          notVisible:
+            id: 'createWalk'
+          timeout: 30000
+      - waitForAnimationToEnd: { timeout: 4000 }
+      - extendedWaitUntil:
+          visible:
+            id: 'frame.home|home.openSettings'
+          timeout: 15000
+      - takeScreenshot: created-${SHOT}

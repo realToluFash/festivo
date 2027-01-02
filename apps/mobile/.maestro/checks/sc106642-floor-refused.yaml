@@ -1,0 +1,21 @@
+# sc-106642: on Floor, Send back on seat 7 sent; the API stopped, its Undo kept past 2 minutes; the API started: one Not sent line, Too late to undo.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+---
+- runFlow: sc106642/open-table.yaml
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '7' } }
+- scrollUntilVisible: { element: { id: floor.undo.press }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.undo.press }
+- runFlow: { file: sc106642/api.yaml, env: { TO: stopped } }
+- tapOn: { id: floor.undo.press }
+- extendedWaitUntil: { visible: { text: 'No connection.*1 tap waiting.*' }, timeout: 15000 }
+- takeScreenshot: undo-kept
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 130000, optional: true }
+- takeScreenshot: undo-kept-2min
+- runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+- scrollUntilVisible: { element: { id: floor.notSent }, direction: UP, timeout: 40000 }
+- assertVisible: { id: floor.notSent }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 35000, optional: true }
+- assertVisible: { text: '.*Too late to undo: 2 minutes had passed.*' }
+- takeScreenshot: undo-notsent

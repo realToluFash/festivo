@@ -1,0 +1,64 @@
+# sc-163997 (qa3): the demo's Reminders to answer row states. Needs the design demo on ${METRO_URL}, ${ORIENT}, ${LAYOUT}; no account or event.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=live
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersSms'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- takeScreenshot: automatic-${LAYOUT}-live-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersSmsOn
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersSms'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- takeScreenshot: automatic-${LAYOUT}-remindersSmsOn-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=remindersSmsNone
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersSms'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- takeScreenshot: automatic-${LAYOUT}-remindersSmsNone-demo
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=viewOnly
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'auto.switch.remindersSms'
+    centerElement: true
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'auto.row.reminders'
+    timeout: 10000
+- takeScreenshot: automatic-${LAYOUT}-viewOnly-demo

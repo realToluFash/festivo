@@ -1,0 +1,13 @@
+# sc-82164: on the iPad in portrait with the on-screen keys off (run `qa-env.mjs keys off --ipad` first), Reset your password:
+# tap Email, and Send the link shows whole above whatever bar the system shows. Vars: SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: welcome-signed-out.yaml
+- tapOn: { id: 'welcome.email' }
+- extendedWaitUntil: { visible: { id: 'signIn.forgot' }, timeout: 30000 }
+- tapOn: { id: 'signIn.forgot' }
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 15000 }
+- tapOn: { id: 'recovery.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}-20-hardware-keyboard
