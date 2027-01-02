@@ -63,9 +63,10 @@
   background: var(--colorNeutralFill);
 }
 
-.desk .mg-use-row:focus {
+.desk .mg-use-panel .mg-use-row:focus {
   outline: 2px solid var(--colorAccent);
   outline-offset: -2px;
+  box-shadow: none;
 }
 
 .mg-use-question {
@@ -82,15 +83,21 @@
   -webkit-line-clamp: 2;
 }
 
-.mg-use-loading {
+.mg .mg-use-loading {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 32px;
+  min-height: 52px;
   margin: 0;
   padding: 10px;
   color: var(--colorInkSecondary);
   font: 500 14px/1.4 var(--fontFamily);
+}
+
+/* The board's single grey arc. */
+.mg-use-loading .mg-spin {
+  border-color: var(--colorInkSecondary);
+  border-right-color: transparent;
 }
 
 .mg-use-failed {
@@ -112,6 +119,7 @@
 .desk .mg-use-failed .button:focus {
   outline: 2px solid var(--colorAccent);
   outline-offset: 2px;
+  box-shadow: none;
 }
 
 /* The field's own edge, so a long draft scrolls under it and never meets the focus ring (UA-10). */

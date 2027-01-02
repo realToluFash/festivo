@@ -23,6 +23,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { ONE_PANE, useMatches } from '../phoneWidth.ts';
 import { focusLost, focusWhenFree, LayersContext } from '../layers.ts';
 import {
+  type AnswerChange,
   type Change,
   type ConvoId,
   type GuestId,
@@ -83,7 +84,12 @@ import { answerSaid } from './messagesAnswer.ts';
 import { demoWords } from './demoWords.ts';
 import { IW } from './messagesInvite.ts';
 import { isNoticeState, readerOf } from './messagesNotice.ts';
-import { isUseAnswerState, opensPicker, draftOfUseAnswer } from './messagesUseAnswer.ts';
+import {
+  ANSWER_SENDS_MS,
+  isUseAnswerState,
+  opensPicker,
+  draftOfUseAnswer,
+} from './messagesUseAnswer.ts';
 import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, type ToApi, countOf, useTo } from './messagesTo.ts';
@@ -542,6 +548,34 @@ function Messages({
 
     return () => pending.forEach((timer) => window.clearTimeout(timer));
   }, []);
+
+  const [going, setGoing] = useState<InboxApi['going']>({});
+  const landings = useRef(new Map<AnswerChange['id'], { answer: AnswerChange; timer: number }>());
+
+  function sendAnswer(answer: AnswerChange, said: string): void {
+    const timer = window.setTimeout(() => {
+      landings.current.delete(answer.id);
+      setGoing((now) => ({ ...now, [answer.id]: undefined }));
+      act(answer);
+      say(said);
+    }, ANSWER_SENDS_MS);
+
+    landings.current.set(answer.id, { answer, timer });
+    setGoing((now) => ({ ...now, [answer.id]: answer }));
+  }
+
+  useEffect(() => {
+    const leaving = landings.current;
+
+    return () => {
+      leaving.forEach(({ answer, timer }) => {
+        window.clearTimeout(timer);
+        keepInbox(changed(keptInbox(), answer));
+      });
+      leaving.clear();
+    };
+  }, []);
+
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const focus = useCallback((key: string) => {
     pending.current = key;
@@ -1060,6 +1094,8 @@ function Messages({
   const api: InboxApi = {
     inbox,
     act,
+    going,
+    sendAnswer,
     tell,
     say,
     focus,

@@ -6433,6 +6433,16 @@ export function waitingLine(inbox: Inbox): { line: string; name: string } | null
     : { line: parts.join(' · '), name: [MESSAGES_WORD, ...parts].join(', ') };
 }
 
+export interface AnswerChange {
+  kind: 'answer';
+  id: GuestId | 'unknown';
+  text: string;
+  by?: Channel;
+  refused?: Answer['refused'];
+  waits?: string;
+  untold?: boolean;
+}
+
 export type Change =
   | { kind: 'open'; id: ConvoId }
   | { kind: 'idle' }
@@ -6440,15 +6450,7 @@ export type Change =
   | { kind: 'settle' }
   | { kind: 'done'; id: ConvoId; at: string }
   | { kind: 'waiting'; id: ConvoId }
-  | {
-      kind: 'answer';
-      id: GuestId | 'unknown';
-      text: string;
-      by?: Channel;
-      refused?: Answer['refused'];
-      waits?: string;
-      untold?: boolean;
-    }
+  | AnswerChange
   | { kind: 'told'; id: GuestId | 'unknown' }
   | { kind: 'compose'; draft: Draft }
   | { kind: 'draft'; draft: Partial<Draft> }

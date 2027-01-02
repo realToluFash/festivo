@@ -136,7 +136,7 @@ import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import { AnswerNote, UseAnswer } from './MessagesUseAnswer.tsx';
 import { useAnswerPicker } from './useAnswerPicker.ts';
-import { ANSWER_SENDS_MS, isUseAnswerState, draftOfUseAnswer } from './messagesUseAnswer.ts';
+import { isUseAnswerState, draftOfUseAnswer } from './messagesUseAnswer.ts';
 import { newestInView } from '../newestInView.ts';
 
 const SHARERS = [
@@ -661,7 +661,7 @@ function GuestThread({
           name={name}
           toldBy={toldBy}
           canAlso={guest?.canAlso ?? []}
-          typed={typedOf(state, id)}
+          typed={isUseAnswerState(state) && answeredOf(inbox, id) ? '' : typedOf(state, id)}
           kase={kase}
           state={state}
         />
@@ -757,12 +757,13 @@ function AnswerBox({
   kase: NoticeCase | null;
   state: MessagesState | null;
 }) {
-  const { inbox, act, keys, tell, say, focus, to } = useInbox();
+  const { inbox, act, going, sendAnswer, keys, tell, say, focus, to } = useInbox();
+  const onItsWay = going[id];
   const reasonId = useId();
   const reason = closedOf(state);
   const whyOff = reason == null ? undefined : reasonId;
-  const [text, setText] = useState(typed);
-  const [by, setBy] = useState<Channel>(toldBy);
+  const [text, setText] = useState(onItsWay?.text ?? typed);
+  const [by, setBy] = useState<Channel>(onItsWay?.by ?? toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
   const stop = useSendingStopped('composer', `answer:${id}`);
   const fail = useFailOnce(state, 'answer');
@@ -776,10 +777,13 @@ function AnswerBox({
     onBox: (toEnd) => setLanding({ toEnd }),
     say,
   });
-  const [sending, setSending] = useState(state === 'useAnswerSending' && id === 'lucia');
-  const sends = useRef<number | undefined>(undefined);
+  const sending = onItsWay != null || (state === 'useAnswerSending' && id === 'lucia');
+  const [wasGoing, setWasGoing] = useState(onItsWay != null);
 
-  useEffect(() => () => window.clearTimeout(sends.current), []);
+  if (wasGoing !== (onItsWay != null)) {
+    setWasGoing(onItsWay != null);
+    if (onItsWay == null) emptied();
+  }
 
   useLayoutEffect(() => {
     const box = field.current;
@@ -853,18 +857,6 @@ function AnswerBox({
       return;
     }
     if (fail.fails()) return;
-    if (!isUseAnswerState(state)) {
-      sent();
-      return;
-    }
-    setSending(true);
-    sends.current = window.setTimeout(() => {
-      setSending(false);
-      sent();
-    }, ANSWER_SENDS_MS);
-  }
-
-  function sent(): void {
     const outcome = {
       ...(kase?.noChannel === true ? { untold: true } : {}),
       ...(block == null
@@ -876,20 +868,29 @@ function AnswerBox({
     };
     const settled = outcome.refused != null || outcome.waits != null || outcome.untold === true;
 
-    act({
-      kind: 'answer',
+    const answer = {
+      kind: 'answer' as const,
       id,
       text: text.trim(),
       ...(by === toldBy ? {} : { by }),
       ...outcome,
-    });
-    say(
-      answerSaid(
-        { text: text.trim(), at: NOW, stage: settled ? 'told' : 'sending', by, ...outcome },
-        name,
-        toldBy,
-      ),
+    };
+    const said = answerSaid(
+      { text: text.trim(), at: NOW, stage: settled ? 'told' : 'sending', by, ...outcome },
+      name,
+      toldBy,
     );
+
+    if (isUseAnswerState(state)) {
+      sendAnswer(answer, said);
+      return;
+    }
+    act(answer);
+    say(said);
+    emptied();
+  }
+
+  function emptied(): void {
     setText('');
     use.typed();
     setClosed(false);

@@ -58,6 +58,34 @@ describe('Use an answer at a desk (sc-224271)', () => {
     await waitFor(() => expect(document.activeElement).toBe(field()));
     expect(field().selectionStart).toBe(next.length);
     expect(screen.queryByRole('menu', USE)).toBeNull();
+    expect(
+      await screen.findByText('Answer added to your draft. Nothing has been sent.', {}, WAIT),
+    ).toBeDefined();
+  });
+
+  it('lands a reply once, wherever the host goes while it is sending', SLOW, async () => {
+    await messages('useAnswerDraft');
+    const list = screen.getByRole('region', { name: 'Messages' });
+    const openGuest = async (name: string) => {
+      fireEvent.click(within(list).getByText(name));
+      return screen.findByRole('log', { name }, WAIT);
+    };
+
+    fireEvent.change(field(), { target: { value: 'Ask for Sam at the gate' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await openGuest('Kwame Mensah');
+    expect(field().readOnly).toBe(false);
+    await openGuest('Lucía Ortega');
+    expect(field().readOnly).toBe(true);
+    expect(field().value).toBe('Ask for Sam at the gate');
+    await openGuest('Kwame Mensah');
+    await later(2000);
+
+    const thread = await openGuest('Lucía Ortega');
+
+    expect(within(thread).getAllByText('Ask for Sam at the gate')).toHaveLength(1);
+    expect(field().value).toBe('');
+    expect(field().readOnly).toBe(false);
   });
 
   it('follows the arrow keys, and Escape goes back to the draft as it was', SLOW, async () => {
