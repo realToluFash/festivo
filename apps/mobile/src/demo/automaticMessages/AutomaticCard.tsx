@@ -2,7 +2,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
 import { HeardAsOne } from '../../components/HeardAsOne.tsx';
-import { Words, useStacked } from '../overviewStages/StageMarks.tsx';
+import { longestWordAt } from '../../kit/longestWord.ts';
+import { Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
 import { Pressable, useWholeRow } from '../pressedRow.tsx';
 import { useUnbroken } from '../writeToGuests/WriteList.tsx';
 import { Card, WideButton } from '../writeToGuests/WriteParts.tsx';
@@ -54,6 +55,8 @@ export function AutomaticCard({
   const speech = useWords();
   const { t } = speech;
   const stacked = useStacked();
+  const scale = useTextScale();
+  const atEnd = !stacked && styles.atEnd;
   const unbroken = useUnbroken();
   const dayHeld = useDayHeld();
   const { live, layer } = flow;
@@ -81,7 +84,7 @@ export function AutomaticCard({
           tracking={-0.01}
           accessible
           accessibilityRole="header"
-          style={!stacked && styles.grow}
+          style={!stacked && [styles.grow, { minWidth: longestWordAt(17 * scale, name) }]}
         >
           {name}
         </Words>
@@ -90,7 +93,7 @@ export function AutomaticCard({
             ref={hold(`${message}.switch`)}
             onPress={() => act({ do: 'press', key: message })}
             hitSlop={{ left: 12, right: 12 }}
-            style={styles.switch}
+            style={[styles.switch, atEnd]}
             accessibilityRole="switch"
             accessibilityLabel={switchSaid(t, message, trouble)}
             accessibilityHint={closed == null ? undefined : closedWords(speech, closed)}
@@ -106,6 +109,7 @@ export function AutomaticCard({
         {(control === 'readOnly' || control === 'plainOff') && (
           <HeardAsOne
             said={t(`eventMessages.automatic.${stateOf(setup, message) === 'on' ? 'on' : 'off'}`)}
+            place={atEnd}
           >
             <StateWord state={stateOf(setup, message)} />
           </HeardAsOne>
@@ -202,7 +206,8 @@ export function AutomaticCard({
 }
 
 const styles = StyleSheet.create({
-  grow: { flex: 1, minWidth: 0 },
+  grow: { flex: 1 },
+  atEnd: { marginLeft: 'auto' },
   card: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 12 },
   open: {
     paddingTop: 7.5,
@@ -212,8 +217,15 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAccent,
     backgroundColor: tokens.colorRowSelected,
   },
-  head: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
+  head: {
+    minHeight: 44,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    alignContent: 'center',
+    columnGap: 12,
+  },
+  headStacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   switch: { minHeight: 44, justifyContent: 'center' },
   setDate: { paddingTop: 6, paddingBottom: 2 },
 });

@@ -1,9 +1,10 @@
 import { useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 
+import { AREAS } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
-import { StageDestination } from '../overviewStages/StageDestination.tsx';
+import { AreaOfEvent } from '../overviewStages/AreaOfEvent.tsx';
 import { VIEWER, VIEWER_LOOKING } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
@@ -14,7 +15,7 @@ import {
   seatedAs,
   visitNow,
 } from '../overviewStages/overviewStagesVisit.ts';
-import { toGuests, useEventWays } from '../overviewStages/useEventWays.ts';
+import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
 import { eventFloor } from './eventFloor.ts';
 import type { Floor } from './seatingRoomFlow.ts';
 import type { Desk } from './seatingRoomRules.ts';
@@ -34,6 +35,7 @@ export function SeatingOfEvent({ id, children }: { id: string; children: ReactNo
   const [{ opened, times }, setOpened] = useState(() => ({ opened: openIn(id), times: 0 }));
   const left = useRef<ReturnType<typeof leftOf> | null>(null);
   const { seen, floor } = opened;
+  const { language } = useSpeech();
 
   useFocusEffect(
     useCallback(() => {
@@ -52,7 +54,7 @@ export function SeatingOfEvent({ id, children }: { id: string; children: ReactNo
     [id],
   );
 
-  if (floor == null) return <StageDestination to="seating" event={id} />;
+  if (floor == null) return <AreaOfEvent id={id} area="seating" language={language} />;
   const page = (
     <Within key={times} seen={seen} floor={floor} keep={keep}>
       {children}
@@ -79,22 +81,23 @@ function Within({
 }) {
   const { told } = seen;
   const byWord = useEventWays(seen, useSpeech().language);
+  const toGuests = useToGuests(told);
   const inEvent = useMemo(
     () => ({
       told,
       floor,
       keep,
       ways: {
-        guests: () => toGuests(told),
+        guests: () => toGuests(),
         ...Object.fromEntries(
-          (['overview', 'messages', 'people'] as const).map((area) => [
+          AREAS.filter((area) => area !== 'guests' && area !== 'seating').map((area) => [
             area,
             byWord[AREA_WORDS[area]],
           ]),
         ),
       },
     }),
-    [told, floor, keep, byWord],
+    [told, floor, keep, byWord, toGuests],
   );
 
   return <SeatingInEvent.Provider value={inEvent}>{children}</SeatingInEvent.Provider>;

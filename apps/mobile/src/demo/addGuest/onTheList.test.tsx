@@ -108,7 +108,10 @@ vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
-vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  useKeysUp: () => false,
+  useOnScreenKeysUp: () => false,
+}));
 vi.mock('../../components/screenReaderFocus.ts', () => ({
   moveScreenReaderFocus: vi.fn(),
   screenReaderHolds: async (view: HTMLElement | null) => view != null && view === page.holds,
@@ -137,9 +140,16 @@ vi.mock('../guestList/GuestListFrame.tsx', async () => {
   return {
     phoneFoot: () => 0,
     sideOf: () => 0,
-    GuestListFrame: ({ covered, children }: Pick<FrameProps, 'covered' | 'children'>) => {
+    GuestListFrame: ({
+      covered,
+      backToList,
+      closes,
+      children,
+    }: Pick<FrameProps, 'covered' | 'backToList' | 'closes' | 'children'>) => {
+      const close = backToList ?? closes;
       useSystemBack(!covered, () => {
-        page.toEvents += 1;
+        if (close == null) page.toEvents += 1;
+        else close();
       });
 
       return <Drawn>{children}</Drawn>;

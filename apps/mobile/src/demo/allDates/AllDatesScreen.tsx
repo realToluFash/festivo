@@ -17,6 +17,7 @@ import { BellRow, EventFrame } from '../events/EventFrame.tsx';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
+import { useBehind } from '../overviewStages/useBehind.ts';
 import { allDatesOf } from './AllDatesModel.ts';
 
 /** /demo/all-dates: Overview's All dates on the Diner sample, or on ?event=, pushed inside the event's frame with the night's top (sc-129079); ?state= is the event page's, for its clock and its run of show. */
@@ -39,6 +40,7 @@ function AllDatesBody({ state, event }: { state: string | undefined; event: stri
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [more, setMore] = useState(false);
+  const behind = useBehind();
   const { now, shown, rows } = allDatesOf(state, event);
   const phone = kind === 'phone';
   const bottom = phone
@@ -64,6 +66,7 @@ function AllDatesBody({ state, event }: { state: string | undefined; event: stri
       onMore={setMore}
       fill
       phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
+      behind={behind}
     >
       <ScrollView
         style={styles.grow}
