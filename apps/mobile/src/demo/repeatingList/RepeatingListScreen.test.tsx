@@ -53,7 +53,6 @@ vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
 vi.mock('../../components/keyboardWatch.ts', () => ({
   useKeysUp: () => false,
-  useOnScreenKeysUp: () => false,
   keyboardTopNow: () => null,
 }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({

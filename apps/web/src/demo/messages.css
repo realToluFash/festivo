@@ -1426,16 +1426,24 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  height: var(--sizeHit);
+  max-width: 100%;
+  min-height: var(--sizeHit);
   padding-left: var(--spaceLg);
   border-radius: 22px;
   background: var(--colorAccentTint);
   color: var(--colorAccent);
-  font: 600 14px/1 var(--fontFamily);
+  font: 600 14px/1.3 var(--fontFamily);
+}
+
+.mg-cond-words {
+  min-width: 0;
+  padding-block: var(--spaceXs);
+  overflow-wrap: anywhere;
 }
 
 .mg-cond button {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: var(--sizeHit);

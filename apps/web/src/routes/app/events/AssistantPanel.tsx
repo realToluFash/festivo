@@ -1125,10 +1125,10 @@ function Panel({
 
     return shown.rows.length === 0
       ? [
-          t('floorAssist.nothingToAdd'),
+          `${t('floorAssist.nothingToAdd')}.`,
           t('floorAssist.nothingToAddLine'),
-          ...shown.leftOut.map((one) => `${t('seatAssist.leftOutLine')} ${one.reason}`),
-        ].join('. ')
+          ...shown.leftOut.map((one) => `${t('seatAssist.leftOutLine')} ${one.reason}.`),
+        ].join(' ')
       : floorSummary(t, shown.rows);
   }
 

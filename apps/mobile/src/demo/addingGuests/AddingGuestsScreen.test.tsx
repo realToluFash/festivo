@@ -76,10 +76,7 @@ vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
-vi.mock('../../components/keyboardWatch.ts', () => ({
-  useKeysUp: () => keys.up,
-  useOnScreenKeysUp: () => keys.up,
-}));
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => keys.up }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/UnseenName.tsx', () => ({ UnseenName: () => null }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);

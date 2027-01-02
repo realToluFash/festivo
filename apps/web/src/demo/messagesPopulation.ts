@@ -53,5 +53,15 @@ function populated(): SampleGuest[] {
   ];
 }
 
+/** Who replied for a party with somebody coming and no seat yet (sc-216615): their own seat, or a companion's. */
+export const NEEDS_SEAT: ReadonlySet<string> = new Set([
+  'Camille Dubois',
+  'Carmen Alves',
+  'Hana Diallo',
+  'Kemi Bankole',
+  'Lucía Ortega',
+  'Uche Okafor',
+]);
+
 /** The wedding's 142 guests, each with their reply, invitation, group and channels. */
 export const POPULATION: readonly SampleGuest[] = populated();
