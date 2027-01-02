@@ -33,6 +33,12 @@ enum MeasurementSystem: string
         return self::feetAndInches((int) Math\round($centimetres / 2.54), $locale);
     }
 
+    /** One side of a table (sc-3996): "30 cm" under a metre and "11.2 m" from one, or feet and inches. */
+    public function writtenTableSide(int $centimetres, string $locale): string
+    {
+        return self::Metric === $this && $centimetres < 100 ? self::unit($locale, 'centimeter', $centimetres) : $this->written($centimetres, $locale);
+    }
+
     /**
      * A range's two ends, each the nearest whole unit inside it (sc-4000): "40 cm" and "10 m", or "1 ft 4 in" and "32 ft 9 in".
      *
