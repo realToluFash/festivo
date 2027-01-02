@@ -114,6 +114,8 @@ export function MonthGrid({
     [offsets, onSeen],
   );
   const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // A browser tells of a scroll once more after the month has gone, at 0.
+    if (scroll.current == null) return;
     const y = nativeEvent.contentOffset.y;
     const week = topIndex(offsets, y);
     kept.current = { week, into: y - (offsets[week] ?? 0) };
