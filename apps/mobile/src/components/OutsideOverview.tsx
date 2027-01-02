@@ -165,6 +165,6 @@ function usePeopleCount(eventId: string | null): number | null {
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: tokens.spaceXl },
+  stack: { gap: 18 },
   you: { gap: tokens.spaceHair },
 });
