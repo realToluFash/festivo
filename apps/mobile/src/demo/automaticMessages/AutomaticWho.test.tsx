@@ -700,12 +700,13 @@ describe('a guest’s own send', () => {
 
 describe('the review of a resend', () => {
   const by = (channel: string) => `${REVIEW}.by.${channel}`;
+  const HIDDEN = '[data-unheard="true"]';
   const rooms = () =>
     [...there(`${REVIEW}.card`).children]
-      .filter((one) => one.querySelector('[data-unheard="true"]') != null)
+      .filter((one) => [...one.children].some((child) => child.matches(HIDDEN)))
       .map((one) => ({
         least: Number((one as HTMLElement).dataset.least),
-        has: [...one.children].at(-1)?.textContent?.length ?? 0,
+        has: [...one.children].find((child) => !child.matches(HIDDEN))?.textContent?.length ?? 0,
       }));
 
   const measured = () =>
@@ -788,7 +789,7 @@ describe('the review of a resend', () => {
 
     expect(kept.every((one) => one > 0)).toBe(true);
     expect([fits, least()]).toEqual([
-      [0, 0, 0],
+      [0, 0],
       [0, 0, 0],
     ]);
   });

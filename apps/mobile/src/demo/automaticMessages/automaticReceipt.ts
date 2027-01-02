@@ -66,9 +66,8 @@ export function againBy({ templates }: Setup, guest: Guest, ticked: readonly Cha
   ];
 }
 
-function linesTo(setup: Setup, sent: Sent, guest: Guest): GuestMessageDelivery[] {
+function linesTo(setup: Setup, sent: Sent, at: string, guest: Guest): GuestMessageDelivery[] {
   const then = asOf(sent, guest);
-  const at = new Date(sentAt(setup, sent)).toISOString();
   const line = (channel: Channel, more: Partial<GuestMessageDelivery>): GuestMessageDelivery => ({
     guestId: guest.id,
     name: guest.name,
@@ -121,8 +120,10 @@ function whyNot(channels: readonly Channel[], { email, mobile }: Guest): Why[] {
 
 /** Every line of what a message came to, guest by guest. All the counts of who it reached are counts of this. */
 export function deliveriesOf(setup: Setup, sent: Sent): GuestMessageDelivery[] {
+  const at = new Date(sentAt(setup, sent)).toISOString();
+
   return byName(setup.guests.filter(({ id }) => sent.to.includes(id))).flatMap((guest) =>
-    linesTo(setup, sent, guest),
+    linesTo(setup, sent, at, guest),
   );
 }
 

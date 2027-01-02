@@ -239,11 +239,28 @@ export function resendWords(
   };
 }
 
+/** The longest reason a card can give for a channel that stays, of those ticked. */
+function longestHeld(speech: Speech, ticked: readonly Channel[], most: number): Held | null {
+  const [longest] = ticked
+    .flatMap((channel) => {
+      const rest = CHANNELS.filter((one) => one !== channel);
+
+      return [[], ...rest.map((one) => [one]), rest].flatMap((others) =>
+        [1, most].map((guests) => ({ channel, guests, others })),
+      );
+    })
+    .map((held) => ({ held, long: heldWords(speech, held).shown.length }))
+    .sort((a, b) => b.long - a.long);
+
+  return longest?.held ?? null;
+}
+
 /** What the last check can leave of a review: each way few enough to name, the same people at another cost, each new one unconfirmed or not, and the counts as they are drawn, with nobody unsure. */
 function changedForms(speech: Speech, audience: Audience): ResendWords[] {
   const { ticked, people, left, uses, after, waits } = audience;
   const paid = ticked.filter((one) => one !== 'email');
   const ways: readonly Channel[] = paid.length > 0 ? paid : ['email'];
+  const held = longestHeld(speech, ticked, Math.max(2, people.length + left.length));
   const longest = <One extends { name: string }>(those: readonly One[]) =>
     [...those].sort((a, b) => b.name.length - a.name.length);
   const changed = (
@@ -277,11 +294,7 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
         removed: removed.map(({ name }) => name),
         was: now === uses ? null : uses,
       },
-      {
-        channel: by,
-        guests: people.length,
-        others: CHANNELS.filter((one) => one !== by).slice(0, 1),
-      },
+      held,
     );
   };
   const few = [0, 1, NAMED];

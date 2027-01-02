@@ -321,7 +321,7 @@ describe('the review of a resend', () => {
     const { people, counted, left, cost } = resendWords(speechIn(one), says, found, null);
 
     expect([people, counted, left?.names.length]).toEqual([COUNTED[one], true, 1]);
-    expect([cost.changed, cost.rest]).toEqual([false, []]);
+    expect([cost.changed, cost.rest]).toEqual([true, [expect.stringContaining('5')]]);
   });
 
   it('counts where either group has three, and never where only the cost changed', () => {

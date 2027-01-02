@@ -214,7 +214,9 @@ function useLift(
     taken.current = shown;
     const from = goes.current ?? offset.current;
     const goTo = (most: number) => {
-      goes.current = Math.max(0, from + Math.min(lifts ? down : Math.min(down, 0), most));
+      const to = Math.max(0, from + Math.min(lifts ? down : Math.min(down, 0), most));
+      if (to === from && goes.current == null) return;
+      goes.current = to;
       go();
     };
     if (shown === 0) goTo(down);
@@ -321,6 +323,19 @@ function Review({
     () => (stands ? [] : formsOf(speech, receipt, opened)),
     [stands, speech, receipt, opened],
   );
+  const { peoples, reasons } = useMemo(
+    () => ({
+      peoples: unlike(forms, ({ people, counted }) => [people, counted]),
+      reasons: unlike(forms, ({ held, free, unsure, left, cost }) => [
+        held,
+        free,
+        unsure,
+        left,
+        cost,
+      ]),
+    }),
+    [forms],
+  );
   const { keeps, part, onPart } = useKept(stands ? 0 : usable);
   const ending = useRef({ tall: 0, wraps: false });
   const tellEnd = (now: Partial<typeof ending.current>) => {
@@ -371,7 +386,7 @@ function Review({
             )}
           </Room>
           {(words.people.length > 0 || keeps) && (
-            <Room forms={forms} keeps={keeps} onHigh={part.people}>
+            <Room forms={peoples} keeps={keeps} onHigh={part.people}>
               {(form) => (
                 <People
                   words={form ?? words}
@@ -424,7 +439,7 @@ function Review({
       {nobody != null ? (
         nobody.left != null && <Left left={nobody.left} all={namesAll} onAll={onAll} />
       ) : (
-        <Room forms={forms} keeps={keeps} onHigh={part.explains}>
+        <Room forms={reasons} keeps={keeps} onHigh={part.explains}>
           {(form) => (
             <Explains
               words={form ?? words}
@@ -636,6 +651,11 @@ function useKept(usable: number) {
   return { keeps: tall <= usable, part, onPart };
 }
 
+/** One of each of the forms that show something else. */
+const unlike = (forms: readonly ResendWords[], shows: (form: ResendWords) => unknown) => [
+  ...new Map(forms.map((form) => [JSON.stringify(shows(form)), form])).values(),
+];
+
 /** As tall as the tallest of all its forms while it `keeps` room for them, so that what stands under it stays put whichever is shown. */
 function Room<Form>({
   forms,
@@ -654,23 +674,25 @@ function Room<Form>({
 
   return (
     <View style={{ minHeight: keeps ? room.high : 0 }}>
-      <Measured>
-        {forms.map((form, index) => (
-          <View
-            key={index}
-            onLayout={({ nativeEvent: { layout } }) => {
-              const at = `${fontScale}|${Math.round(layout.width)}`;
-              setRoom((was) => {
-                if (was.at === at && was.high >= layout.height) return was;
+      {forms.length > 0 && (
+        <Measured>
+          {forms.map((form, index) => (
+            <View
+              key={index}
+              onLayout={({ nativeEvent: { layout } }) => {
+                const at = `${fontScale}|${Math.round(layout.width)}`;
+                setRoom((was) => {
+                  if (was.at === at && was.high >= layout.height) return was;
 
-                return { at, high: layout.height };
-              });
-            }}
-          >
-            {children(form)}
-          </View>
-        ))}
-      </Measured>
+                  return { at, high: layout.height };
+                });
+              }}
+            >
+              {children(form)}
+            </View>
+          ))}
+        </Measured>
+      )}
       {children(null)}
     </View>
   );
