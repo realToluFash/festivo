@@ -490,6 +490,69 @@ describe('the file', () => {
   );
 });
 
+/** A browser may run a due timer before React draws what an answer changed. */
+function timersFirst() {
+  const real = window.setTimeout.bind(window);
+
+  vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
+    if ((ms ?? 0) > 0) return real(run, ms);
+    queueMicrotask(run);
+    return 0;
+  }) as typeof window.setTimeout);
+}
+
+describe('keyboard focus, where a timer runs before the answer is drawn', () => {
+  const focused = () => document.activeElement;
+
+  it('goes from Choose a file to Send the floor plan', async () => {
+    made();
+    await open();
+    (await screen.findByRole('button', { name: 'Choose a file' })).focus();
+    timersFirst();
+    await choose();
+
+    expect(focused()).toBe(button('Send the floor plan'));
+  });
+
+  it('goes from Cancel to Try again when the upload fails', async () => {
+    const { put } = made();
+    let fail = (_: Error) => {};
+    put.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await open();
+    await choose();
+    press('Send the floor plan');
+    await waitFor(() => expect(focused()).toBe(button('Cancel')));
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    timersFirst();
+    fail(new Error('gone'));
+    await screen.findByRole('button', { name: 'Try again' });
+
+    expect(focused()).toBe(button('Try again'));
+  });
+
+  it('goes from one Accept to the next, and to the question field after the last', async () => {
+    const { accept } = made();
+    await open();
+    await proposed();
+    timersFirst();
+    accept.mockResolvedValueOnce(did(['a']));
+    screen.getByRole('button', { name: 'Accept Table 4' }).focus();
+    press('Accept Table 4');
+    await waitFor(() => expect(button('Accept Table 4')).toBeNull());
+    expect(focused()).toBe(button('Accept Table 5'));
+
+    accept.mockResolvedValueOnce(did(['b', 'x']));
+    screen.getByRole('button', { name: 'Accept all 2' }).focus();
+    press('Accept all 2');
+    await waitFor(() => expect(button('Accept Table 5')).toBeNull());
+    expect(focused()).toBe(screen.getByRole('textbox'));
+  });
+});
+
 describe('the room proposed', () => {
   it('asks in the floor-plan context, about the upload alone', async () => {
     const { chat, propose } = made();
