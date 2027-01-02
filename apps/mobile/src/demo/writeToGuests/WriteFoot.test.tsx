@@ -8,6 +8,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { LayerBody } from './WriteLayer.tsx';
 import { MessagesList } from './WriteList.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
+import { TAB_STARTS } from './tabStates.ts';
 import { type Act, type Flow, reduce } from './writeFlow.ts';
 import { missedLine } from './scheduleAttempt.ts';
 import { type StateKey, GOES_AT, STARTS } from './writeStates.ts';
@@ -191,6 +192,19 @@ it.each(LANGUAGES)(
     expect(row.compareDocumentPosition(at('automatic'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   },
 );
+
+it('counts a follow-up down on the row of the message it follows, with no row of its own (sc-213302)', () => {
+  const counting = (
+    [{ do: 'send' }, { do: 'confirm', at: '2026-10-24T08:41:00Z', without: null }] as const
+  ).reduce(reduce, TAB_STARTS['follow-up']().flow);
+  const follows = counting.messages.find((one) => one.state === 'counting');
+  draw(<List flow={counting} />, null);
+
+  expect(at('demo.write.message.shuttles').textContent?.replaceAll('\u00a0', ' ')).toContain(
+    'Sending in 10…',
+  );
+  expect(host.querySelector(`[data-testid="demo.write.message.${follows?.id}"]`)).toBeNull();
+});
 
 describe.each([
   ['the list', <List key="list" />, 'demo.write.list', 'demo.write.conversation.unknown'],

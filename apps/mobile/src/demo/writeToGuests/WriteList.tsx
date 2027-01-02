@@ -163,7 +163,7 @@ export function MessagesList({
   const begun = conversations || flow.messages.length + flow.talks.length > 0;
   const starts = live && sends && begun;
   const waiting = heldNotices(flow);
-  const counting = flow.messages.filter((one) => one.state === 'counting');
+  const counting = flow.messages.filter((one) => one.state === 'counting' && one.under == null);
   const scheduled = flow.messages.filter((one) => one.state === 'scheduled');
   const { needs, done } = groupsOf(flow, conversations ? INVITED_AT : null);
   const drafts = listedDrafts(flow);
@@ -471,6 +471,7 @@ function MessageRow({
   const last = thread.findLast((one) => one.state === 'sent') ?? message;
   const missed = thread.reduce((count, one) => count + missedBy(one), 0);
   const needs = needsYou(flow, message);
+  const follows = thread.find((one) => one.state === 'counting');
   const parts =
     message.ended != null
       ? [endedRow(speech, message.ended)]
@@ -478,7 +479,9 @@ function MessageRow({
         ? [
             WRITER,
             ...(told.length === 0 ? [] : [channelNames(speech, told)]),
-            reachedSaid(t, last),
+            follows == null
+              ? reachedSaid(t, last)
+              : t('eventMessages.sendingIn', { count: follows.left }),
           ].map(unbroken)
         : state === 'counting'
           ? [unbroken(t('eventMessages.sendingIn', { count: message.left }))]

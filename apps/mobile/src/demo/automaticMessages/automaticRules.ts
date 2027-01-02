@@ -52,6 +52,8 @@ export interface Outcome {
   /** What was sent to one guest again, later. */
   again?: readonly { guest: string; channel: Channel; at: string; held?: boolean }[];
   told?: Readonly<Record<string, { by: string; at: string }>>;
+  /** Guests beyond the sample's own, whom SMS alone tells: counted in their group, with no rows. */
+  more?: { count: number; group: 'notConfirmed' | 'inProgress' };
 }
 
 export type Missed =

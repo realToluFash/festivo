@@ -76,7 +76,7 @@ function Page({ start }: { start: Start }) {
     () => (who == null ? null : whoPageOf(speech, setup, who.receipt, who.picked)),
     [speech, setup, who],
   );
-  const { room, foot: standing } = useWhoFoot(who, page, act, hold);
+  const standing = useWhoFoot(who, page, act, hold);
   const placeRef = useRef(start.place);
   const listed = !phone || (!over && who == null);
   const onElse = useCallback((what: string) => tell(`${what} is not part of this demo.`), [tell]);
@@ -104,7 +104,7 @@ function Page({ start }: { start: Start }) {
           closesFirst={automatic.closesFirst}
           backWords={who == null ? undefined : backOf(t, who)}
           alone={who?.receipt === 'written'}
-          over={standing}
+          over={standing.foot}
           onArea={(area) =>
             area === 'messages' ? act({ do: 'messages' }) : onElse(t('eventNav.guests'))
           }
@@ -173,8 +173,7 @@ function Page({ start }: { start: Start }) {
                     automatic={automatic}
                     who={who}
                     page={page}
-                    room={room}
-                    over={standing}
+                    standing={standing}
                     placeRef={placeRef}
                     onElse={onElse}
                   />
