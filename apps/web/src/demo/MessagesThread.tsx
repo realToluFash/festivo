@@ -804,7 +804,7 @@ function AnswerBox({
   useEffect(() => {
     if (form.current?.contains(document.activeElement) !== true) return;
     form.current.scrollIntoView?.({ block: 'nearest' });
-  }, [lastSent]);
+  }, [lastSent, use.note]);
 
   useLayoutEffect(() => {
     const box = field.current;
