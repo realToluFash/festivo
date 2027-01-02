@@ -137,9 +137,16 @@ vi.mock('../guestList/GuestListFrame.tsx', async () => {
   return {
     phoneFoot: () => 0,
     sideOf: () => 0,
-    GuestListFrame: ({ covered, children }: Pick<FrameProps, 'covered' | 'children'>) => {
+    GuestListFrame: ({
+      covered,
+      backToList,
+      closes,
+      children,
+    }: Pick<FrameProps, 'covered' | 'backToList' | 'closes' | 'children'>) => {
+      const close = backToList ?? closes;
       useSystemBack(!covered, () => {
-        page.toEvents += 1;
+        if (close == null) page.toEvents += 1;
+        else close();
       });
 
       return <Drawn>{children}</Drawn>;

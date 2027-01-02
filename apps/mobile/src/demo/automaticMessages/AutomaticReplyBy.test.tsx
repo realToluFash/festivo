@@ -12,6 +12,7 @@ import type { MessagesList } from '../writeToGuests/WriteList.tsx';
 import type { Language } from '../writeToGuests/writeWords.ts';
 import { AutomaticScreen } from './AutomaticScreen.tsx';
 import type { StateKey } from './automaticStates.ts';
+import { useFrameBack } from '../writeToGuests/backForTests.ts';
 
 const drawn = vi.hoisted(() => () => import('../addingGuests/drawnForTests.tsx'));
 const seen = vi.hoisted(() => ({
@@ -86,12 +87,16 @@ vi.mock('../WholeLine.tsx', async () => (await drawn()).WHOLE_LINE);
 vi.mock('../writeToGuests/WriteFrame.tsx', () => ({
   useFoot: () => 110,
   useGutter: () => 0,
-  WriteFrame: ({ children }: ComponentProps<typeof WriteFrame>) => (
-    <PhoneFoot tall={shell.layout === 'phone' ? 112 : null}>
-      {children}
-      <TabFade testID="fade" />
-    </PhoneFoot>
-  ),
+  WriteFrame: ({ children, ...ways }: ComponentProps<typeof WriteFrame>) => {
+    useFrameBack(ways);
+
+    return (
+      <PhoneFoot tall={shell.layout === 'phone' ? 112 : null}>
+        {children}
+        <TabFade testID="fade" />
+      </PhoneFoot>
+    );
+  },
 }));
 vi.mock('../writeToGuests/WriteLayer.tsx', () => ({
   LayerBody: ({ children }: { children: ReactNode }) => children,

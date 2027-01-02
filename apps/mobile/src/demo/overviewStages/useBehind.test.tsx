@@ -8,7 +8,10 @@ import { useBehind } from './useBehind.ts';
 
 const page = vi.hoisted(() => ({ dismissTo: vi.fn() }));
 
-vi.mock('expo-router', () => ({ router: { dismissTo: page.dismissTo } }));
+vi.mock('expo-router', () => ({
+  router: { dismissTo: page.dismissTo },
+  useRoute: () => ({ key: 'wedding' }),
+}));
 vi.mock('../events/EventFrame.tsx', () => ({ useFrameWord: () => (key: string) => key }));
 
 let letGo: (() => void) | null = null;
@@ -57,11 +60,29 @@ describe('‹ of an event', () => {
     expect(page.dismissTo).not.toHaveBeenCalled();
   });
 
-  it('names Events and opens the visit’s own list where none is under it', () => {
+  it('names Events and opens it where none is under it', () => {
     const way = behind();
 
     expect(way).toMatchObject({ name: 'events', heard: 'backTo:events' });
     way.onPress();
+    expect(page.dismissTo).toHaveBeenCalledExactlyOnceWith('/demo/events');
+  });
+
+  it('goes back to the overview’s own list of events from an event opened there', () => {
+    const routes = () => [{ name: 'overview-stages-events' }, { name: 'overview-stages' }];
+    letGo = openedFrom.keep({ under: () => null, routes, back });
+    behind().onPress();
+
     expect(page.dismissTo).toHaveBeenCalledExactlyOnceWith('/demo/overview-stages-events');
   });
+});
+
+it('asks for the screen under its own page, not under the one in front (sc-190507)', () => {
+  const under = vi.fn((asked?: string) => ({
+    screen: asked === 'wedding' ? ('today' as const) : ('event' as const),
+    pages: 1,
+  }));
+  letGo = openedFrom.keep({ under, back });
+
+  expect(behind().name).toBe('today');
 });

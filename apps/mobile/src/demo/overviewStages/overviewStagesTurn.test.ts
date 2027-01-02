@@ -12,8 +12,8 @@ const ACROSS = { width: 912, height: 740, content: 1280 };
 
 describe('an iPad turned on the Event overview keeps its place (sc-190512)', () => {
   it('draws both ways up through the one frame, and only a phone without it', () => {
-    expect(frame).toContain('if (phone) return page;');
-    expect(frame.match(/return page;/gu)).toHaveLength(1);
+    expect(frame).toMatch(/if \(phone\)\s*return \(\s*<>\s*\{page\}\s*\{rootBack\}\s*<\/>\s*\);/u);
+    expect(frame.match(/\{page\}/gu)).toHaveLength(2);
     expect(frame.match(/<Landscape\b/gu)).toHaveLength(1);
     expect(frame).toMatch(/uprightTop=\{\s*landscape \? undefined : </u);
   });

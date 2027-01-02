@@ -63,6 +63,9 @@ vi.mock('../makeLiveQuestion/MakeLiveQuestion.tsx', () => ({
 }));
 vi.mock('./StageCards.tsx', () => ({}));
 vi.mock('./StageCover.tsx', () => ({}));
+vi.mock('./StageCopying.tsx', () => ({
+  useCopying: () => ({ open: () => undefined, screen: null }),
+}));
 vi.mock('./StageCovering.tsx', async () => {
   const { useState } = await import('react');
 
