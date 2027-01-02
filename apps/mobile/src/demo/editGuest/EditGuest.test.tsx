@@ -30,6 +30,9 @@ vi.mock('../../components/ReadOut.tsx', async () => ({
   useReadOut: readAloud,
 }));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/SummaryRows.tsx', () => ({
+  NameText: ({ name }: { name: string }) => <span data-address>{name}</span>,
+}));
 vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
 vi.mock('../../components/Text.tsx', async () => {
   const { createContext } = await import('react');
@@ -148,6 +151,7 @@ const save = () => {
   answered();
 };
 const valueOf = (field: string) => (get(`${FIELDS}.${field}`) as HTMLInputElement).value;
+const addressIn = (testID: string) => get(testID).querySelector('[data-address]')?.textContent;
 const canSave = () => get(`${FORM}.save`).dataset.disabled === 'false';
 const kept = () =>
   Object.values(visitNow().pages[LONG_LIST.id] ?? {}).find(({ fullName }) =>
@@ -235,8 +239,26 @@ describe('two hosts at once', () => {
 
     expect(find(`${FORM}.email`)).not.toBeNull();
     expect(find(`${FORM}.mobile.chosen`)).not.toBeNull();
-    expect(get(`${FORM}.email`).textContent).toContain('emeka@nwosu.example.com');
+    expect(addressIn(`${FORM}.email`)).toBe('emeka@nwosu.example.com');
   });
+
+  it.each([false, true])(
+    'draws the saved address as the app draws one, never stepped down, and says and takes it as saved (large text: %s)',
+    (stacked) => {
+      shell.stacked = stacked;
+      draw('contacts');
+      const asked = get(`${FORM}.email`);
+
+      expect(addressIn(`${FORM}.email`)).toBe('dr.nwosu@example.com');
+      expect(asked.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain(
+        'Saved version: dr.nwosu@example.com.',
+      );
+      press(`${FORM}.email.use`);
+      expect(valueOf('email')).toBe('dr.nwosu@example.com');
+      expect(find(`${FORM}.mobile`)).not.toBeNull();
+      expect(canSave()).toBe(false);
+    },
+  );
 
   it.each([false, true])(
     'keeps Save in sight, off, until all is chosen (large text: %s)',
