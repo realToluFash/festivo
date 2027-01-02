@@ -10,6 +10,7 @@ const state = read('./EventAssistant.tsx');
 const appFrame = read('../AppFrame.tsx');
 const screen = read('../EventScreen.tsx');
 const dates = read('../../../app/events/[id]/dates.tsx');
+const outside = read('../OutsideOverview.tsx');
 const block = (source: string, name: string) =>
   new RegExp(`\\n(?:export )?function ${name}\\([\\s\\S]*?\\n\\}\\n`, 'u').exec(source)?.[0] ?? '';
 const header = block(appFrame, 'FrameHeader');
@@ -97,6 +98,11 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
       /<Arrived style=\{styles\.bareStack\}>\s*\{kind === 'tabletLandscape' && <AssistantAtPaneTop \/>\}/u,
     );
     expect(screen).toMatch(/bareStack: \{ gap: 18 \}/u);
+  });
+
+  it('starts the first row 18 under the card, and Signed in as 18 under the rows, on every layout (sc-225242)', () => {
+    expect(outside).toMatch(/<View style=\{styles\.stack\} testID="outside\.overview">/u);
+    expect(outside).toMatch(/\n {2}stack: \{ gap: 18 \},/u);
   });
 
   it('keeps Back to event 18 under the Offline band on that All dates upright (sc-225242)', () => {

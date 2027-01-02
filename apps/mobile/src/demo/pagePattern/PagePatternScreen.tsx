@@ -40,6 +40,7 @@ import {
   groupsSideBySide,
 } from './pagePatternRules.ts';
 import { PROPOSED } from './pagePatternTokens.ts';
+import { type SavedRow, useClearOfToast } from './useClearOfToast.ts';
 
 /** From the bar to the page's title. */
 const PAGE_TOP = tokens.spaceSm;
@@ -77,6 +78,7 @@ export function PatternPage({
   scrollTo,
   onScrolled,
   fromTop = 0,
+  savedRow = null,
 }: {
   back: string;
   /** This page's own name, which Back gives on what the bell opens. */
@@ -90,11 +92,14 @@ export function PatternPage({
   onScrolled?: (y: number) => void;
   /** Counts the times the page has something to say at its top. */
   fromTop?: number;
+  /** The row just saved, kept clear of the toast that says so. */
+  savedRow?: SavedRow | null;
 }) {
   const insets = useSafeAreaInsets();
   const tablet = useLayout().kind !== 'phone';
   const side = pageSide(tablet);
   const scroll = useRef<ScrollViewInstance>(null);
+  const clear = useClearOfToast(scroll, savedRow);
   const { size } = tablet ? tokens.typeTitleFrame : tokens.typeTitlePage;
   const title = useTitleCap(`pagePattern|${tablet}`, size);
 
@@ -119,7 +124,11 @@ export function PatternPage({
       />
       <ScrollView
         ref={scroll}
-        onScroll={(event) => onScrolled?.(event.nativeEvent.contentOffset.y)}
+        onScroll={({ nativeEvent }) => {
+          clear.onOffset(nativeEvent.contentOffset.y);
+          onScrolled?.(nativeEvent.contentOffset.y);
+        }}
+        onContentSizeChange={clear.onContentSizeChange}
         scrollEventThrottle={16}
         contentContainerStyle={[
           styles.content,
@@ -129,6 +138,8 @@ export function PatternPage({
         <PageTitleDrawn.Provider value={title.onDrawn}>
           <TitleCap.Provider value={title.cap}>{children(side, tablet)}</TitleCap.Provider>
         </PageTitleDrawn.Provider>
+        {/* A browser tells no content size change for padding. */}
+        <View style={{ height: clear.room }} />
       </ScrollView>
       {menu}
     </View>

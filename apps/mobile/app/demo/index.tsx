@@ -96,6 +96,11 @@ import { ADDING_GUESTS_BOARDS } from '../../src/demo/addingGuests/AddingGuestsBo
 import { REACH_BOARDS } from '../../src/demo/guestReach/guestReachRules.ts';
 import { EDIT_GUEST_BOARDS } from '../../src/demo/editGuest/editGuestStates.ts';
 import { GUEST_PAGE_BOARDS } from '../../src/demo/guestPage/GuestPageBoards.ts';
+import {
+  NEW_DATES_LIST_BOARDS,
+  NEW_DATES_OVERVIEW_BOARDS,
+  NEW_DATES_TELL_BOARDS,
+} from '../../src/demo/newDates/NewDatesBoards.ts';
 import { WRITE_BOARDS } from '../../src/demo/writeToGuests/WriteBoards.ts';
 import { AUTOMATIC_BOARDS } from '../../src/demo/automaticMessages/AutomaticBoards.ts';
 import { SEATING_PAD_BOARDS } from '../../src/demo/seatingRoom/SeatingPadBoards.ts';
@@ -3720,11 +3725,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   },
   {
     page: '190493 · App presentation uplift · The event overview by stage (sc-190512) · phone, tablet portrait and landscape',
-    boards: OVERVIEW_STAGES_BOARDS.map(({ title, what, href }) => ({
-      title,
-      what,
-      href: href as Href,
-    })),
+    boards: [...OVERVIEW_STAGES_BOARDS, ...NEW_DATES_OVERVIEW_BOARDS].map(
+      ({ title, what, href }) => ({
+        title,
+        what,
+        href: href as Href,
+      }),
+    ),
   },
   {
     page: '190493 · App presentation uplift · The event’s Budget (sc-213301) · phone, tablet portrait and landscape',
@@ -3736,7 +3743,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   },
   {
     page: '190493 · App presentation uplift · The guest list (sc-190518) · phone, tablet portrait and landscape',
-    boards: GUEST_LIST_BOARDS.map(({ title, what, href }) => ({
+    boards: [...GUEST_LIST_BOARDS, ...NEW_DATES_LIST_BOARDS].map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -3768,7 +3775,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   },
   {
     page: '190493 · App presentation uplift · Write to guests (sc-190522) · phone, tablet portrait and landscape',
-    boards: WRITE_BOARDS.map(({ title, what, href }) => ({
+    boards: [...WRITE_BOARDS, ...NEW_DATES_TELL_BOARDS].map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

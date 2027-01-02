@@ -40,6 +40,14 @@ import { U } from './unsubscribe.ts';
 import { type AskView, afterAnswer } from './guestAsk.ts';
 import { type ReplyByChoice, askStarts, isAskState } from './guestAskStates.ts';
 import { guestLinkStarts, isGuestLinkState } from './guestLink.ts';
+import type { DaySpan } from './daySpan.ts';
+import {
+  type DateAsk,
+  type DatesSaid,
+  afterDates,
+  guestDatesAskStarts,
+  isGuestDatesAskState,
+} from './guestDatesAsk.ts';
 import { type GuestCard, type Viewer, guestCardStarts, isGuestCardState } from './guestCard.ts';
 import type { GuestCover } from './guestCover.ts';
 import { type EventDates, datesOf, guestDatesStarts, isGuestDatesState } from './guestDates.ts';
@@ -257,6 +265,7 @@ export function sentAnswer(was: Visit, answer: Answer): Partial<Visit> {
       was.recorded?.by == null ? (was.recorded?.answer ?? null) : null,
       answer,
     ),
+    ...afterDates(was, answer),
     ...(agreed ? { whatsApp: 'agreed' as const } : {}),
   };
 }
@@ -338,6 +347,10 @@ export interface Visit {
   /** sc-203585: null when the cover is not a picture guests could open whole. */
   card: GuestCard | null;
   viewer: Viewer;
+  /** sc-219127: the open question about new dates; null when the guest has none to answer. */
+  datesAsk: DateAsk | null;
+  datesNow: DaySpan | null;
+  datesSaid: DatesSaid;
 }
 
 export const OPEN: View = { kind: 'answer', busy: null, note: null };
@@ -412,6 +425,9 @@ const BASE: Visit = {
   yesRecords: false,
   card: null,
   viewer: 'closed',
+  datesAsk: null,
+  datesNow: null,
+  datesSaid: null,
 };
 
 const COMING = { answer: 'coming', on: TODAY } as const;
@@ -911,6 +927,7 @@ function startsOf(
   if (isGuestDatesState(value)) return guestDatesStarts(value);
   if (isGuestNoteState(value)) return guestNoteStarts(value);
   if (isGuestLinkState(value)) return guestLinkStarts(value);
+  if (isGuestDatesAskState(value)) return guestDatesAskStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
   if (isGuestPartyState(value)) return guestPartyStarts(value);
   if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);

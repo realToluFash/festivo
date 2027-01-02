@@ -120,6 +120,7 @@ import { GUEST_NOTE_PAGES } from './guestNote.ts';
 import { GUEST_DATES_PAGES } from './guestDates.ts';
 import { GUEST_LINK_PAGES } from './guestLink.ts';
 import { GUEST_CHANGE_PAGES } from './guestChange.ts';
+import { GUEST_DATES_ASK_PAGES } from './guestDatesAsk.ts';
 import { Guests } from './Guests.tsx';
 import { GuestImport } from './GuestImport.tsx';
 import { IMPORT_PAGES } from './guestImport.ts';
@@ -716,6 +717,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           <BoardPages pages={GUEST_DATES_PAGES} />
           <h3>A change’s note in the guest’s Messages · sc-4330 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_CHANGE_PAGES} />
+          <h3>
+            New dates: can the guest still come, on the guest’s page · sc-219127 · 320, phone,
+            tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_DATES_ASK_PAGES} />
           <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
           <BoardPages pages={GUEST_PARTY_PAGES} />
           <h3>

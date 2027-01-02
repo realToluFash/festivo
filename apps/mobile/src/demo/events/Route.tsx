@@ -13,6 +13,7 @@ import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
 import { tabFoot } from '../tabFoot.ts';
+import { ToastTop } from '../toastTop.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { layoutOf } from '../../components/settingsShell.ts';
 import { settingsHref } from '../settings/Route.tsx';
@@ -84,6 +85,7 @@ export function EventsShell({
   const insets = useSafeAreaInsets();
   const back = reachBack(useLocalSearchParams<{ reach?: string }>().reach);
   const [told, setTold] = useState(start);
+  const [toastTop, setToastTop] = useState<number | null>(null);
   /** No words take the last ones away. */
   const tell = useCallback<Tell>((words) => setTold(words || undefined), []);
 
@@ -125,11 +127,14 @@ export function EventsShell({
     <ShellContext.Provider value={shell}>
       <OrgSwitcherProvider state={switcherStateOf(switcher)} place={place} tell={tell}>
         <View style={styles.fill}>
-          <ReachProvider>{children}</ReachProvider>
+          <ToastTop.Provider value={toastTop}>
+            <ReachProvider>{children}</ReachProvider>
+          </ToastTop.Provider>
           {told != null && (
             <PageToast
               words={told}
               onClose={() => setTold(undefined)}
+              onAt={(at) => setToastTop(at?.top ?? null)}
               bottom={
                 layout === 'phone'
                   ? foot + PHONE_TAB_BAR + tokens.spaceMd

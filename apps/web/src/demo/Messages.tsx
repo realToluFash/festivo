@@ -442,6 +442,7 @@ export function MessagesPage({
           linkState={drawn}
           to={to}
           mesh={event.mesh}
+          eventName={event.name}
           automatic={automatic}
           onAutomatic={onAutomatic}
           auto={auto}
@@ -476,6 +477,7 @@ function Messages({
   linkState,
   to,
   mesh,
+  eventName,
   automatic,
   onAutomatic,
   auto,
@@ -489,6 +491,7 @@ function Messages({
   linkState: MessagesState | null;
   to: ToApi;
   mesh: SampleEvent['mesh'];
+  eventName: string;
   automatic: AutoState;
   onAutomatic: (next: AutoState) => void;
   auto: AutoStateName | null;
@@ -1105,6 +1108,7 @@ function Messages({
     say,
     focus,
     mesh,
+    eventName,
     keys,
     whyOff: closed == null ? undefined : whyId,
     bell: {

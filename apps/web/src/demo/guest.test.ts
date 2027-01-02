@@ -319,11 +319,13 @@ describe('WhatsApp updates on Check and send (sc-3950)', () => {
       view: { kind: 'recorded', same: false },
       whatsApp: 'agreed',
       ask: null,
+      datesSaid: null,
     });
     expect(sentAnswer(startOf('checkWhatsApp'), 'coming')).toEqual({
       recorded: { answer: 'coming', on: '2026-10-27' },
       view: { kind: 'recorded', same: false },
       ask: null,
+      datesSaid: null,
     });
   });
 

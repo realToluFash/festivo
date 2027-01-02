@@ -308,6 +308,17 @@ describe('an event whose dates are past changing (sc-190515)', () => {
   });
 });
 
+it('hands the page the row just saved, to keep clear of its toast, until a form opens (sc-190508)', () => {
+  draw('planning');
+  press('about-currency');
+  expect(page().savedRow).toBeNull();
+  save((last) => last);
+  expect(page().savedRow?.row()).toBe(row);
+
+  press('about-currency');
+  expect(page().savedRow).toBeNull();
+});
+
 it('opens as its link has it, and leaves for this demo’s Events', () => {
   arrive('planning', null);
   const server = serverOf(['gone']);

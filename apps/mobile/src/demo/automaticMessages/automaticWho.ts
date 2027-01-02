@@ -119,7 +119,7 @@ export function whoPageOf(
   const deliveries = deliveriesOf(setup, sent);
   const guests = setup.guests.filter(({ id }) => sent.to.includes(id));
   const told = sent.told ?? {};
-  const view = whoView(
+  const listed = whoView(
     speech.i18n.t,
     {
       deliveries,
@@ -139,6 +139,20 @@ export function whoPageOf(
       locale,
     },
   );
+  const more = (key: Show) =>
+    sent.more != null && [sent.more.group, 'notReached', 'everyone'].includes(key)
+      ? sent.more.count
+      : 0;
+  const counted = <One extends { key: Show; count: number }>(one: One): One => ({
+    ...one,
+    count: one.count + more(one.key),
+  });
+  const view = {
+    ...listed,
+    of: listed.of + more('everyone'),
+    parts: listed.parts.map(counted),
+    items: listed.items.map(counted),
+  };
   const { format: figure } = numberFormat(locale);
   const guestOf = (group: WhoGroup, { guestId, name, ...person }: WhoPerson): WhoGuest => ({
     id: guestId,
@@ -224,7 +238,7 @@ export function whoPageOf(
     groups: view.sections.map(({ group, people }) => ({
       group,
       words: showWord(speech.i18n.t, group),
-      count: figure(people.length),
+      count: figure(people.length + more(group)),
       guests: people.map((person) => guestOf(group, person)),
     })),
     empty: view.sections.length > 0 || empty == null ? null : t(empty),
