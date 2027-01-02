@@ -1,0 +1,48 @@
+# sc-5034 qa6: the app's design demo, Seating, each state the story names, on ${ORIENT}. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=offline
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-offline
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=backOnline
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-backOnline
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=printOffline
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-printOffline
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=print
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-print
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=printLetter
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-printLetter
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=printPreparing
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-printPreparing
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=printImage
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-printImage
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=printDone
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-printDone
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=printFailed
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-printFailed
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=tapChooses
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-tapChooses
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=arriving
+- extendedWaitUntil: { visible: '.*(Seating|Print).*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-arriving

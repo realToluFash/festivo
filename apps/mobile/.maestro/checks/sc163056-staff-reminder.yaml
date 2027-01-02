@@ -1,0 +1,25 @@
+# sc-163056: an event's Staff in French, the Reminder the day before card's lines top to foot. ${EVENT} is the event, ${ORIENT} the orientation.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: 'briefing\.card'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: staff-1
+- swipe: { start: '50%,80%', end: '50%,35%', duration: 900 }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: staff-2
+- swipe: { start: '50%,80%', end: '50%,35%', duration: 900 }
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: '.+'
+    timeout: 10000
+- takeScreenshot: staff-3

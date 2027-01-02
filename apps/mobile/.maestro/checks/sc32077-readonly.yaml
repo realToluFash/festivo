@@ -1,0 +1,57 @@
+# sc-32077: a member with messages.read alone, in ${LAYOUT}: the live list with a sent message (${EV}, ${MSG}), Who it reached, then a Draft (${DRAFT}) and an event finished more than 30 days ago (${OLD}). Each reads "Only someone who can change Messages can send." and offers no New and no To.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.new'
+- assertNotVisible:
+    id: 'messages.to'
+- takeScreenshot: messages-${LAYOUT}-noManage-product
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-noManage-sent-product
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-noManage-reached-product
+- openLink: ${METRO_URL}/--/events/${DRAFT}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.noManage'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.closed'
+- assertNotVisible:
+    id: 'messages.new'
+- assertNotVisible:
+    id: 'messages.to'
+- takeScreenshot: messages-${LAYOUT}-noManageDraft-product
+- openLink: ${METRO_URL}/--/events/${OLD}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.noManage'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.closed'
+- assertNotVisible:
+    id: 'messages.new'
+- assertNotVisible:
+    id: 'messages.to'
+- takeScreenshot: messages-${LAYOUT}-noManageEnded-product

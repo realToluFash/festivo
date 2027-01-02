@@ -1,0 +1,9 @@
+# sc-77904 (qa4): the link screen's check for Bola, short of credits, product
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc77904-q3-check.yaml
+    env:
+      E: 01a25fe1-17bf-723a-96e2-96df94eefe6e
+      WHO: 01a25fe1-3f93-737c-8cd4-662eaddab0c5
+      PFX: app-link-phone-${LSTATE}-product

@@ -1,0 +1,14 @@
+# sc-121156: Members, ${MEMBER_ID} opened: the remove button names the organisation (« Retirer de l’organisation … »), then its ask, kept.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil: { visible: '{{t:membersScreen.title}}', timeout: 30000 }
+- takeScreenshot: list
+- scrollUntilVisible: { element: { id: 'members.row.${MEMBER_ID}' }, timeout: 20000 }
+- tapOn: { id: 'members.row.${MEMBER_ID}' }
+- scrollUntilVisible: { element: { id: 'members.remove' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: 'members.remove' }, timeout: 5000 }
+- takeScreenshot: person
+- tapOn: { id: 'members.remove' }
+- extendedWaitUntil: { visible: { id: 'members.remove.confirm' }, timeout: 10000 }
+- takeScreenshot: ask

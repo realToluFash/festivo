@@ -1,0 +1,58 @@
+# sc-177001 (qa1), Android, keys down: a follow-up's check on a phone, the one line, a tick, Change it. EV, FIRST.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+      text: '{{t:eventMessages.writeFollowUp}}'
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+    text: '{{t:eventMessages.writeFollowUp}}'
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: 'Doors open at five'
+- hideKeyboard
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.to
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.to
+- takeScreenshot: k1-check-kd
+- swipe:
+    start: 50%, 25%
+    end: 50%, 55%
+    duration: 1200
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: k2-top-kd
+- tapOn:
+    id: messages.check.sms
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: k3-sms-kd
+- scrollUntilVisible:
+    element:
+      id: messages.check.change
+    direction: DOWN
+- tapOn:
+    id: messages.check.change
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check.to
+- assertVisible:
+    id: messages.to
+- takeScreenshot: k4-changed-kd

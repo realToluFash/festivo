@@ -1,0 +1,46 @@
+# sc-198814 (qa2): a New message to All guests in EV, subject and body typed, Send pressed with the keys still up, stopping on the check so TalkBack's touch exploration can be run by hand. TAG is the body typed.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\.(new|mini)'
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: messages.new
+    commands:
+      - tapOn:
+          id: messages.new
+- runFlow:
+    when:
+      notVisible:
+        id: messages.subject
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.subject
+    timeout: 10000
+- tapOn:
+    id: messages.subject
+- inputText: Band call at five
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- extendedWaitUntil:
+    visible:
+      id: messages.to
+      text: '{{t:eventMessages.to}}, {{t:eventMessages.allGuests}}.*'
+    timeout: 10000
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sc198814-check-keysup

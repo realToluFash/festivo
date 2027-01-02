@@ -1,0 +1,44 @@
+# sc-3983: with the assistant unavailable, Guests shows Assistant disabled and its line, beside the demo's unavailable state. Needs ${EV}, ${LAY}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.input
+- inputText: 'Who is coming?'
+- assertVisible:
+    id: assistant.ask
+    enabled: true
+- tapOn:
+    id: assistant.ask
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: assistant.unavailable
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.button
+    enabled: false
+- takeScreenshot: guests-${LAY}-unavailable-product
+- openLink: ${METRO_URL}/--/demo/assistant?state=unavailable
+- extendedWaitUntil:
+    visible:
+      id: assistant.unavailable
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.unavailable
+- takeScreenshot: guests-${LAY}-unavailable-demo
