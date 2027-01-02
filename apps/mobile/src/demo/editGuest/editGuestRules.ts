@@ -191,7 +191,6 @@ function put(editing: Editing, next: Conflict, draft: GuestDraft): Editing {
   };
 }
 
-/** Only the form changes: nothing is saved by choosing. */
 export function chose(editing: Editing, field: Compared, side: Side): Editing {
   const conflict = editing.conflicts.find((one) => one.field === field);
   if (conflict == null) return editing;
@@ -209,7 +208,6 @@ export function choseRest(editing: Editing, side: Side): Editing {
   return unchosen(editing).reduce((next, { field }) => chose(next, field, side), editing);
 }
 
-/** The choice is asked again, with this host's own value back in the field. */
 export function askedAgain(editing: Editing, field: Compared): Editing {
   const conflict = editing.conflicts.find((one) => one.field === field);
   if (conflict == null) return editing;
