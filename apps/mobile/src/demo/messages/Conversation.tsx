@@ -1,6 +1,7 @@
 import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
+import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
 import { focusChecked } from '../../components/Field.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
@@ -607,6 +608,16 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   };
 }
 
+function ToRefusedAtSend({ draft }: { draft: Draft }) {
+  if (draft.toRefused?.at !== 'send') return null;
+
+  return (
+    <View style={styles.aboveBox}>
+      <ReadOutAlertLine text={draft.toRefused.words} testID="messages.sendRefused" />
+    </View>
+  );
+}
+
 /** The refusal stays where Send was pressed, under the message it kept. */
 function stopRefusal(m: Messages, where: GuestKey | 'composer') {
   if (m.stopRefusedIn !== where) return null;
@@ -958,11 +969,12 @@ function ownParts(talk: Talk, followUp: string): Own {
     return { stream: null, align: 'end', foot: null, writing: false };
   const locked = followsUp(thread);
   const toWord = say.toGroup(locked ? followChip(draft) : draftChip(draft));
+  const sentBefore = thread.earlier.map((one, index) => (
+    <SentMessage key={index} talk={talk} draft={one} last={false} index={index} />
+  ));
   const earlier = [
-    ...thread.earlier.map((one, index) => (
-      <SentMessage key={index} talk={talk} draft={one} last={false} index={index} />
-    )),
-    ...(thread.earlier.length > 0
+    ...sentBefore,
+    ...(locked
       ? [<SystemLine key="followUp" text={say.followUpLine(resultOf(draft).count)} mark="group" />]
       : []),
   ];
@@ -980,10 +992,11 @@ function ownParts(talk: Talk, followUp: string): Own {
   const composer = (tools: boolean, onConfirm?: () => void) => (
     <>
       {draft.numbersLost != null && (
-        <View style={styles.numbersLost} testID="messages.numbersLost">
+        <View style={styles.aboveBox} testID="messages.numbersLost">
           <RefusedLine key={draft.numbersLost} words={W.figuresFailed} />
         </View>
       )}
+      <ToRefusedAtSend draft={draft} />
       <NewComposer
         draft={draft}
         tools={tools}
@@ -1007,11 +1020,11 @@ function ownParts(talk: Talk, followUp: string): Own {
   );
 
   const resend = ownResend(talk);
-  if (resend != null && writing(draft))
+  if (m.resending && writing(draft))
     return {
       stream: (
         <>
-          {earlier}
+          {sentBefore}
           {resend}
         </>
       ),
@@ -1041,7 +1054,7 @@ function ownParts(talk: Talk, followUp: string): Own {
           {draft.failedBeside != null && (
             <NotSentBeside text={notSentWords(draft.failedBeside, talk.locale)} />
           )}
-          {stopRefusal(m, 'composer')}
+          {m.stopRefusedIn === 'composer' && <Held>{stopRefusal(m, 'composer')}</Held>}
         </>
       ),
       align: 'end',
@@ -1100,7 +1113,7 @@ function ownParts(talk: Talk, followUp: string): Own {
               onLater={talk.onLater}
               onChange={talk.onChangeIt}
               onKeep={() => dispatch({ type: 'keepScheduled' })}
-              onChannel={talk.onChannel}
+              onChannel={talk.wide && locked ? undefined : talk.onChannel}
               onSeeAll={(count) => talk.ownDesign(say.seeAll(count))}
               balance={m.balance}
               waits={m.waits}
@@ -1269,6 +1282,7 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
     foot = (
       <>
         {refused == null && !talk.wide && editingLine}
+        <ToRefusedAtSend draft={draft} />
         <NewComposer
           draft={draft}
           bodyRef={talk.bodyRef}
@@ -1472,7 +1486,9 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   const mini = !m.resending && !readsOnly(m) && own?.writing !== true;
   const resending = m.resending && reachedOf(m) === key;
   const today =
-    own == null || (own.writing && (m.thread?.earlier.length ?? 0) === 0) ? null : (
+    own == null ||
+    m.draft == null ||
+    (writing(m.draft) && (m.thread?.earlier.length ?? 0) === 0) ? null : (
       <DayRule text={W.today} />
     );
 
@@ -1659,7 +1675,7 @@ const styles = StyleSheet.create({
   beside: { alignSelf: 'flex-end', maxWidth: '86%' },
   goesOverFoot: { marginBottom: tokens.spaceSm },
   stopFoot: { gap: tokens.spaceSm },
-  numbersLost: { paddingBottom: tokens.spaceSm },
+  aboveBox: { paddingBottom: tokens.spaceSm },
   goes: {
     alignSelf: 'flex-end',
     maxWidth: '86%',
