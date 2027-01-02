@@ -3392,14 +3392,14 @@ describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
   });
 });
 
-describe('A course beside Move and a start after midnight from 1023 to 1060 px (sc-224581)', () => {
+describe('A course beside Move and a start after midnight from 1023 to 1100 px (sc-224581, sc-228235)', () => {
   const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
   const DINNER = item('it_dinner', 'Dinner', '2030-11-15T20:00:00+00:00', '2030-11-15', {
     course: { id: 'c_main', name: 'Plat principal : filet de bœuf et purée de patates douces' },
   });
 
   it('ends the course sooner in that range', () => {
-    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1060px)', SCHEDULE_CSS))).toContain(
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SCHEDULE_CSS))).toContain(
       'max-width: min(18rem, calc(100cqw - 25rem))',
     );
   });

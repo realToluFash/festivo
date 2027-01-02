@@ -28,6 +28,7 @@ import type { Receipt } from './automaticReceipt.ts';
 import type { Message, Paid, State } from './automaticRules.ts';
 import { useWords } from './AutomaticSpeech.tsx';
 import { longestWordAt } from '../../kit/longestWord.ts';
+import { FADE_HIGH } from './moreFade.ts';
 
 export const INK2 = tokens.colorInkSecondary;
 export const HEED = tokens.colorAttentionText;
@@ -285,7 +286,7 @@ export function MoreFade({ on, shown }: { on: keyof typeof FADES; shown: boolean
     <View
       style={[
         styles.fade,
-        { height: on === 'page' ? 64 : 48, backgroundImage: FADES[on], opacity: shown ? 1 : 0 },
+        { height: FADE_HIGH[on], backgroundImage: FADES[on], opacity: shown ? 1 : 0 },
       ]}
       pointerEvents="none"
     />

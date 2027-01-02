@@ -31,6 +31,7 @@ export function RefusedNotice({
         title={summary.title}
         words={summary.body}
         whole
+        refusal={marked.refusedAt}
         quiet={!marked.refused}
         testID={`${testID}.wrong`}
       />

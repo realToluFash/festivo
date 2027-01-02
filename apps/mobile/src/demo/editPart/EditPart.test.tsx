@@ -129,6 +129,11 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', async () => ({
   ...(await drawn()).KIT,
   FieldBox: (await drawn()).REACT_NATIVE.View,
 }));
+vi.mock('../requiredFields/wholeField.tsx', async () => {
+  const { View } = (await drawn()).REACT_NATIVE;
+
+  return { Shown: View, TypedBox: View };
+});
 vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../layerHooks.ts', async () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),

@@ -62,6 +62,11 @@ export function serverTakesFocus(focusedAtSend: string | null, focusedNow: strin
   return focusedNow == null || focusedNow === focusedAtSend;
 }
 
+/** Where the form rests after a refusal: a field whole in sight as it was pressed keeps it there, though the keys' own lift has moved it since (sc-190500). */
+export function restsAfterRefusal(field: InScroll, summary: InContent | null): number {
+  return offsetShowingRefused(field, summary) ?? field.offset;
+}
+
 function without(errors: ShownErrors, key: string): ShownErrors {
   const rest = { ...errors };
   delete rest[key];

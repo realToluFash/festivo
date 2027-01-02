@@ -124,19 +124,19 @@ describe('keyboard transitions into and out of the send check (sc-199878)', () =
 
   it('marks the numbers refusal on both the initial check and a channel recheck', () => {
     const recheck = between('const recheck =', 'const tick =');
-    const refusal = "line: { words: t('eventMessages.figuresFailed'), figuresFailed: true }";
+    const refusal = "line: { words: t('eventMessages.figuresFailed') }";
 
     expect(check).toContain(refusal);
     expect(recheck).toContain(refusal);
   });
 
-  it('adds spaceSm below the numbers refusal before the composer', () => {
+  it('adds spaceSm below every refusal line before the composer', () => {
     const refusal = between('function DraftRefusalLine(', 'function NewPage(');
 
     expect(refusal).toMatch(
-      /line\.figuresFailed === true \? \(\s*<View style=\{styles\.figuresRefusal\}>\{refusal\}<\/View>/u,
+      /<View style=\{styles\.lineAboveComposer\}>\s*<RefusedLine words=\{line\.words\} \/>\s*<\/View>/u,
     );
-    expect(page).toContain('figuresRefusal: { paddingBottom: tokens.spaceSm }');
+    expect(page).toContain('lineAboveComposer: { paddingBottom: tokens.spaceSm }');
   });
 
   it('restores the cursor at the displayed body’s end from either check', () => {

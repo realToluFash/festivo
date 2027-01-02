@@ -4,7 +4,10 @@ export interface RequiredFieldsBoard {
   href: string;
 }
 
-/** sc-190500's states: each form at its top, refused, then filled; run them on a phone and an iPad both ways up. */
+export const NEW_EVENT_LINK = '/demo/new-event';
+export const ADD_GUEST_LINK = '/demo/add-guest';
+
+/** sc-190500's states, on the uplift's own forms; run them on a phone and an iPad both ways up. */
 export const REQUIRED_FIELDS_BOARDS: readonly RequiredFieldsBoard[] = [
   {
     title: 'Required fields',
@@ -13,37 +16,57 @@ export const REQUIRED_FIELDS_BOARDS: readonly RequiredFieldsBoard[] = [
   },
   {
     title: 'New event · before a save',
-    what: 'Required on Event name, Type, Starts, Ends and Currency; Time zone and the lone Host 1 carry none; no summary',
-    href: '/demo/required-fields?form=newEvent',
+    what: 'Required on Event name, Type, Starts, Ends, Time zone and Currency; no summary',
+    href: NEW_EVENT_LINK,
   },
   {
-    title: 'New event · Create refused',
-    what: '4 required fields are missing: Event name, Type, Starts, Ends, at the top; Create event still there',
-    href: '/demo/required-fields?form=newEvent&state=refused',
+    title: 'New event · four missing',
+    what: 'Event name, Type, Starts, Ends; type a name and the summary counts three',
+    href: `${NEW_EVENT_LINK}?state=refused-four`,
   },
   {
-    title: 'New event · filled after a refusal',
-    what: 'The summary gone, the venue left empty, Create event goes through',
-    href: '/demo/required-fields?form=newEvent&state=filled',
+    title: 'New event · only Ends missing, from lower down',
+    what: 'Press Create event: Ends comes whole into sight, and the summary with it where both fit',
+    href: `${NEW_EVENT_LINK}?state=ends-missing`,
+  },
+  {
+    title: 'New event · Ends and Host 2 missing',
+    what: 'Ends first, as the page has them',
+    href: `${NEW_EVENT_LINK}?state=refused-end-host`,
+  },
+  {
+    title: 'New event · only Time zone missing',
+    what: 'Press Create event: 1 required field is missing, Time zone, and “Choose a time zone from the list.” under it; choosing one clears both, and Required stays',
+    href: `${NEW_EVENT_LINK}?state=zone-missing`,
+  },
+  {
+    title: 'New event · filled in',
+    what: 'Ready to create. At 375 × 667 and the largest text, clear the name and press Create event: with the keys up it moves to the end of the form',
+    href: `${NEW_EVENT_LINK}?state=filled`,
   },
   {
     title: 'Add guest · before a save',
-    what: 'Required on Full name only; Greet as, Email, Mobile, Language and companions carry no pill',
-    href: '/demo/required-fields?form=addGuest',
+    what: 'Required on Full name only; tick Other under Allergies, Diet or Access and the field it opens has it too, until Other is unticked. A companion’s sheet does the same',
+    href: ADD_GUEST_LINK,
   },
   {
-    title: 'Add guest · Add refused',
-    what: '1 required field is missing: Full name, with the typed email kept',
-    href: '/demo/required-fields?form=addGuest&state=refused',
+    title: 'Add guest · refused',
+    what: '1 required field is missing: Full name',
+    href: `${ADD_GUEST_LINK}?state=noName`,
   },
   {
-    title: 'Add guest · filled after a refusal',
-    what: 'The summary gone; an email like bimpe@gmail is still refused by its own check',
-    href: '/demo/required-fields?form=addGuest&state=filled',
+    title: 'Add guest · Other allergy ticked',
+    what: 'Required on Which allergy? as well as Full name; no summary',
+    href: `${ADD_GUEST_LINK}?state=otherTicked`,
+  },
+  {
+    title: 'Add guest · blank Other allergy refused',
+    what: '1 required field is missing: Allergies › Other allergy, with “Say which” under Which allergy?; typing in it clears both, and Required stays',
+    href: `${ADD_GUEST_LINK}?state=allergyRefused`,
   },
 ];
 
-/** sc-190501's states, on the same two forms: where focus goes on a refusal, and how each kind of error clears. */
+/** sc-190501's states, on the two forms as they were before the uplift: where focus goes on a refusal, and how each kind of error clears. */
 export const FORM_ERRORS_BOARDS: readonly RequiredFieldsBoard[] = [
   {
     title: 'New event · refused text field, keys up',

@@ -3,7 +3,7 @@ import { SIX_HOSTS } from '../events/EventsSample.ts';
 import type { Wall } from '../events/startOffsets.ts';
 import { NEW_YORK, UNLISTED_ZONE, UNNAMED_CURRENCY } from '../events/readableLabels.ts';
 import { removedAt } from '../repeatingList/repeatingListRules.ts';
-import { FILLED, LAGOS_VENUE, inFull } from './newEventSample.ts';
+import { BLANK, FILLED, LAGOS_VENUE, inFull } from './newEventSample.ts';
 
 export const CARDS = ['about', 'when', 'venue', 'hosts', 'lead', 'cover', 'zone'] as const;
 export type CardKey = (typeof CARDS)[number];
@@ -83,6 +83,8 @@ const STARTS = {
     { at: 'hosts', refused: true },
   ),
   refused: filled({ name: '', type: '' }, { refused: true }),
+  'refused-four': page({ draft: BLANK, refused: true }),
+  'ends-missing': filled({ endDate: '', endTime: '' }, { at: 'zone' }),
   'refused-end-host': filled({ endDate: '', endTime: '', hosts: UNHOSTED }, { refused: true }),
   'refused-host': filled({ hosts: UNHOSTED }, { at: 'hosts', refused: true }),
   'refused-end-before': filled({ endDate: '2026-11-04' }, { at: 'when', refused: true }),
@@ -104,6 +106,7 @@ const STARTS = {
   'aden-start': filled({ zone: 'Asia/Aden' }, { at: 'when', shows: 'startTime' }),
   'zone-unlisted': filled({ zone: UNLISTED_ZONE, currency: UNNAMED_CURRENCY }, { at: 'zone' }),
   'zone-none': filled({ ...NO_START, zone: '', currency: '' }, { at: 'zone' }),
+  'zone-missing': filled({ zone: '' }, { at: 'zone' }),
   'new-york': filled(MARCH, { at: 'zone' }),
   'new-york-zone': filled(MARCH, { at: 'zone', shows: 'timeZone' }),
   'new-york-clocks': filled(CLOCKS_CHANGE, { at: 'zone' }),
