@@ -28,17 +28,14 @@ const fade = (over: number) =>
   `linear-gradient(180deg, rgba(244,244,247,0) 0px, #F4F4F7 ${over}px)`;
 const LIST_FADE = fade(32);
 
-/** A review's two buttons, and over them the one line of what it takes. */
 const BAR = { high: 129, over: 8, faded: 36, clear: 12, fade: fade(28) };
 /** Where nothing stands over the tabs, larger text needs all but this much over them. */
 const TABS = { over: 12, fade: fade(12) };
 
 export interface WhoFoot {
-  /** What the page leaves under itself. */
   room: number;
   /** What stands over the page's end: a phone has it over the tabs, an iPad at its pane's foot. */
   foot: FrameFoot | null;
-  /** The way on, where it follows the page's last row in place of standing over it. */
   follows: ReactNode;
   /** A review's buttons stand over its page; or else they end its card. */
   stands: boolean;

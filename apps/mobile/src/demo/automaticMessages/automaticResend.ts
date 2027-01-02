@@ -42,15 +42,12 @@ export interface ResendWords {
   people: readonly string[];
   counted: boolean;
   held: HeldWords | null;
-  /** That it takes no credits. */
   free: string | null;
   unsure: string | null;
   left: LeftWords | null;
   cost: CostWords;
-  /** What it takes now, to stand by Send. */
   charge: string | null;
   send: string;
-  /** What Send says after its name. */
   described: string;
 }
 
@@ -115,7 +112,6 @@ function costWords(
   };
 }
 
-/** Why a channel stays, and how to leave it where another could tell somebody. */
 export function heldWords({ t }: Speech, { channel, guests, others }: Held): HeldWords {
   const words = (name: (one: Channel) => string) => {
     const [other, ...more] = others;
