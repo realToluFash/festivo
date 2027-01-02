@@ -48,10 +48,7 @@ vi.mock('../../components/backToField.ts', async () => ({
   backToField: (await drawn()).FIELD.focusChecked,
 }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
-vi.mock('../../components/keyboardWatch.ts', () => ({
-  useKeysUp: () => false,
-  useOnScreenKeysUp: () => false,
-}));
+vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/UnseenName.tsx', () => ({ UnseenName: () => null }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
