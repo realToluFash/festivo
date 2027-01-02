@@ -26,7 +26,7 @@ import { TitleCap } from '../../components/Text.tsx';
 import { PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { EventBar, EventSidebar, MoreSheet } from '../events/EventFrame.tsx';
+import { EventBar, EventSidebar, MoreSheet, useFrameWord } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
@@ -157,6 +157,7 @@ export function StageFrame({
   const at = useRef(0);
   const [spot] = useState(placeKept);
   const behind = useBehind();
+  const word = useFrameWord();
   const { bellRef, onBell, place: bellPlace, covered: bellOver } = useStageBell(event.event.id);
   const [tall, setTall] = useState<{ line: number | null; page: number }>({ line: null, page: 0 });
   const leaves = nameLeaves(useTextScale());
@@ -287,6 +288,7 @@ export function StageFrame({
         <AreaStrip
           chosen="overview"
           without={without}
+          word={word}
           onArea={onArea}
           testID="demo.overviewStages.area"
         />
@@ -442,6 +444,7 @@ function TopBar({
   open: Open;
 } & Pick<StageBell, 'bellRef' | 'onBell'>) {
   const actions = useRef<ViewInstance>(null);
+  const word = useFrameWord();
   const [at, setAt] = useState<Anchor | null>(null);
   const { worded, widthOf } = useAssistantWord();
   const behind = useBehind();
@@ -472,17 +475,17 @@ function TopBar({
             onLayout={widthOf('word')}
             style={({ pressed }) => [styles.assistant, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="Assistant"
+            accessibilityLabel={word('assistant')}
             testID="demo.overviewStages.assistant"
           >
             <Mark name="star" size={18} ink={tokens.colorInk} />
             <BarWords size={14} weight="semibold">
-              Assistant
+              {word('assistant')}
             </BarWords>
           </Pressable>
         ) : (
           <RoundButton
-            label="Assistant"
+            label={word('assistant')}
             onPress={() => open('assistant')}
             testID="demo.overviewStages.assistant"
           >
@@ -490,7 +493,7 @@ function TopBar({
           </RoundButton>
         )}
         <RoundButton
-          label="More actions"
+          label={word('actions')}
           expanded={at != null}
           onPress={() => anchorUnder(actions, setAt)}
           ref={actions}
@@ -499,7 +502,7 @@ function TopBar({
           <Dots />
         </RoundButton>
         <RoundButton
-          label="Notifications"
+          label={word('notifications')}
           onPress={onBell}
           ref={bellRef}
           testID="demo.overviewStages.bell"

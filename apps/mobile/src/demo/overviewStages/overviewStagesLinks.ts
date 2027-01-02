@@ -19,11 +19,16 @@ export function guestsHref(id: string, filter: Choice | null = null): string {
   return `/demo/guest-list?event=${encodeURIComponent(id)}${narrowed}`;
 }
 
+const wordsIn = (language: string) => (language === 'en' ? '' : `&words=${language}`);
+
+/** The Run view over the event's Schedule: the event as it stands there, in place of the night the view's sample is in. */
+export function runHref(id: string, language = 'en'): string {
+  return `/demo/run-view?event=${encodeURIComponent(id)}${wordsIn(language)}`;
+}
+
 /** An area with no page of its own in the uplift yet, in the event's own frame. */
 export function areaHref(id: string, area: AreaKey, language = 'en'): string {
-  const words = language === 'en' ? '' : `&words=${language}`;
-
-  return `/demo/event-area?event=${encodeURIComponent(id)}&area=${area}${words}`;
+  return `/demo/event-area?event=${encodeURIComponent(id)}&area=${area}${wordsIn(language)}`;
 }
 
 const AREA_AT: Partial<Record<Destination, AreaKey>> = {

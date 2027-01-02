@@ -1,14 +1,16 @@
 import { type Href, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 
+import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { EventBehindAt, EventBellAt } from '../events/EventFrame.tsx';
 import { shownEvent } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { FrameLanguage } from '../events/frameLanguage.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { wayTo } from '../overviewStages/overviewStagesLinks.ts';
 import { type Seen, openEvent } from '../overviewStages/overviewStagesVisit.ts';
-import { useBehind } from '../overviewStages/useBehind.ts';
+import { useBehind, useLanguageUnder } from '../overviewStages/useBehind.ts';
 import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
 import { useStageBell } from '../overviewStages/useStageBell.tsx';
 import { PeopleSection } from './People.tsx';
@@ -17,18 +19,21 @@ import { PeopleInEvent } from './PeopleFrame.tsx';
 /** The wedding's People as its Overview opens it: the event as it was left there, on its own day, and its other areas the ones drawn with it. */
 export function PeopleOfEvent({ id }: { id: string }) {
   const [seen] = useState(() => openEvent(id));
+  const language = useLanguageUnder();
 
   return (
     <EventsShell>
-      <Within seen={seen} />
+      <FrameLanguage.Provider value={language}>
+        <Within seen={seen} language={language} />
+      </FrameLanguage.Provider>
     </EventsShell>
   );
 }
 
-function Within({ seen }: { seen: Seen }) {
+function Within({ seen, language }: { seen: Seen; language: Language }) {
   const { told } = seen;
   const [more, setMore] = useState(false);
-  const ways = useEventWays(seen);
+  const ways = useEventWays(seen, language);
   const behind = useBehind();
   const bell = useStageBell(told.event.id);
   const toGuests = useToGuests(told);

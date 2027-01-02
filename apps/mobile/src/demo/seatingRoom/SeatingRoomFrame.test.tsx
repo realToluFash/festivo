@@ -117,10 +117,10 @@ function draw(closes: (() => void) | null = null) {
 it('goes to Events by the bar’s Back and by Android’s own (OV-44)', () => {
   draw();
   act(app.back);
-  expect(app.went).toEqual(['/demo/overview-stages-events']);
+  expect(app.went).toEqual(['/demo/events']);
   act(() => host.querySelector<HTMLElement>('[data-testid="demo.seatingRoom.back"]')?.click());
 
-  expect(app.went).toEqual(['/demo/overview-stages-events', '/demo/overview-stages-events']);
+  expect(app.went).toEqual(['/demo/events', '/demo/events']);
 });
 
 it('puts down the guest or chair picked before it leaves the event (sc-190507)', () => {

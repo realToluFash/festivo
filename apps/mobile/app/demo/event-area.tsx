@@ -1,8 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 
 import { areaOf } from '../../src/demo/events/EventsSample.ts';
-import { frameInOf } from '../../src/demo/events/everyAreaAssistant.ts';
 import { AreaOfEvent } from '../../src/demo/overviewStages/AreaOfEvent.tsx';
+import { useLanguageUnder } from '../../src/demo/overviewStages/useBehind.ts';
 import { WEDDING } from '../../src/demo/overviewStages/overviewWay.ts';
 
 export default function DemoEventArea() {
@@ -16,13 +16,14 @@ export default function DemoEventArea() {
     words?: string;
   }>();
   const shown = areaOf(area) ?? 'menu';
+  const language = useLanguageUnder(words);
 
   return (
     <AreaOfEvent
-      key={`${event}:${shown}:${words ?? ''}`}
+      key={`${event}:${shown}:${language}`}
       id={event}
       area={shown === 'overview' ? 'menu' : shown}
-      language={frameInOf(words)}
+      language={language}
     />
   );
 }

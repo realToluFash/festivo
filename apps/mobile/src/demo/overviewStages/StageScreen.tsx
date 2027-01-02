@@ -19,6 +19,8 @@ import { useShell } from '../../components/settingsShell.ts';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
+import type { FrameIn } from '../assistant/assistantModel.ts';
+import { FrameLanguage } from '../events/frameLanguage.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
 import { CLOSED, opensAt } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
@@ -77,14 +79,21 @@ export function OverviewStagesScreen({
   state,
   atEnd,
   event,
+  language = 'en',
 }: {
   state: StageState;
   atEnd: boolean;
   event: string | null;
+  /** The frame's: the page's own words are English. */
+  language?: FrameIn;
 }) {
   const link = `${state}:${event ?? ''}:${atEnd}`;
 
-  return <Arrived key={link} state={state} atEnd={atEnd} event={event} />;
+  return (
+    <FrameLanguage.Provider value={language}>
+      <Arrived key={link} state={state} atEnd={atEnd} event={event} />
+    </FrameLanguage.Provider>
+  );
 }
 
 function Arrived({
@@ -161,7 +170,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
     onBarGone: () => setBarHeight(null),
   });
   const { openForm, forms, covered, dated, fromTop: datedTop } = useEventForms(told, setTold);
-  const toMessages = useToMessages(told);
+  const toMessages = useToMessages(told, useContext(FrameLanguage));
   const copying = useCopying(told);
   const { buttonRef, statusRef, spotRef, ...resume } = useResume(id, setTold, setBar);
   const event = useMemo(() => staged(told), [told]);

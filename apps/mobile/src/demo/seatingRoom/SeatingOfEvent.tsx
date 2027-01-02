@@ -35,6 +35,7 @@ export function SeatingOfEvent({ id, children }: { id: string; children: ReactNo
   const [{ opened, times }, setOpened] = useState(() => ({ opened: openIn(id), times: 0 }));
   const left = useRef<ReturnType<typeof leftOf> | null>(null);
   const { seen, floor } = opened;
+  const { language } = useSpeech();
 
   useFocusEffect(
     useCallback(() => {
@@ -53,7 +54,7 @@ export function SeatingOfEvent({ id, children }: { id: string; children: ReactNo
     [id],
   );
 
-  if (floor == null) return <AreaOfEvent id={id} area="seating" />;
+  if (floor == null) return <AreaOfEvent id={id} area="seating" language={language} />;
   const page = (
     <Within key={times} seen={seen} floor={floor} keep={keep}>
       {children}

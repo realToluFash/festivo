@@ -173,7 +173,7 @@ it.each(LANGUAGES)(
 );
 
 it.each([
-  ['Events', null, ['/demo/overview-stages-events']],
+  ['Events', null, ['/demo/events']],
   ['the list, from a guest’s page over it', () => void frame.went.push('the list'), ['the list']],
 ] as const)('goes by Android’s Back where the bar’s Back goes: %s (OV-44)', (_, over, to) => {
   frame.went = [];

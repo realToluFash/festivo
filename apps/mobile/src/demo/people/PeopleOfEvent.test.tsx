@@ -24,7 +24,10 @@ vi.mock('../events/Route.tsx', () => {
     ),
   };
 });
-vi.mock('../overviewStages/useBehind.ts', () => ({ useBehind: () => null }));
+vi.mock('../overviewStages/useBehind.ts', () => ({
+  useBehind: () => null,
+  useLanguageUnder: () => 'fr',
+}));
 vi.mock('../overviewStages/useEventWays.ts', () => ({
   useEventWays: () => ({}),
   useToGuests: () => () => undefined,

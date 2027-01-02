@@ -239,6 +239,9 @@ it.each(['day', 'dayLarge', 'finished'] as const)(
     arrive(state, null);
     const event = eventOf(state);
     open(event);
-    expect([drawn.notice, page.floor]).toEqual([{ id: event, area: 'seating' }, null]);
+    expect([drawn.notice, page.floor]).toEqual([
+      { id: event, area: 'seating', language: 'en' },
+      null,
+    ]);
   },
 );

@@ -60,11 +60,19 @@ describe('‹ of an event', () => {
     expect(page.dismissTo).not.toHaveBeenCalled();
   });
 
-  it('names Events and opens the visit’s own list where none is under it', () => {
+  it('names Events and opens it where none is under it', () => {
     const way = behind();
 
     expect(way).toMatchObject({ name: 'events', heard: 'backTo:events' });
     way.onPress();
+    expect(page.dismissTo).toHaveBeenCalledExactlyOnceWith('/demo/events');
+  });
+
+  it('goes back to the overview’s own list of events from an event opened there', () => {
+    const routes = () => [{ name: 'overview-stages-events' }, { name: 'overview-stages' }];
+    letGo = openedFrom.keep({ under: () => null, routes, back });
+    behind().onPress();
+
     expect(page.dismissTo).toHaveBeenCalledExactlyOnceWith('/demo/overview-stages-events');
   });
 });

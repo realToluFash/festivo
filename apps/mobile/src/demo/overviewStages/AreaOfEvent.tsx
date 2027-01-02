@@ -25,7 +25,7 @@ import { startOf as messagesOf } from '../messages/MessagesModel.ts';
 import { MessagesScreen } from '../messages/MessagesScreen.tsx';
 import { reduceReach } from '../messages/Reach.ts';
 import { StaffRoster } from '../staffLink/StaffRoster.tsx';
-import { wayTo } from './overviewStagesLinks.ts';
+import { runHref, wayTo } from './overviewStagesLinks.ts';
 import { opensSentence } from './overviewStagesRules.ts';
 import { VIEWER, VIEWER_LOOKING, isTheWedding, shownSample } from './overviewStagesSample.ts';
 import { type Seen, openEvent } from './overviewStagesVisit.ts';
@@ -110,7 +110,12 @@ function Within({ seen, area, language }: { seen: Seen; area: FrameArea; languag
         ) : area === 'people' || area === 'guests' || area === 'seating' ? (
           <Stops area={area} name={told.event.name} />
         ) : (
-          <AreaPage area={area} event={shown} locale={dateLocale()} />
+          <AreaPage
+            area={area}
+            event={shown}
+            locale={dateLocale()}
+            onRun={() => router.push(runHref(told.event.id, language) as Href)}
+          />
         )}
       </EventFrame>
     );

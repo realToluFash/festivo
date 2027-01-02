@@ -58,6 +58,7 @@ import { AREAS, type AreaKey, MORE_AREAS, PHONE_TABS } from './EventsSample.ts';
 import { AREA_WORDS, COMING, W } from './EventsWords.ts';
 import { openedFrom } from '../openedFrom.ts';
 import { RootBack } from '../overviewStages/RootBack.tsx';
+import { FrameLanguage } from './frameLanguage.ts';
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
@@ -89,7 +90,8 @@ const PHONE_BAR: readonly (readonly [string, GlyphName, AreaKey | 'more'])[] = [
 /** The frame's navigation words in its locale (sc-3983, qa3's #187391). */
 export function useFrameWord(): (key: FrameKey) => string {
   const { i18n } = useTranslation();
-  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+  const own = useContext(FrameLanguage);
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? own;
 
   return frameWordOf(frameIn, frameIn === 'en' ? String : i18n.getFixedT(frameIn));
 }
@@ -97,7 +99,8 @@ export function useFrameWord(): (key: FrameKey) => string {
 /** The frame's language as an i18n instance, for the kit's parts that word themselves, as the sidebar's card and the bell (qa3's #193484, sc-199588). */
 function useFrameI18n() {
   const { i18n } = useTranslation();
-  const frameIn: FrameIn = useAssistant()?.titleIn ?? 'en';
+  const own = useContext(FrameLanguage);
+  const frameIn: FrameIn = useAssistant()?.titleIn ?? own;
 
   return useMemo(() => i18n.cloneInstance({ lng: frameIn, initAsync: false }), [i18n, frameIn]);
 }
@@ -243,8 +246,8 @@ export function EventFrame({
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
   const onBack =
-    covered ??
     (ownBell ? null : lent?.covered) ??
+    covered ??
     pushed?.onPress ??
     phoneBack?.onPress ??
     behind?.onPress ??
@@ -1054,10 +1057,13 @@ export function AreaPage({
   event,
   locale,
   children,
+  onRun = () => router.push('/demo/run-view'),
 }: {
   area: Exclude<AreaKey, 'overview' | 'people'>;
   event: Shown;
   locale: string;
+  /** Opens the Run view for an event that has one, in place of the one its sample is under way in. */
+  onRun?: () => void;
   /** The area's own content in place of the card that says it is coming. */
   children?: ReactNode;
 }) {
@@ -1096,7 +1102,7 @@ export function AreaPage({
               <SecondaryButton
                 label={RUN_WORDS.openRun}
                 link
-                onPress={() => router.push('/demo/run-view')}
+                onPress={onRun}
                 testID="event.schedule.run"
               />
             </View>
