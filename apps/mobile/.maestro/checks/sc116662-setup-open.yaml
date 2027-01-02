@@ -1,0 +1,7 @@
+# sc-116662: for a screen recording: Turn on two-factor's setup screen slides in (through Confirm it's you when asked).
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-setup.yaml
+- assertVisible:
+    id: 'security.setup.turnOn'
+- takeScreenshot: setup-landed

@@ -1,0 +1,111 @@
+# sc-147449 (qa7): tablet on its side, the card's refusals and Discards: a colleague seats a newcomer at a proposed table (Accept refused as changed), seats a proposed guest elsewhere (off the card), a row's Discard. Pass EVENT, T1 (4-person proposed table), T2 (unproposed table), T3 (10-person proposed table), GUEST (proposed at T3), API, ORIGIN, ACCOUNT, PW, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- inputText: '!seat'
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: seat.acceptAll
+    commands:
+      - tapOn:
+          id: assistant.ask
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- hideKeyboard
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-1-card
+- runScript:
+    file: qa7-sc147449-api.js
+    env:
+      {
+        API: '${API}',
+        ORIGIN: '${ORIGIN}',
+        EMAIL: '${ACCOUNT}',
+        PASSWORD: '${PW}',
+        EVENT: '${EVENT}',
+        DO: newSeat,
+        TABLE: '${T1}',
+        GUEST: '',
+      }
+- runScript:
+    file: qa7-sc147449-api.js
+    env:
+      {
+        API: '${API}',
+        ORIGIN: '${ORIGIN}',
+        EMAIL: '${ACCOUNT}',
+        PASSWORD: '${PW}',
+        EVENT: '${EVENT}',
+        DO: seat,
+        TABLE: '${T2}',
+        GUEST: '${GUEST}',
+      }
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-2-after-colleague
+- scrollUntilVisible:
+    element:
+      id: 'seat\.accept\.${T1}'
+    timeout: 10000
+- tapOn:
+    id: 'seat\.accept\.${T1}'
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: seat.card
+- assertVisible:
+    id: 'seat\.changed\.${T1}'
+- takeScreenshot: ${SHOT}-3-accept-changed
+- scrollUntilVisible:
+    element:
+      id: 'seat\.discard\.${T3}'
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: 'seat\.discard\.${T3}'
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: seat.card
+- takeScreenshot: ${SHOT}-4-row-discarded
+- tapOn:
+    id: assistant.close
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: ${SHOT}-5-closed-after

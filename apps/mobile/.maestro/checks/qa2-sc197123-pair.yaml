@@ -1,0 +1,14 @@
+# sc-197123: a Staff roster at ROUTE (an event or the demo), shot at its Roster heading and at the row matching END, named P (pair prefix) and K (product or demo).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/${ROUTE}
+- scrollUntilVisible: { element: { id: 'staff.heading' }, direction: DOWN, timeout: 90000 }
+- scroll
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { id: 'staff.heading' }
+- takeScreenshot: ${P}-head-${K}
+- scrollUntilVisible:
+    { element: { text: '${END}' }, direction: DOWN, timeout: 60000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 5000 }
+- assertVisible: { text: '${END}' }
+- takeScreenshot: ${P}-end-${K}

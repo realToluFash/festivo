@@ -1,0 +1,151 @@
+# The sign-in form for EMAIL and PASSWORD, submitted, and nothing checked after. sign-in-form.yaml
+# reads back whose session it is; a check signing in as another account runs this alone.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil:
+    visible:
+      id: 'signIn.email'
+    timeout: 60000
+# 120 rather than the default 50: an address is longer than that, and a partial
+# erase leaves a fragment that the new text is typed on top of.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: 'signIn.email'
+      - eraseText: 120
+      - inputText: ${EMAIL}
+      # Next moves focus to Password: at AX5 in a warm batch a tap on Password after the
+      # scroll left focus in Email, and the password overwrote the address (sc-67202).
+      - pressKey: Enter
+# On a remote Android emulator the keyboard typed part of the address twice (sc-3785), every
+# time over the adb link, so retyping did not help (sc-83909). The address is pasted instead,
+# from the device's own clipboard through the harness, and still read back in case the paste misses.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: 'signIn.email'
+            # The tap can land mid-field and erase only deletes backwards: the caret goes to the end
+            # first, by End, since Dpad Down at the end moves focus to the next field (sc-41359).
+            - evalScript: ${output.end = http.get(HELPER_URL + '/end')}
+            - assertTrue:
+                condition: ${output.end.ok}
+                label: the harness's /end refused
+            - eraseText: 120
+            - evalScript: ${output.paste = http.get(HELPER_URL + '/paste?text=' + encodeURIComponent(EMAIL))}
+            - assertTrue:
+                condition: ${output.paste.ok}
+                label: the harness's /paste refused the address
+            - copyTextFrom:
+                id: 'signIn.email'
+            - assertTrue: ${maestro.copiedText == EMAIL}
+# An address at a domain with single sign-on shows the handoff (Continue to the provider, Sign in
+# another way) with the password field hidden until Sign in another way is tapped. sc-610.
+# The password field is drawn before the lookup answers, so nothing on screen says the lookup is
+# done: a check signing in as an owner at such a domain passes SSO=true and waits for the handoff
+# itself, failing here if it never comes. Any other check leaves SSO unset and goes straight on.
+- runFlow:
+    when:
+      true: ${typeof SSO !== 'undefined' && SSO == 'true'}
+    commands:
+      # The lookup starts when the address field loses focus; on iOS Enter above did that. On
+      # Android hideKeyboard leaves the field focused, so a tap on Password blurs the address.
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - hideKeyboard
+            - tapOn:
+                id: 'signIn.password'
+      - extendedWaitUntil:
+          visible:
+            id: 'signIn.sso.anotherWay'
+          timeout: 15000
+      - tapOn:
+          id: 'signIn.sso.anotherWay'
+      # Gives iOS a field to type in and brings the Android keys back for the next hideKeyboard.
+      - tapOn:
+          id: 'signIn.password'
+# Scrolled to: the You were signed out notice pushes Password under the keyboard. sc-20997.
+# On Android the keys are put away first: with them up the scroll stopped short of Password (sc-28596).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'signIn.password'
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - eraseText: 120
+      - inputText: ${PASSWORD}
+# On Android the masked field dropped characters while typing: a 28-character password
+# arrived as about 20 (sc-38149). So it is typed shown, read back and typed again if short.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # Only from the masked state: a toggle already reading "Hide password" is left alone (sc-41359).
+      - runFlow:
+          when:
+            visible:
+              id: 'signIn.password.reveal'
+              text: '{{t:any:steps.showPassword}}'
+          commands:
+            - tapOn:
+                id: 'signIn.password.reveal'
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                id: 'signIn.password'
+            - evalScript: ${output.end = http.get(HELPER_URL + '/end')}
+            - assertTrue:
+                condition: ${output.end.ok}
+                label: the harness's /end refused
+            - eraseText: 120
+            - inputText: ${PASSWORD}
+            - copyTextFrom:
+                id: 'signIn.password'
+            - assertTrue: ${maestro.copiedText == PASSWORD}
+      # Hidden again: a failure screenshot would carry the shown password.
+      - runFlow:
+          when:
+            visible:
+              id: 'signIn.password.reveal'
+              text: '{{t:any:steps.hidePassword}}'
+          commands:
+            - tapOn:
+                id: 'signIn.password.reveal'
+# On iOS the password field's Go key, not a tap: on an iPad hideKeyboard can scroll the
+# form instead, and the tap lands where the button was (sc-19359). On Android Enter can
+# type into the field instead of submitting (sc-18648), so it taps. No retry.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - tapOn:
+          id: 'signIn.submit'
+- extendedWaitUntil:
+    notVisible:
+      id: 'signIn.submit'
+    timeout: 30000

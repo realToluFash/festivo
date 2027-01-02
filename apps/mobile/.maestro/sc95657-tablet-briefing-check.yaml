@@ -1,0 +1,23 @@
+# sc-95657: the tablet's Staff area for event ${E}, the Briefing card and its check before sending, in ${ORIENT}. P prefixes the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${E}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: briefing.card
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-card
+- tapOn:
+    id: briefing.send
+- extendedWaitUntil:
+    visible:
+      id: briefing.check
+    timeout: 15000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    notVisible:
+      id: briefing.check.working
+    timeout: 15000
+- takeScreenshot: ${P}-check

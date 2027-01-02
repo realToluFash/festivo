@@ -1,0 +1,10 @@
+# sc-149967 (tablet): the demo's add-phone step, typed and not yet sent, for a tap timed by hand. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/account?state=addPhone
+- extendedWaitUntil: { visible: { id: 'account.phone.add.number' }, timeout: 30000 }
+- tapOn: { id: 'account.phone.add.number' }
+- inputText: '7400'
+- inputRandomNumber: { length: 6 }
+- assertVisible: { id: 'account.phone.add.submit' }
+- takeScreenshot: demo-addphone-tabportrait-typed
