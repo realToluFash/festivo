@@ -204,9 +204,7 @@ export function GuestRecord({
       {refusal === 'offline' && (
         <View style={styles.tight} testID="guest.record.offline">
           <AlertLine text={t('guestList.offlineRefused')} />
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {t('guestList.offlineRefusedLine')}
-          </Text>
+          <AmberLine text={t('guestList.offlineRefusedLine')} />
         </View>
       )}
       {refusal === 'notSaved' && <AlertLine text={t('guestList.notSaved')} />}

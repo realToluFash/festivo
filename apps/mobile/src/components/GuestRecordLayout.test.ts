@@ -23,3 +23,16 @@ describe('Record a reply heading (sc-203100)', () => {
     expect(demo).toMatch(/testID="guest\.record"\s*>\s*<GuestRecordHeading\s+name=\{g\.name\}/u);
   });
 });
+
+describe('Record a reply, offline (sc-203100)', () => {
+  it('sets the line under the refusal as the demo does', () => {
+    const offline = (line: string) =>
+      new RegExp(
+        String.raw`testID="guest\.record\.offline">\s*<AlertLine text=\{[^}]+\} />\s*<AmberLine text=\{${line}\} />`,
+        'u',
+      );
+
+    expect(product).toMatch(offline(String.raw`t\('guestList\.offlineRefusedLine'\)`));
+    expect(demo).toMatch(offline(String.raw`W\.offlineLine`));
+  });
+});
