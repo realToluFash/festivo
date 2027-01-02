@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, act, useImperativeHandle } from 'r
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CONTROL_TEXT_SIZE } from '../../layout/textSize.ts';
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
@@ -30,6 +31,13 @@ vi.mock('../../components/ReadOut.tsx', async () => ({
   useReadOut: readAloud,
 }));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
+vi.mock('../../components/SummaryRows.tsx', () => ({
+  NameText: ({ name, size }: { name: string; size: number }) => (
+    <span data-address data-size={size}>
+      {name}
+    </span>
+  ),
+}));
 vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
 vi.mock('../../components/Text.tsx', async () => {
   const { createContext } = await import('react');
@@ -43,7 +51,10 @@ vi.mock('../../components/Title.tsx', async () => (await drawn()).TITLE);
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined }));
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
-vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => false }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  useKeysUp: () => false,
+  useOnScreenKeysUp: () => false,
+}));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
 vi.mock('../../components/settingsShell.ts', async () => ({
   ...(await drawn()).SHELL,
@@ -148,6 +159,13 @@ const save = () => {
   answered();
 };
 const valueOf = (field: string) => (get(`${FIELDS}.${field}`) as HTMLInputElement).value;
+const addressIn = (testID: string) => get(testID).querySelector('[data-address]')?.textContent;
+const sizesIn = (within: Element | null) =>
+  [...(within?.querySelectorAll<HTMLElement>('[data-size]') ?? [])].map(({ dataset }) =>
+    Number(dataset.size),
+  );
+const savedSizes = (field: string) =>
+  sizesIn(get(`${FORM}.${field}`).querySelector('[aria-label]')).slice(1);
 const canSave = () => get(`${FORM}.save`).dataset.disabled === 'false';
 const kept = () =>
   Object.values(visitNow().pages[LONG_LIST.id] ?? {}).find(({ fullName }) =>
@@ -235,7 +253,47 @@ describe('two hosts at once', () => {
 
     expect(find(`${FORM}.email`)).not.toBeNull();
     expect(find(`${FORM}.mobile.chosen`)).not.toBeNull();
-    expect(get(`${FORM}.email`).textContent).toContain('emeka@nwosu.example.com');
+    expect(addressIn(`${FORM}.email`)).toBe('emeka@nwosu.example.com');
+  });
+
+  it.each([false, true])(
+    'draws the saved address as the app draws one, never stepped down, and says and takes it as saved (large text: %s)',
+    (stacked) => {
+      shell.stacked = stacked;
+      draw('contacts');
+      const asked = get(`${FORM}.email`);
+
+      expect(addressIn(`${FORM}.email`)).toBe('dr.nwosu@example.com');
+      expect(asked.querySelector('[aria-label]')?.getAttribute('aria-label')).toContain(
+        'Saved version: dr.nwosu@example.com.',
+      );
+      press(`${FORM}.email.use`);
+      expect(valueOf('email')).toBe('dr.nwosu@example.com');
+      expect(find(`${FORM}.mobile`)).not.toBeNull();
+      expect(canSave()).toBe(false);
+    },
+  );
+
+  it.each([
+    ['contacts', 'email'],
+    ['contacts', 'mobile'],
+    ['cleared', 'email'],
+    ['conflict', 'greetAs'],
+    ['needs', 'allergies'],
+  ] as const)('in %s, draws the saved %s at the size of a typed field', (state, field) => {
+    draw(state);
+
+    expect(savedSizes(field)).toEqual([CONTROL_TEXT_SIZE]);
+  });
+
+  it('draws a saved group and a saved companion at the size of the one above', () => {
+    draw('conflict');
+    expect(savedSizes('group')).toEqual([sizesIn(get(`${FIELDS}.group`))[0]]);
+
+    draw('needs');
+    const [above] = sizesIn(get(`${FIELDS}.companion.1`));
+    expect(above).toBeGreaterThan(0);
+    expect(new Set(savedSizes('companions'))).toEqual(new Set([above]));
   });
 
   it.each([false, true])(

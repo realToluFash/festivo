@@ -658,8 +658,7 @@ export function FloorAside({
   useLayoutEffect(() => {
     const row = body.current?.querySelector<HTMLElement>(`[data-row="${scrollTo ?? ''}"]`);
 
-    if (body.current != null && row != null)
-      body.current.scrollTop = row.offsetTop - body.current.offsetTop - 12;
+    if (body.current != null && row != null) body.current.scrollTop = row.offsetTop - 12;
   }, [scrollTo, open]);
 
   const go = (next: FloorStep) =>

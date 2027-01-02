@@ -89,7 +89,7 @@ describe('Send with no connection to load the check’s numbers (sc-199878, dev2
     const conversation = readFileSync(join('src', 'demo', 'messages', 'Conversation.tsx'), 'utf8');
 
     expect(conversation).toMatch(
-      /<RefusedLine key=\{draft\.numbersLost\} words=\{W\.figuresFailed\} \/>\s+<\/View>\s+\)\}\s+<NewComposer/u,
+      /<RefusedLine key=\{draft\.numbersLost\} words=\{W\.figuresFailed\} \/>\s+<\/View>\s+\)\}\s+<ToRefusedAtSend draft=\{draft\} \/>\s+<NewComposer/u,
     );
   });
 });

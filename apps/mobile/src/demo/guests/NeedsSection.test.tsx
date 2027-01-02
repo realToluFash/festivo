@@ -45,7 +45,10 @@ vi.mock('../../components/Screen.tsx', async () => ({
     ref?.(view);
   },
 }));
-vi.mock('../../components/keyboardWatch.ts', () => ({ keyboardTopNow: () => keys.top }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  keyboardTopNow: () => keys.top,
+  useOnScreenKeysUp: () => false,
+}));
 vi.mock('../../components/EventEdits.tsx', () => ({ SelectBox: () => null }));
 vi.mock('../../components/EventNotice.tsx', () => ({ EventNotice: () => null }));
 vi.mock('../../components/EventField.tsx', () => ({ EventField: () => null }));
@@ -136,6 +139,7 @@ describe('Needs on a page outside Settings', () => {
       },
       origin: { current: 0 },
       resized: new Set<() => void>(),
+      focusedGroup: new Set<(height: number) => void>(),
     };
     document.body.append(host);
     act(() =>

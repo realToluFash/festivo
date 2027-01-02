@@ -3,7 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { PageBar } from './SeatingRoomFrame.tsx';
+import { SeatingRoomFrame } from './SeatingRoomFrame.tsx';
 import { SpeechProvider } from './SeatingRoomSpeech.tsx';
 
 interface BoxProps {
@@ -22,6 +22,7 @@ const { Box } = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: (href: string) => void app.went.push(href) },
 }));
 vi.mock('react-native', () => ({
@@ -37,10 +38,20 @@ vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext<number | null>(null),
 }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 60, tabBarFoot: () => 0 }));
-vi.mock('../../components/useSystemBack.ts', () => ({
-  useSystemBack: (active: boolean, onBack: () => void) => {
-    if (active) app.back = onBack;
+vi.mock('../overviewStages/RootBack.tsx', () => ({
+  RootBack: ({ onBack }: { onBack: () => void }) => {
+    app.back = onBack;
+
+    return null;
   },
+}));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
 }));
 vi.mock('../phoneFoot.tsx', () => ({ PhoneFoot: Box }));
 vi.mock('../assistant/AssistantState.tsx', () => ({ AssistantProvider: Box }));
@@ -63,10 +74,10 @@ vi.mock('../overviewStages/useAssistantWord.ts', () => ({
 vi.mock('../OfflineBandBox.tsx', () => ({ useBrokenAtDot: () => ({ fitted: true, drawn: null }) }));
 vi.mock('./SeatingRoomBar.tsx', () => ({ TWICE: 2 }));
 vi.mock('./useListPlaces.ts', () => ({ EDGE_FADE: 28 }));
-vi.mock('./seatingInEvent.ts', () => ({
-  SeatingInEvent: Box,
+vi.mock('./seatingInEvent.ts', async () => ({
+  SeatingInEvent: (await import('react')).createContext(null),
   useToArea: () => () => undefined,
-  useTold: () => ({}),
+  useTold: () => ({ event: { id: 'evt-wed-4' } }),
 }));
 
 let host: HTMLElement;
@@ -84,17 +95,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('goes to Events by the bar’s Back and by Android’s own (OV-44)', () => {
+function draw(closes: (() => void) | null = null) {
   act(() =>
     root.render(
       <SpeechProvider language="en">
-        <PageBar onElse={() => undefined} />
+        <SeatingRoomFrame
+          offline={false}
+          named={false}
+          stays={false}
+          closes={closes}
+          onNamed={() => undefined}
+          onElse={() => undefined}
+        >
+          {null}
+        </SeatingRoomFrame>
       </SpeechProvider>,
     ),
   );
+}
+
+it('goes to Events by the bar’s Back and by Android’s own (OV-44)', () => {
+  draw();
   act(app.back);
-  expect(app.went).toEqual(['/demo/overview-stages-events']);
+  expect(app.went).toEqual(['/demo/events']);
   act(() => host.querySelector<HTMLElement>('[data-testid="demo.seatingRoom.back"]')?.click());
 
-  expect(app.went).toEqual(['/demo/overview-stages-events', '/demo/overview-stages-events']);
+  expect(app.went).toEqual(['/demo/events', '/demo/events']);
+});
+
+it('puts down the guest or chair picked before it leaves the event (sc-190507)', () => {
+  const cancel = vi.fn();
+  draw(cancel);
+  act(app.back);
+
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(app.went).toEqual([]);
 });

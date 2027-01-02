@@ -77,7 +77,11 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Path: () => null }));
-vi.mock('expo-router', () => ({ router: {}, useFocusEffect: () => undefined }));
+vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
+  router: {},
+  useFocusEffect: () => undefined,
+}));
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
 vi.mock('../focusSettled.ts', () => ({
   useFocusSettled:
@@ -137,6 +141,15 @@ vi.mock('../OfflineBandBox.tsx', async () => {
 });
 vi.mock('../settings/Frame.tsx', () => ({
   Landscape: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('./RootBack.tsx', () => ({ RootBack: () => null }));
+vi.mock('./useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
 }));
 vi.mock('./AreaStrip.tsx', () => ({ AreaStrip: () => null }));
 vi.mock('./useAssistantWord.ts', () => ({

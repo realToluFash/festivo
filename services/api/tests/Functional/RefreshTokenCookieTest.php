@@ -409,6 +409,6 @@ final class RefreshTokenCookieTest extends ApiTestCase
             return [];
         }
 
-        return Json\typed($content, \Psl\Type\dict(\Psl\Type\string(), \Psl\Type\mixed()));
+        return Json\typed($content, Type\dict(Type\string(), Type\mixed()));
     }
 }

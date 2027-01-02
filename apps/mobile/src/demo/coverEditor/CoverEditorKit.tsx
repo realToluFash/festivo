@@ -324,6 +324,7 @@ export function Notice({
   actions,
   wordsRef,
   answer,
+  refusal,
   quiet = false,
   whole = false,
   leads = false,
@@ -351,6 +352,8 @@ export function Notice({
   wordsRef?: Ref<ViewInstance> | undefined;
   /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
   answer?: unknown;
+  /** The refused press it is read out for: a new one reads it out again, even in the same words. */
+  refusal?: unknown;
   /** Already heard, and only drawn again: it is not read out and takes no focus. */
   quiet?: boolean;
   /** At the largest text its words step down rather than break inside one. */
@@ -376,7 +379,10 @@ export function Notice({
   const said = [title == null ? heard : `${title}. ${heard}`, further]
     .filter((part) => part != null)
     .join(' ');
-  useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
+  useReadOut(answer === undefined && !quiet ? said : null, {
+    interrupts: kind === 'fail',
+    answer: refusal,
+  });
   const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer, readRef);
 
   const mark = (

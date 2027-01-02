@@ -1,4 +1,11 @@
-import { type ComponentProps, type ReactNode, type Ref, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
@@ -27,6 +34,7 @@ import {
 import { Pressable } from '../pressedRow.tsx';
 import { SteadyWords, type Turns } from '../SteadyWords.tsx';
 import { WholeLine } from '../WholeLine.tsx';
+import { useBusyInBrowser } from './useBusyInBrowser.ts';
 import { type CheckRow, unbroken } from './writeLines.ts';
 
 export const RULE = '#E3E3EA';
@@ -74,6 +82,7 @@ export function WideButton({
   starts = false,
   turns,
   dim,
+  busy = false,
   spoken = label,
   onPress,
   onPressIn,
@@ -96,6 +105,8 @@ export function WideButton({
   turns?: Turns;
   /** What it was pressed for is on its way or done: it keeps its colour this faint, and does not answer. */
   dim?: number | undefined;
+  /** It keeps the focus while what it was pressed for is on its way, and says that it is busy. */
+  busy?: boolean;
   /** The button aloud, where it also says whose it is. */
   spoken?: string;
   onPress: () => void;
@@ -109,17 +120,20 @@ export function WideButton({
   const mark = useMarkSize(18);
   const off = kind === 'off';
   const rests = off || dim != null;
+  const button = useRef<ViewInstance>(null);
+  useImperativeHandle(ref, () => button.current as ViewInstance, []);
+  useBusyInBrowser(button, busy);
   const stacked = useStacked();
   const look = { size: hugs || low ? 15 : 16, line: 1.25, weight: 'semibold', ink } as const;
 
   return (
     <Pressable
-      ref={ref}
-      onPress={onPress}
+      ref={button}
+      onPress={busy ? undefined : onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
       onFocus={onFocus}
-      disabled={rests}
+      disabled={busy ? Platform.OS !== 'web' : rests}
       style={({ pressed }) => [
         styles.button,
         tall && styles.buttonTall,
@@ -131,11 +145,12 @@ export function WideButton({
         kind === 'tint' && styles.buttonTint,
         off && styles.buttonOff,
         dim != null && { opacity: dim },
-        pressed && styles.pressed,
+        pressed && !busy && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityLabel={spoken}
-      accessibilityState={{ disabled: rests }}
+      accessibilityState={{ disabled: rests || busy, busy }}
+      {...(busy && { 'aria-busy': true })}
       testID={testID}
     >
       {glyph != null &&

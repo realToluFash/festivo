@@ -1,9 +1,18 @@
-import { type ReactNode, type Ref, type RefObject, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReadOut, useSendingWords } from '../../components/ReadOut.tsx';
-import { useWindowOrigin } from '../../components/Screen.tsx';
+import { ScreenScroll, useWindowOrigin } from '../../components/Screen.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -19,9 +28,11 @@ import {
   useWholeWindow,
 } from '../writeToGuests/WriteLayer.tsx';
 import { SheetBar, WideButton } from '../writeToGuests/WriteParts.tsx';
+import { intoForm } from './newEventFit.ts';
 
 const SIDE = { phone: 20, wide: 32 };
 const BODY_END = 24;
+const FOOT = { over: 12, under: 16, edge: 1 };
 const NOTHING = () => undefined;
 
 /** As they are drawn, and with words still to be read on the first. */
@@ -35,7 +46,21 @@ export interface Verb {
   onPress: () => void;
 }
 
-/** New event as a page of its own: its bar, its cards in one column on a phone and two on an iPad, and Create event under them. */
+/** Tells the page how tall the field typed in is, from inside its body. */
+function TypedHigh({ onHigh }: { onHigh: (high: number) => void }) {
+  const scroll = useContext(ScreenScroll);
+  useEffect(() => {
+    scroll?.focusedGroup.add(onHigh);
+
+    return () => {
+      scroll?.focusedGroup.delete(onHigh);
+    };
+  }, [scroll, onHigh]);
+
+  return null;
+}
+
+/** New event as a page of its own: its bar, its cards in one column on a phone and two on an iPad, and Create event under them, or after them while the keys leave no room for both it and the field typed in. */
 export function NewEventFrame({
   title,
   titleRef,
@@ -60,7 +85,7 @@ export function NewEventFrame({
   onCancel: () => void;
   waits: boolean;
   verb: Verb;
-  verbRef: Ref<ViewInstance>;
+  verbRef: RefObject<ViewInstance | null>;
   /** What the last press of the button came to, beside it. `heard` where the field it goes to says it. */
   line: { kind: NoticeKind; words: string; heard: boolean } | null;
   body: RefObject<BodyHandle | null>;
@@ -80,6 +105,19 @@ export function NewEventFrame({
   const unseen = useRef<TextHandle>(null);
   const [short, setShort] = useState(0);
   const keys = useKeysAtFoot(phone ? 0 : short);
+  const [tall, setTall] = useState(0);
+  const [barHigh, setBarHigh] = useState(0);
+  const [endsHigh, setEndsHigh] = useState(0);
+  const [field, setField] = useState(0);
+  const top = layout === 'landscape' ? 0 : insets.top;
+  const inForm = intoForm({
+    keysUp: keys > 0,
+    room: tall - top - keys,
+    bar: barHigh,
+    foot: endsHigh + FOOT.over + FOOT.under + FOOT.edge,
+    field,
+  });
+  const pressedInForm = useRef(false);
   const stacked = useStacked();
   const [more, setMore] = useState(false);
   const [across, setAcross] = useState(0);
@@ -89,6 +127,13 @@ export function NewEventFrame({
   const room = phone ? width - 2 * side : across;
   useSendingWords(busy ? verb.busyLabel : undefined);
   useReadOut(line == null || line.heard ? null : line.words, { interrupts: line?.kind === 'fail' });
+
+  useEffect(() => {
+    if (inForm.foot || !pressedInForm.current) return;
+    pressedInForm.current = false;
+    // The button is drawn anew at the foot as the keys go, and a screen reader was on the one in the form.
+    if (busy) moveScreenReaderFocus(verbRef.current);
+  }, [inForm.foot, busy, verbRef]);
 
   const bar = (seen: boolean, titled: boolean) => (
     <SheetBar
@@ -104,8 +149,16 @@ export function NewEventFrame({
       testID={seen ? testID : `${testID}.measured`}
     />
   );
+  const press = () => {
+    pressedInForm.current = inForm.foot;
+    verb.onPress();
+  };
   const ends = (seen: boolean) => (
-    <View style={[styles.ends, beside && styles.endsBeside]}>
+    <View
+      onLayout={seen ? ({ nativeEvent }) => setEndsHigh(nativeEvent.layout.height) : undefined}
+      style={[styles.ends, beside && styles.endsBeside]}
+      testID={seen ? `${testID}.ends` : undefined}
+    >
       {line != null && (
         <View style={beside && styles.lineBeside}>
           <StageLine kind={line.kind} words={line.words} wide={!beside} testID={`${testID}.line`} />
@@ -118,13 +171,21 @@ export function NewEventFrame({
           kind="main"
           dim={verb.at == null ? undefined : FAINT[verb.at]}
           turns={{ all: [verb.label, verb.busyLabel], wide: room }}
-          onPress={seen ? verb.onPress : NOTHING}
+          onPress={seen ? press : NOTHING}
           testID={seen ? `${testID}.create` : `${testID}.measured.create`}
         />
       </View>
     </View>
   );
   const under = layout === 'landscape' ? 0 : Math.max(insets.bottom, 12) - 12;
+  const seenBar = (titled: boolean) => (
+    <View
+      onLayout={({ nativeEvent }) => setBarHigh(nativeEvent.layout.height)}
+      testID={`${testID}.top`}
+    >
+      {bar(true, titled)}
+    </View>
+  );
   const { column, measure } = useFormColumn(
     <View>
       {bar(false, true)}
@@ -136,28 +197,28 @@ export function NewEventFrame({
   return (
     <View
       ref={box}
-      onLayout={() =>
-        box.current?.measureInWindow((_x, y, _wide, tall) =>
-          setShort(Math.max(0, height - (y - origin) - tall)),
-        )
-      }
-      style={[
-        styles.page,
-        { paddingTop: layout === 'landscape' ? 0 : insets.top, paddingBottom: keys },
-      ]}
+      onLayout={({ nativeEvent }) => {
+        setTall(nativeEvent.layout.height);
+        box.current?.measureInWindow((_x, y, _wide, high) =>
+          setShort(Math.max(0, height - (y - origin) - high)),
+        );
+      }}
+      style={[styles.page, { paddingTop: top, paddingBottom: keys }]}
       onAccessibilityEscape={onCancel}
       testID={testID}
     >
       {measure}
-      {bar(true, !column)}
+      {!inForm.bar && seenBar(!column)}
       <View style={styles.grow}>
         <LayerBody
           handle={body}
-          foot={column ? BODY_END + under : BODY_END}
+          foot={BODY_END}
           onMore={setMore}
           still={still}
           testID={`${testID}.body`}
         >
+          <TypedHigh onHigh={setField} />
+          {inForm.bar && seenBar(!column)}
           <View
             style={[styles.body, { paddingHorizontal: side }]}
             onLayout={(event) => setAcross(event.nativeEvent.layout.width - 2 * side)}
@@ -177,16 +238,16 @@ export function NewEventFrame({
                 {right}
               </View>
             </View>
-            {column && ends(true)}
+            {inForm.foot && ends(true)}
           </View>
         </LayerBody>
         <MoreFade on="page" shown={more && keys === 0} />
       </View>
-      {!column && (
+      {!inForm.foot && (
         <View
           style={[
             styles.foot,
-            { paddingHorizontal: side, paddingBottom: 16 + (keys > 0 ? 0 : under) },
+            { paddingHorizontal: side, paddingBottom: FOOT.under + (keys > 0 ? 0 : under) },
           ]}
         >
           {ends(true)}
@@ -204,8 +265,8 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
   column: { flex: 1, minWidth: 0 },
   foot: {
-    paddingTop: 12,
-    borderTopWidth: 1,
+    paddingTop: FOOT.over,
+    borderTopWidth: FOOT.edge,
     borderTopColor: tokens.colorBorder,
     backgroundColor: LOOK.page,
   },

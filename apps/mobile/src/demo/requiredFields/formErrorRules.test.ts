@@ -5,6 +5,7 @@ import {
   afterLeave,
   firstRefused,
   offsetShowingRefused,
+  restsAfterRefusal,
   refusalStands,
   serverTakesFocus,
   shownCheck,
@@ -120,6 +121,11 @@ describe('where a refusal scrolls to', () => {
   it('holds the scroll when the whole field already shows, the summary in sight or not', () => {
     expect(offsetShowingRefused({ ...type, offset: 200 }, summary)).toBeNull();
     expect(offsetShowingRefused({ ...type, offset: 0 }, summary)).toBeNull();
+  });
+
+  it('goes back to where it was pressed when the field showed there', () => {
+    expect(restsAfterRefusal({ ...type, offset: 0 }, summary)).toBe(0);
+    expect(restsAfterRefusal(type, summary)).toBe(4);
   });
 
   it('shows the box and error of a field taller than the sight, not its label alone', () => {
