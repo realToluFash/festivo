@@ -1,3 +1,4 @@
+import { linkedPath } from '../../linkedPath.ts';
 import type { Told } from '../overviewStages/overviewStagesSample.ts';
 
 /** The notice of moved dates, asked before it is sent, over the Overview it was changed from (sc-219127). */
@@ -14,7 +15,15 @@ export function tellStateOf(value: string | undefined): TellState | null {
   return TELL_STATES.find((state) => state === value) ?? null;
 }
 
-export const tellHref = (state: TellState) => `/demo/write-to-guests?state=${state}`;
+const TELL_PATH = '/demo/write-to-guests';
+export const tellHref = (state: TellState) => `${TELL_PATH}?state=${state}`;
+
+/** A link to a notice still among the pages open goes back to it, as it was left. */
+export function opensTell(link: string, state: TellState): boolean {
+  const [path, asked = ''] = linkedPath(link).split('?');
+
+  return path === TELL_PATH && asked.split('&').includes(`state=${state}`);
+}
 
 export interface TellFigures {
   guests: number;

@@ -14,7 +14,7 @@ import { NEW_DATES_LIST_BOARDS, NEW_DATES_TELL_BOARDS } from './NewDatesBoards.t
 import { datesTally, withAnswer } from './newDatesRules.ts';
 import { newDatesAt, newDatesGuests } from './newDatesSample.ts';
 import { STORY_WORDS, newDatesWords } from './newDatesWords.ts';
-import { TELL_FIGURES, TELL_STATES } from './tellStates.ts';
+import { TELL_FIGURES, TELL_STATES, opensTell, tellHref } from './tellStates.ts';
 
 const LANGUAGES = ['en', 'es', 'fr', 'pt'] as const;
 const names = (guests: readonly Guest[]) =>
@@ -159,5 +159,13 @@ describe('the cost of asking (sc-219127)', () => {
       'jeudi 5 – dimanche 8 novembre',
       'quinta-feira, 5 – domingo, 8 de novembro',
     ]);
+  });
+
+  it('opens again only from its own link', () => {
+    const link = `exp://127.0.0.1:8081/--${tellHref('tellAskedLonger')}`;
+
+    expect(TELL_STATES.filter((state) => opensTell(link, state))).toEqual(['tellAskedLonger']);
+    expect(opensTell(`${link}&words=fr`, 'tellAskedLonger')).toBe(true);
+    expect(opensTell(link.replace('write-to-guests', 'guest-list'), 'tellAskedLonger')).toBe(false);
   });
 });

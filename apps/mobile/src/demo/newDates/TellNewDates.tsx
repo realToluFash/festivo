@@ -1,3 +1,4 @@
+import * as Linking from 'expo-linking';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,7 @@ import {
   type TellState,
   WAS_TO_SATURDAY,
   movedIn,
+  opensTell,
 } from './tellStates.ts';
 import { newDatesWords } from './newDatesWords.ts';
 
@@ -43,7 +45,25 @@ const LEAST_KEPT = 440;
 /** A link closes whatever sheet is open as it arrives, this one's own included. */
 const AFTER_LINK_MS = 600;
 
-export function TellNewDatesScreen({ state, language }: { state: TellState; language: Language }) {
+interface Asked {
+  state: TellState;
+  language: Language;
+}
+
+export function TellNewDatesScreen({ state, language }: Asked) {
+  const [times, setTimes] = useState(0);
+  useEffect(() => {
+    const link = Linking.addEventListener('url', ({ url }) => {
+      if (opensTell(url, state)) setTimes((before) => before + 1);
+    });
+
+    return () => link.remove();
+  }, [state]);
+
+  return <OverMovedDates key={times} state={state} language={language} />;
+}
+
+function OverMovedDates({ state, language }: Asked) {
   const [event] = useState(() => {
     arriveAs('planning', (told) => movedIn(state, told));
 
@@ -145,6 +165,9 @@ function TellSheet({
   );
   const foot = (
     <View style={[styles.foot, !phone && styles.footInCard, together && styles.footWithRest]}>
+      {together && (
+        <EventNamed event={event} language={language} testID="demo.tellNewDates.eventBySend" />
+      )}
       {cost}
       <View style={[styles.buttons, stacked && styles.buttonsStacked]}>
         <View style={!stacked && styles.half}>
