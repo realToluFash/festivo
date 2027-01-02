@@ -1,4 +1,3 @@
-import type { LocaleCode } from '@soirely/domain';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { demoWords } from './demoWords.ts';
@@ -10,6 +9,7 @@ import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.t
 import { type CountPlan, countPlanOf, opensUnnamed } from './messagesCount.ts';
 import { previewCountPlanOf } from './messagesPreviewCount.ts';
 import {
+  type SeatLang,
   type Seats,
   FAMILY_SEATS,
   SEAT_CONDITIONS,
@@ -162,7 +162,7 @@ function groupIdOf(condition: `group:${string}`): string {
   return condition.slice('group:'.length);
 }
 
-export function addWord(kind: Plain | 'group', lang: LocaleCode = 'en'): string {
+export function addWord(kind: Plain | 'group', lang: SeatLang = 'en'): string {
   if (kind === 'needsSeat') return SEAT_WORDS[lang].needsSeat;
 
   return kind === 'group' ? TW.isInGroup : PLAIN[kind].word;
@@ -176,7 +176,7 @@ export function addLine(kind: Plain | 'group'): string | null {
 export function conditionWord(
   condition: Condition,
   groups: readonly Group[],
-  lang: LocaleCode = 'en',
+  lang: SeatLang = 'en',
 ): string {
   if (!isGroup(condition)) return addWord(condition, lang);
 
@@ -769,7 +769,7 @@ export function refusedFirst(
   state: MessagesState | null,
   audience: Audience | undefined,
   groups: readonly Group[],
-  lang: LocaleCode = 'en',
+  lang: SeatLang = 'en',
 ): string | null {
   if (audience == null) return null;
   if (state === 'seatLostSend') return SEAT_WORDS[lang].refused;
@@ -887,7 +887,7 @@ export interface ToApi {
   countedAtOpen: () => boolean;
   unnamedAtOpen: boolean;
   everyoneReplied: () => void;
-  refused: (audience: Audience | undefined, lang?: LocaleCode) => string | null;
+  refused: (audience: Audience | undefined, lang?: SeatLang) => string | null;
   seats: Seats;
   /** To holds the seating condition and this person cannot see seating: nobody is counted, named or sent to. */
   seatsLost: (audience: Audience | undefined) => boolean;
@@ -905,7 +905,7 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
   const [seats, setSeats] = useState(() => seatsOf(state));
   const view = useCallback(() => (shown.current ? VIEW : viewOf(state, bookOf(state))), [state]);
   const refused = useCallback(
-    (audience: Audience | undefined, lang?: LocaleCode) =>
+    (audience: Audience | undefined, lang?: SeatLang) =>
       shown.current ? null : refusedFirst(state, audience, bookOf(state).groups, lang),
     [state],
   );

@@ -813,10 +813,6 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
     })),
   },
   {
-    name: SEAT_GROUP,
-    states: SEAT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
-  },
-  {
     name: COUNT_GROUP,
     states: COUNT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -868,6 +864,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: SEAT_GROUP,
+    states: SEAT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 

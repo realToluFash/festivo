@@ -1,4 +1,4 @@
-import { type LocaleCode, narrowLocale } from '@soirely/domain';
+import { narrowLocale } from '@soirely/domain';
 import { useSearchParams } from 'react-router';
 
 import type { MessagesState } from './messages.ts';
@@ -63,7 +63,7 @@ export const FAMILY_SEATS: Saved = {
 };
 
 /** sc-216706's wording, final in all four. */
-export const SEAT_WORDS: Record<LocaleCode, { needsSeat: string; refused: string }> = {
+export const SEAT_WORDS = {
   en: {
     needsSeat: 'Has someone without a seat in their party',
     refused: 'You need access to seating to use this condition. Choose another audience.',
@@ -81,13 +81,20 @@ export const SEAT_WORDS: Record<LocaleCode, { needsSeat: string; refused: string
     needsSeat: 'Tem alguém sem lugar no mesmo convite',
     refused: 'Para usar esta condição, precisa de acesso à secção Mesas. Escolha outro público.',
   },
-};
+} as const;
+
+export type SeatLang = keyof typeof SEAT_WORDS;
+
+function isSeatLang(lang: string): lang is SeatLang {
+  return lang in SEAT_WORDS;
+}
 
 /** The condition and its refusal in the language `?locale=` names, English otherwise, so each can be checked wrapping in the picker. */
-export function useSeatWords(): { lang: LocaleCode; needsSeat: string; refused: string } {
+export function useSeatWords(): { lang: SeatLang; needsSeat: string; refused: string } {
   const [params] = useSearchParams();
   const asked = params.get('locale');
-  const lang = asked == null ? 'en' : narrowLocale(asked);
+  const narrowed = asked == null ? 'en' : narrowLocale(asked);
+  const lang = isSeatLang(narrowed) ? narrowed : 'en';
 
   return { lang, ...SEAT_WORDS[lang] };
 }
