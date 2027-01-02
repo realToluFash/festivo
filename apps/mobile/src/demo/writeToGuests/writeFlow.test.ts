@@ -577,7 +577,7 @@ describe('a message to guests who still owe a meal choice (sc-216614)', () => {
         one.name === 'Kwame Mensah' ? { ...one, mealPending: false } : one,
       ),
     };
-    let gone = chosen;
+    let gone: Flow = chosen;
     for (let second = 0; second < 10; second += 1) gone = reduce(gone, { do: 'tick' });
 
     expect(confirmed.messages[0]?.people).toBe(7);
