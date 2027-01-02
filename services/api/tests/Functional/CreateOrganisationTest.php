@@ -197,18 +197,26 @@ final class CreateOrganisationTest extends ApiTestCase
         self::assertCount(1, $this->listed(), 'nothing was created');
     }
 
-    #[Test]
-    public function nigeriaFoundsOnFreeBilledInUsd(): void
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function billingCurrencies(): iterable
     {
-        $this->signedIn('lagos@example.com');
+        yield 'Nigeria' => ['Ìrè Events', 'NG', 'Africa/Lagos', 'USD'];
+        yield 'Poland' => ['Warsaw Events', 'PL', 'Europe/Warsaw', 'EUR'];
+    }
 
-        $body = $this->create(['name' => 'Ìrè Events', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+    #[Test]
+    #[DataProvider('billingCurrencies')]
+    public function aNewOrganisationStartsOnFreeBilledInItsCountrysBillingCurrency(string $name, string $countryCode, string $timezone, string $currency): void
+    {
+        $this->signedIn('planner@example.com');
+
+        $body = $this->create(['name' => $name, 'countryCode' => $countryCode, 'timezone' => $timezone]);
 
         self::assertResponseStatusCodeSame(201);
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['organisation'])['id'];
         $subscription = self::service(SubscriptionRepository::class)->findCurrentOf(Uuid::fromString($id));
         self::assertSame(
-            ['NG', 'USD', Plan::Free],
+            [$countryCode, $currency, Plan::Free],
             [$subscription->getBillingAccount()->getCountryCode(), $subscription->getBillingAccount()->getCurrency(), $subscription->getPlan()],
         );
     }

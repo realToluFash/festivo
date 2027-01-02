@@ -42,6 +42,36 @@ final class CountryTableTest extends TestCase
         self::assertSame($sold, $table->of($countryCode)->sold);
     }
 
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function billingTerms(): iterable
+    {
+        yield 'Czechia' => ['CZ', 'EUR', true];
+        yield 'Denmark' => ['DK', 'EUR', true];
+        yield 'Hungary' => ['HU', 'EUR', true];
+        yield 'Poland' => ['PL', 'EUR', true];
+        yield 'Romania' => ['RO', 'EUR', true];
+        yield 'Sweden' => ['SE', 'EUR', true];
+        yield 'Norway' => ['NO', 'EUR', true];
+        yield 'Iceland' => ['IS', 'EUR', true];
+        yield 'Liechtenstein' => ['LI', 'EUR', true];
+        yield 'Germany' => ['DE', 'EUR', true];
+        yield 'the United Kingdom' => ['GB', 'GBP', true];
+        yield 'the United States' => ['US', 'USD', false];
+        yield 'Brazil, no row' => ['BR', 'USD', false];
+        yield 'North Korea, where plans are not sold' => ['KP', 'USD', false];
+    }
+
+    #[Test]
+    #[DataProvider('billingTerms')]
+    public function theShippedTableSetsCurrencyAndTaxIdEligibility(string $countryCode, string $currency, bool $taxIdOffered): void
+    {
+        $table = new CountryTable(\dirname(__DIR__, 4) . '/config/billing/countries.yaml');
+        $terms = $table->of($countryCode);
+
+        self::assertSame($currency, $terms->currency);
+        self::assertSame($taxIdOffered, $terms->taxIdOffered);
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function forbiddenTierCountries(): iterable
     {
