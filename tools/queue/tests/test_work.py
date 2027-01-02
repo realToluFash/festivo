@@ -561,7 +561,7 @@ class Queue(unittest.TestCase):
         for state, woken in (("Backlog", ["bm", "pm"]), ("To Do", ["pm"]),
                              ("Needs Design", ["ux"]), ("Failed Code Review", ["dev2"]),
                              ("Design Review", ["uxr"]), ("Design Failed", ["ux"]),
-                             ("Design Passed", ["ux"]), ("Demo Review", ["uxr"]),
+                             ("Design Passed", ["ux"]), ("Demo Review", ["demo"]),
                              ("Demo Failed", ["ux"]), ("Demo Passed", []),
                              ("Failed QA", ["dev2"]), ("In Progress", ["dev2"])):
             items = work.queue_items([story(state=state, labels=["dev2"])])
@@ -1405,6 +1405,51 @@ class OpsPullRequests(unittest.TestCase):
         self.assertFalse(work.ops_pr(own, self.ops()))
         self.assertFalse(work.side_pr(own, self.ops()))
         self.assertEqual(kinds(work.developer_items([own], [self.ops()])), ["to-review"])
+
+
+class OwnerDraws(unittest.TestCase):
+    """The epics whose design goes to the owner: nothing on them wakes ux."""
+    GUEST_APP = roles.OWNER_DRAWS[0]
+
+    def ux(self, epic, prs=(), **kw):
+        found = work.derive([dict(story(1, **kw), epic_id=epic)], list(prs), last_runs={"ux": 1},
+                            last_sweeps={"ux": 1}, now=2)
+        return [i["kind"] for i in found if "ux" in i["roles"]]
+
+    def demo(self, **kw):
+        return dict(pr(7, 1, **kw), branch="ux/sc-1-x")
+
+    def test_a_story_or_a_comment_there_wakes_ux_for_nothing(self):
+        asked = [comment(1, "[ux] (from pm)\nPlease draw the empty state.")]
+        for state in ("Needs Design", "Design Passed", "In Demo", roles.WAITING):
+            self.assertIn("inbox", self.ux(30, state=state, comments=asked))
+            for epic in roles.OWNER_DRAWS:
+                self.assertEqual(self.ux(epic, state=state, comments=asked), [])
+
+    def test_the_uplift_is_ux_s_again(self):
+        uplift = 190493
+        asked = [comment(1, "[ux] (from pm)\nPlease draw the empty state.")]
+        self.assertIn("inbox", self.ux(uplift, state=roles.WAITING, comments=asked))
+        self.assertIn("story", self.ux(uplift, state="Needs Design"))
+        red = [self.demo(checks="red")]
+        self.assertEqual(self.ux(uplift, red, state=roles.WAITING), ["checks-red"])
+
+    def test_another_role_still_hears_its_comments_there(self):
+        asked = [comment(1, "[ux] [pm] (from qa)\nWhich is right?")]
+        found = work.derive([dict(story(1, comments=asked), epic_id=self.GUEST_APP)], [])
+        self.assertEqual([i["roles"] for i in found if i["kind"] == "inbox"], [["pm"]])
+
+    def test_a_red_demo_there_is_its_own_session_s_and_a_passed_one_still_merges(self):
+        red = [self.demo(checks="red")]
+        self.assertEqual(self.ux(30, red, state=roles.WAITING), ["checks-red"])
+        self.assertEqual(self.ux(self.GUEST_APP, red, state=roles.WAITING), [])
+        passed = [self.demo(lead=[verdict("pass", HEAD[:7])])]
+        self.assertEqual(self.ux(self.GUEST_APP, passed, state=roles.WAITING), ["merge"])
+
+    def test_a_stranded_demo_there_waits_on_the_owner(self):
+        red = self.demo(checks="red")
+        self.assertEqual(work.waits_on(dict(story(1), epic_id=self.GUEST_APP), red)[0], "owner")
+        self.assertEqual(work.waits_on(dict(story(1), epic_id=30), red)[0], "ux")
 
 
 class DemoOnlyStories(unittest.TestCase):

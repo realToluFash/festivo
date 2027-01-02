@@ -4,6 +4,7 @@ import {
   type HomeEvent,
   LAST_DAY_DUE,
   LAST_DAY_LIVE,
+  LEAD_ENDS,
   LONG_CUE,
   MANY_DUE,
   ONE_LATER,
@@ -92,6 +93,7 @@ export const STATES = {
   twoLiveOffline: from('2026-11-05T18:12:00Z', TWO_LIVE, { asOf: '2026-11-05T18:07:00Z' }),
   threeLive: from('2026-11-05T18:12:00Z', THREE_LIVE),
   otherEnding: from('2026-11-05T20:59:40Z', TWO_LIVE),
+  leadEnding: from('2026-11-05T20:59:40Z', LEAD_ENDS),
   nextTomorrow: from('2026-11-05T23:40:00Z', WEDDING_NIGHT),
 } satisfies Record<string, Start>;
 

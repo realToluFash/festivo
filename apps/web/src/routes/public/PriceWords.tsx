@@ -62,6 +62,26 @@ export function BarWritten({
   );
 }
 
+/** A price over the forms it could have taken, which keep their room unseen: the tallest sets the height, so the rows below hold still (sc-219436). */
+export function PriceRoom({
+  rooms,
+  children,
+}: {
+  rooms: readonly ReactNode[];
+  children: ReactNode;
+}) {
+  return (
+    <div className="pr-either">
+      <div className="pr-form">{children}</div>
+      {rooms.map((room, i) => (
+        <div key={i} className="pr-form pr-form-room" aria-hidden="true">
+          {room}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** What new contracts pay after the offer: each price on its own line, so its width moves no other word. */
 export function OfferAfter({
   sentence,

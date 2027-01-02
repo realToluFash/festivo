@@ -28,6 +28,7 @@ import {
 } from './automaticMessages.ts';
 import { CreditsRowMark } from './CreditsBanners.tsx';
 import { BellRow } from './MessagesBellRow.tsx';
+import { NotLoaded } from './MessagesNotLoaded.tsx';
 import '../../../components/GeneralParts.css';
 import './automaticMessages.css';
 
@@ -154,12 +155,7 @@ export function AutomaticCard({
           </h2>
         </BellRow>
         <section className="am-card" aria-labelledby="am-auto">
-          <div className="mg-empty" role="alert">
-            <p>{t('eventMessages.loadFailed')}</p>
-            <button type="button" className="desk-text" onClick={onAgain}>
-              {t('eventMessages.tryAgain')}
-            </button>
-          </div>
+          <NotLoaded focus="automatic-again" onAgain={onAgain} />
         </section>
       </div>
     );

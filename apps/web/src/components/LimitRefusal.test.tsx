@@ -65,7 +65,7 @@ const COMPARISON: PlanComparison = {
       listPricePublished: false,
       price: null,
       basePrice: null,
-      limits: { liveEvents: null, peoplePerEvent: null, teamSeats: null, ...AMOUNTS },
+      limits: { liveEvents: null, peoplePerEvent: 10_000, teamSeats: null, ...AMOUNTS },
       features: [],
       changes: {
         eventsOver: null,
@@ -404,7 +404,11 @@ describe('a plan limit’s Change plan (sc-100169)', () => {
   });
 
   it.each([
-    ['guestAdded', {}, 'Enterprise has no limit on people per event.'],
+    [
+      'guestAdded',
+      { lift: { plan: 'enterprise', allowed: 10_000 } },
+      'Enterprise allows 10,000 people per event.',
+    ],
     [
       'makeLive',
       {
@@ -455,10 +459,10 @@ describe('a plan limit’s Ask an owner (sc-100169)', () => {
     signedIn(NOBODY_ELSE);
     const sent = answering([() => json({ owners: 1 })]);
     render(
-      <Page at="guestImport" members={{ adding: 7, lift: { plan: 'solo', allowed: null } }} />,
+      <Page at="guestImport" members={{ adding: 7, lift: { plan: 'solo', allowed: 10_000 } }} />,
     );
 
-    expect(screen.getByText('Solo has no limit on people per event.')).toBeTruthy();
+    expect(screen.getByText('Solo allows 10,000 people per event.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
     await screen.findByText('The owner has been sent the link to Compare plans.');
     expect(asked(sent)[0]?.body).toBe(

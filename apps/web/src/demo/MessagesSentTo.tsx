@@ -10,6 +10,7 @@ import {
   REPLY_BY_SEEN,
   SENT_TO_MESSAGES,
   TW,
+  matchedNobody,
   resolvedCount,
   sentToHead,
 } from './messagesTo.ts';
@@ -41,7 +42,7 @@ export function SentToThread({ id }: { id: SentToId }) {
   const { inbox } = useInbox();
   const message = SENT_TO_MESSAGES[id];
   const count = resolvedCount(id);
-  const nobody = id === 'reminder';
+  const nobody = matchedNobody(id);
 
   return (
     <div className="mg-in">

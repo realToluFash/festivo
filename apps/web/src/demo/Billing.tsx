@@ -31,6 +31,7 @@ import { windowOf } from './cancelNow.ts';
 import { buyerOf, moveClockOf } from './comparePlans.ts';
 import { rowOf } from './countryRows.ts';
 import { legalLang } from './legal.ts';
+import { purchaseStartOf } from './outstandingPurchase.ts';
 import { buyerIn, providerRate } from './pricing.ts';
 import { countryOfCurrency } from './priceTier.ts';
 import { CardLedger, LedgerBones } from './Credits.tsx';
@@ -231,6 +232,33 @@ export function Billing() {
   const lang = langOf(params.get('lang'));
   const a = aStateOf(raw);
   const viewer = viewerOf(as);
+
+  const purchase = purchaseStartOf(params);
+  if (purchase != null)
+    return (
+      <Settings
+        open="billing"
+        billing={{
+          state: 'invoices-contract-ended',
+          lang,
+          change: changeStart(
+            purchase.justPaid ? 'buy_confirming' : 'compare',
+            params,
+            currency,
+            taxId,
+          ),
+          purchase,
+        }}
+      />
+    );
+
+  if (a === 'invoices-contract-ended')
+    return (
+      <Settings
+        open="billing"
+        billing={{ state: a, lang, change: changeStart('compare', params, currency, taxId) }}
+      />
+    );
 
   if (a != null) return <Settings open="billing" billing={{ state: a, lang }} />;
 

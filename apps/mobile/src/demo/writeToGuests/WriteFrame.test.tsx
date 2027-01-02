@@ -50,6 +50,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
 });
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: () => app.went.push('Events') },
   usePreventRemove: (held: boolean, onSwipe: typeof app.swipe) => {
     app.held = held;
@@ -81,10 +82,20 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
-vi.mock('../../components/useSystemBack.ts', () => ({
-  useSystemBack: (active: boolean, onBack: () => void) => {
-    if (active) app.back = onBack;
+vi.mock('../overviewStages/RootBack.tsx', () => ({
+  RootBack: ({ onBack }: { onBack: () => void }) => {
+    app.back = onBack;
+
+    return null;
   },
+}));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({
   useReadOut: (words: string | null) => app.said.push(words),
@@ -148,7 +159,7 @@ vi.mock('../OfflineBandBox.tsx', async () => {
     },
   };
 });
-vi.mock('../Measured.tsx', () => ({
+vi.mock('../../components/Measured.tsx', () => ({
   Measured: ({ children }: DrawnChildren) => <div data-testid="measured">{children}</div>,
 }));
 vi.mock('../overviewStages/AreaStrip.tsx', () => ({
@@ -285,6 +296,18 @@ it.each([
   for (const one of asked.slice(1)) one();
 
   expect(app.went).toEqual([to, to]);
+});
+
+it('closes what stands over a message before the message, and that before the event (sc-190507)', () => {
+  const message = { backToList: go('Messages'), closes: go('Messages') };
+  draw({ ...message, closesFirst: go('the sheet') }, 'phone');
+  act(app.back);
+  draw(message, 'phone');
+  act(app.back);
+  draw({}, 'phone');
+  act(app.back);
+
+  expect(app.went).toEqual(['the sheet', 'Messages', 'Events']);
 });
 
 it('stops iOS’s swipe back for the same question, which lets it leave later', () => {

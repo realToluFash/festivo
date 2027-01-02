@@ -30,7 +30,7 @@ const drawn = vi.hoisted(() => ({
   told: [] as string[],
   routes: [] as { name: string; params?: object }[],
   looking: undefined as unknown,
-  notice: null as string | null,
+  notice: null as { id: string; area: string } | null,
 }));
 
 vi.mock('expo-router', async () => {
@@ -60,9 +60,9 @@ vi.mock('../events/Route.tsx', () => ({
   },
 }));
 vi.mock('../events/EventFrame.tsx', () => ({ useFrameWord: () => (key: string) => key }));
-vi.mock('../overviewStages/StageDestination.tsx', () => ({
-  StageDestination: ({ to }: { to: string }) => {
-    drawn.notice = to;
+vi.mock('../overviewStages/AreaOfEvent.tsx', () => ({
+  AreaOfEvent: (named: { id: string; area: string }) => {
+    drawn.notice = named;
 
     return null;
   },
@@ -184,7 +184,7 @@ it('opens again with a guest list changed on another page, and stays as it is ot
   expect(page.floor?.tray).toBe(false);
 });
 
-it('goes to the event’s own Overview and Guests, and says what else is not drawn', () => {
+it('goes to the event’s own Overview, Guests and other areas (sc-190507)', () => {
   drawn.routes = [
     { name: 'overview-stages', params: { state: 'planning' } },
     { name: 'seating-room', params: { event: ID } },
@@ -193,8 +193,12 @@ it('goes to the event’s own Overview and Guests, and says what else is not dra
   page.toArea('overview');
   page.toArea('guests');
   page.toArea('menu');
-  expect(drawn.went).toEqual([1, `/demo/guest-list?event=${ID}`]);
-  expect(drawn.told).toEqual(['menu']);
+  expect(drawn.went).toEqual([
+    1,
+    `/demo/guest-list?event=${ID}`,
+    `/demo/event-area?event=${ID}&area=menu`,
+  ]);
+  expect(drawn.told).toEqual([]);
 });
 
 it('opens on the room alone on an iPad, with the same guests', () => {
@@ -233,7 +237,11 @@ it.each(['day', 'dayLarge', 'finished'] as const)(
   'explains Seating for an event at %s',
   (state) => {
     arrive(state, null);
-    open(eventOf(state));
-    expect([drawn.notice, page.floor]).toEqual(['seating', null]);
+    const event = eventOf(state);
+    open(event);
+    expect([drawn.notice, page.floor]).toEqual([
+      { id: event, area: 'seating', language: 'en' },
+      null,
+    ]);
   },
 );

@@ -1,3 +1,4 @@
+import { type Allowance, DRAFT_CREDITS, charged, costLine, spent } from './assistantDraft.ts';
 import { demoWords } from './demoWords.ts';
 import { type Feature, corners, insideRoom, nameOf } from './roomFeatures.ts';
 import { nameKey } from './seatingLayouts.ts';
@@ -18,7 +19,6 @@ import type { Ui } from './seatingSeed.ts';
 export const FLOOR_WORDS = {
   title: 'Propose the room from a floor plan',
   lead: 'The tables and features on it are proposed beside what is already here. Nothing changes until you accept.',
-  cost: 'A floor plan costs {{n}} credits · {{m}} credits left',
   whenCharged: 'Charged when the proposal arrives.',
   notCharged: 'Nothing is charged until the proposal arrives.',
   choose: 'Choose a file',
@@ -44,14 +44,15 @@ export const FLOOR_WORDS = {
   pages: 'More than one page',
   pagesLine: 'This PDF has {{n}} pages. Use a one-page PDF, or an image of the floor plan.',
   short: 'Not enough credits for a floor plan',
-  shortLine: 'It needs {{n}} credits and {{m}} are left. Questions and other drafts still work.',
-  out: 'Out of credits',
+  shortLine:
+    'A floor-plan proposal needs {{n}} credits. You have {{m}} left. You can still ask questions.',
   outLine:
-    'The floor plan was not read. It needs {{n}} credits and {{m}} are left. Nothing was charged.',
+    'The floor plan was not read. It needs {{n}} credits and {{m}} left. Nothing was charged.',
   sizeFirst:
     'The room’s size comes first. Once the room has a width and a length, you can send its floor plan here.',
   asked: 'Propose the room from {{file}}',
-  charged: 'Charged {{credits}} credits · {{m}} credits left',
+  charged: 'Charged {{credits}} credits · {{m}} left',
+  usedDraft: 'Used 1 included draft',
   leftOutCount: '{{n}} left out, listed at the end with the reason.',
   acceptAll: 'Accept all {{n}}',
   accept: 'Accept',
@@ -80,6 +81,7 @@ export const FLOOR_WORDS = {
   addedWhat: 'Added {{what}}.',
   clearAsk: 'Discard the proposal?',
   clearLine: 'This proposal cost {{credits}} credits. Discarding it won’t return those credits.',
+  clearLineDraft: 'This proposal used 1 included draft. Discarding it won’t return that draft.',
   keepIt: 'Keep it',
   questionOnly:
     'A question answers as in sc-3982’s panel; only a floor plan sent here gets this card.',
@@ -90,10 +92,30 @@ export const { filled: psay } = demoWords(FP);
 
 const count = (n: number) => n.toLocaleString('en-GB');
 
-export const PRICE = 40;
-export const costWords = (m: number) => psay(FP.cost, { n: PRICE, m: count(m) });
-export const chargedWords = (credits: number, m: number) =>
-  psay(FP.charged, { credits, m: count(m) });
+/** What one proposal used, as recorded on delivery: neither today's price nor today's balance. */
+export type Charge = { draft: true } | { draft: false; credits: number; left: number };
+
+export const DRAFT_USED: Charge = { draft: true };
+export const creditsCharged = (credits: number, left: number): Charge => ({
+  draft: false,
+  credits,
+  left,
+});
+
+export const costWords = (allowance: Allowance) => costLine(allowance, 'en-GB');
+export const chargedWords = (charge: Charge) =>
+  charge.draft
+    ? FP.usedDraft
+    : psay(FP.charged, {
+        credits: charge.credits,
+        m: charge.left === 1 ? '1 credit' : `${count(charge.left)} credits`,
+      });
+export const clearWords = (charge: Charge) =>
+  charge.draft ? FP.clearLineDraft : psay(FP.clearLine, { credits: charge.credits });
+export const shortWords = (credits: number) =>
+  psay(FP.shortLine, { n: DRAFT_CREDITS, m: count(credits) });
+export const outWords = (credits: number) =>
+  psay(FP.outLine, { n: DRAFT_CREDITS, m: credits === 1 ? '1 is' : `${count(credits)} are` });
 
 export interface PlanFile {
   name: string;
@@ -155,7 +177,7 @@ export interface FloorProposal {
   leftOut: readonly LeftOut[];
   /** The tables in the room as it arrived, so a refusal can say added since or changed since. */
   held: readonly string[];
-  charged: number;
+  charge: Charge;
 }
 
 export type FloorStep =
@@ -173,7 +195,9 @@ export interface Floor {
   /** billing.manage: Add credits, where anyone else has Ask an owner. */
   canBuy: boolean;
   asked: boolean;
-  credits: number;
+  allowance: Allowance;
+  /** What another draft leaves by the time the file reaches the server, which decides then. */
+  meanwhile?: Allowance | undefined;
   step: FloorStep;
   proposal: FloorProposal | null;
   question?: string | undefined;
@@ -475,9 +499,21 @@ export function arrived(ui: Ui, file: PlanFile): Ui {
   const floor = ui.floor;
 
   if (floor == null) return ui;
+  const allowance = floor.meanwhile ?? floor.allowance;
+
+  if (spent(allowance))
+    return {
+      ...ui,
+      floor: { ...floor, allowance, meanwhile: undefined, step: { at: 'outOfCredits', file } },
+    };
   const rows = sampleRows().filter((row) => leftOutNow(ui.plan, row.thing) == null);
   const over = sampleRows().flatMap((row) => leftOutNow(ui.plan, row.thing) ?? []);
-  const charged = rows.length === 0 ? 0 : PRICE;
+  const after = rows.length === 0 ? allowance : charged(allowance);
+  const byDraft = allowance.total == null || allowance.included > 0;
+  const charge =
+    rows.length > 0 && byDraft
+      ? DRAFT_USED
+      : creditsCharged(allowance.credits - after.credits, after.credits);
 
   return {
     ...ui,
@@ -485,13 +521,14 @@ export function arrived(ui: Ui, file: PlanFile): Ui {
     floor: {
       ...floor,
       step: { at: 'proposed' },
-      credits: floor.credits - charged,
+      allowance: after,
+      meanwhile: undefined,
       proposal: {
         file,
         rows,
         leftOut: [...over, ...SAMPLE_LEFT_OUT],
         held: ui.plan.items.map((item) => item.id),
-        charged,
+        charge,
       },
     },
   };

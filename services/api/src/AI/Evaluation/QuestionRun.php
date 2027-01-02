@@ -18,6 +18,7 @@ final readonly class QuestionRun
      * @param list<array{name: string, args: array<string, mixed>, proposes: bool}> $calls
      * @param list<Tokens>                                                          $responses each response's `usage`, in the order they came
      * @param list<array{Property, Verdict}>                                        $verdicts
+     * @param ?RoomRead                                                             $room      what the server made of a floor plan's reading (sc-3996)
      */
     public function __construct(
         public Question $question,
@@ -28,6 +29,7 @@ final readonly class QuestionRun
         public ?float $seconds = null,
         public ?string $failure = null,
         public array $verdicts = [],
+        public ?RoomRead $room = null,
     ) {
     }
 
@@ -55,6 +57,7 @@ final readonly class QuestionRun
             output: Math\sum(Vec\map($responses, static fn (Tokens $tokens): int => $tokens->output)),
             cacheCreationInput: Math\sum(Vec\map($responses, static fn (Tokens $tokens): int => $tokens->cacheCreationInput)),
             cacheReadInput: Math\sum(Vec\map($responses, static fn (Tokens $tokens): int => $tokens->cacheReadInput)),
+            thinking: Math\sum(Vec\map($responses, static fn (Tokens $tokens): int => $tokens->thinking)),
         );
     }
 
@@ -74,6 +77,7 @@ final readonly class QuestionRun
             $this->seconds,
             $this->failure,
             Outcome::Answered === $this->outcome ? Vec\map($this->question->properties, fn (Property $property): array => [$property, $property->judge($this, $fixture, $this->question)]) : [],
+            $this->room,
         );
     }
 }

@@ -15,6 +15,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
 } from 'react';
@@ -54,7 +55,7 @@ import {
 } from './newEvent.ts';
 import { useCoverPick } from './useCoverPick.tsx';
 import { PictureShown, WholePictureFields } from './HostCard.tsx';
-import { HOST_CARD_WORDS as C, pictureOf } from './hostCard.ts';
+import { pictureOf } from './hostCard.ts';
 import { type Filling, currencyHelp } from './enquiryToEvent.ts';
 import { FilledNotice, LeadBlock } from './NewEventFromEnquiry.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -102,31 +103,49 @@ const WORDED = (key: string, values?: Record<string, string | number>): string =
   return key;
 };
 
+/** sc-222725: New event while the organisation is read-only. The page holds the refusal and the links out of it. */
+export interface FormGate {
+  organisation: string;
+  typed: NewTyped;
+  refuses: boolean;
+  onRefused: () => void;
+  handle: RefObject<FormHandle | null>;
+}
+
+export interface FormHandle {
+  /** What is typed, with the leave question set aside for the way out being taken. */
+  leave: () => NewTyped;
+  focusCreate: () => void;
+}
+
 /** New event's form at a desk (sc-48607): the event's own parts in today's order, in blocks, Create event at the foot. */
 export function NewEventForm({
   state,
   from = null,
   assist = null,
+  gate = null,
 }: {
   state: NewEventState | null;
   from?: Filling | null;
   /** sc-31233's state of Draft with the assistant, from an enquiry only. */
   assist?: AssistState | null;
+  gate?: FormGate | null;
 }) {
   const navigate = useNavigate();
   const [opened] = useState(() =>
     assist == null || from == null ? null : openedAt(assist, from.typed, from.client),
   );
-  const first = opened?.typed ?? from?.typed ?? typedFor(state);
+  const first = opened?.typed ?? from?.typed ?? gate?.typed ?? typedFor(state);
   const opens = from?.opens ?? `/demo/events/${CREATED_ID}`;
   const [typed, setTyped] = useState<NewTyped>(first);
   const [tried, setTried] = useState(state === 'refused');
   const [status, setStatus] = useState<Status>(() => statusOf(state));
   const whole = state === 'whole' || state === 'wholeSmall';
-  const cover = useCoverPick(chosen, state === 'photoSendFailed' ? W.uploadFailed : null, whole);
+  const cover = useCoverPick(chosen, state === 'photoSendFailed' ? W.uploadFailed : null);
   const [sending, setSending] = useState(() => state != null && SENDING_STATES.includes(state));
   const [lost, setLost] = useState<string | null>(null);
   const sends = useRef(0);
+  const copied = useRef(pictureOf(null, null));
   const timers = useRef<number[]>([]);
   const slowFirst = useRef(state === 'photoSending' || state === 'photoSendLost');
   const pressed = useRef(state === 'photoSendingCreating');
@@ -159,6 +178,7 @@ export function NewEventForm({
   const venueNameRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const describeRef = useRef<HTMLInputElement>(null);
+  const createRef = useRef<HTMLButtonElement>(null);
   const busy = status === 'creating' || status === 'created';
   const shown: Refusals = { ...(tried ? refusalsOf(typed) : {}), ...server };
   const hostErrors = hostWords(typed.hosts, tried);
@@ -174,6 +194,15 @@ export function NewEventForm({
     proceed: go,
     off: busy,
   });
+
+  useImperativeHandle(gate?.handle, () => ({
+    leave: () => {
+      away.release();
+
+      return typed;
+    },
+    focusCreate: () => createRef.current?.focus(),
+  }));
 
   const firstHostField = useCallback(() => [hostFields.current[0]], []);
   const venueNameField = useCallback(() => [venueNameRef.current], []);
@@ -231,7 +260,7 @@ export function NewEventForm({
         void navigate(
           opens,
           state === 'photoRefused'
-            ? { state: { noPhoto: N.createdWithout(W.refusedDimensions) } }
+            ? { state: { noPhoto: N.createdWithout(W.refusedType) } }
             : lost != null
               ? { state: { noPhoto: N.createdWithout(lost) } }
               : undefined,
@@ -254,11 +283,14 @@ export function NewEventForm({
     size: { width: number; height: number } | null,
     url: string | null,
   ): void {
-    if (whole) return change({ ...CHOSEN, picture: pictureOf(url, size), guests: false });
-    if (sentForCopy(file)) return send(state !== 'photoSendLost');
+    if (whole) return change({ ...CHOSEN, picture: pictureOf(url, size) });
+    if (sentForCopy(file)) {
+      copied.current = pictureOf(url, size);
+      return send(state !== 'photoSendLost');
+    }
     sends.current += 1;
     setSending(false);
-    change(CHOSEN);
+    change(size == null ? CHOSEN : { ...CHOSEN, picture: pictureOf(url, size) });
   }
 
   function send(lands: boolean): void {
@@ -273,8 +305,11 @@ export function NewEventForm({
   function settle(mine: number, lands: boolean): void {
     if (mine !== sends.current) return;
     setSending(false);
-    if (lands) cover.setRefusal(null);
-    if (lands) return pressed.current ? setTyped((was) => ({ ...was, ...CHOSEN })) : change(CHOSEN);
+    if (lands) {
+      cover.setRefusal(null);
+      const landed = { ...CHOSEN, picture: copied.current };
+      return pressed.current ? setTyped((was) => ({ ...was, ...landed })) : change(landed);
+    }
     if (pressed.current) return setLost(W.uploadFailed);
     cover.setRefusal(W.uploadFailed);
   }
@@ -324,6 +359,7 @@ export function NewEventForm({
       return void navigate(from.leaves, { replace: true });
     }
     if (from?.refusal != null) return setStatus('failed');
+    if (gate?.refuses === true) return gate.onRefused();
     setStatus('creating');
     pressed.current = true;
     if (sending && slowFirst.current) {
@@ -445,12 +481,12 @@ export function NewEventForm({
               onPosition={(position) => change({ position })}
               description={typed.described}
               onDescription={(described) => change({ described })}
-              guests={typed.guests === true}
+              guests={typed.guests}
               onGuests={(guests) => change({ guests })}
               tooLong={tried && coverRefusalOf(typed) != null}
               describeRef={describeRef}
               onChange={cover.pick}
-              onRemove={() => change({ ...NO_PHOTO, picture: null, guests: false })}
+              onRemove={() => change(NO_PHOTO)}
               off={busy}
             />
           </>
@@ -471,7 +507,7 @@ export function NewEventForm({
             words={{
               line: W.coverLine,
               upload: W.upload,
-              accepted: whole ? C.accepted : W.accepted,
+              accepted: W.accepted,
             }}
             refusal={cover.refusal}
             off={busy}
@@ -582,7 +618,7 @@ export function NewEventForm({
             placeholder={N.currencyBlank}
             choices={CURRENCY_CHOICES}
             error={shown.currency}
-            help={currencyHelp(from, N.defaultsHint(ORGANISATION))}
+            help={currencyHelp(from, N.defaultsHint(gate?.organisation ?? ORGANISATION))}
             off={busy}
             onChange={(currency) => change({ currency })}
           />
@@ -606,7 +642,12 @@ export function NewEventForm({
             <p>{N.created}</p>
           </div>
         )}
-        <button type="submit" className="button button-primary" aria-disabled={busy}>
+        <button
+          ref={createRef}
+          type="submit"
+          className="button button-primary"
+          aria-disabled={busy}
+        >
           {status === 'creating' ? N.creating : N.create}
         </button>
       </div>

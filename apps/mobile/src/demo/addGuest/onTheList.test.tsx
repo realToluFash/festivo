@@ -137,9 +137,16 @@ vi.mock('../guestList/GuestListFrame.tsx', async () => {
   return {
     phoneFoot: () => 0,
     sideOf: () => 0,
-    GuestListFrame: ({ covered, children }: Pick<FrameProps, 'covered' | 'children'>) => {
+    GuestListFrame: ({
+      covered,
+      backToList,
+      closes,
+      children,
+    }: Pick<FrameProps, 'covered' | 'backToList' | 'closes' | 'children'>) => {
+      const close = backToList ?? closes;
       useSystemBack(!covered, () => {
-        page.toEvents += 1;
+        if (close == null) page.toEvents += 1;
+        else close();
       });
 
       return <Drawn>{children}</Drawn>;
@@ -151,6 +158,7 @@ vi.mock('../guestList/GuestListParts.tsx', async () => (await drawn()).LIST_PART
 vi.mock('../guestList/GuestListRead.tsx', () => ({ NotRead: () => null }));
 vi.mock('../guestList/GuestListPhone.tsx', () => ({ PhoneList: List }));
 vi.mock('../guestList/GuestListTable.tsx', () => ({ GuestTable: List }));
+vi.mock('../editGuest/EditGuest.tsx', () => ({ EditGuest: () => null }));
 vi.mock('../guestPage/GuestPage.tsx', () => ({ GuestPage: () => null }));
 vi.mock('../guestPage/GuestPageMenu.tsx', () => ({ BarDots: () => null, GuestMenu: () => null }));
 vi.mock('../guestPage/GuestPageRecord.tsx', () => ({

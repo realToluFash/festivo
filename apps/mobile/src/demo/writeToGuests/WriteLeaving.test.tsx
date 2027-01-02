@@ -14,6 +14,7 @@ import type { Act } from './writeFlow.ts';
 import { titleOr } from './writeLines.ts';
 import type { StateKey } from './writeStates.ts';
 import { speechIn } from './writeWords.ts';
+import { useFrameBack } from './backForTests.ts';
 
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
@@ -124,13 +125,17 @@ vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteFrame.tsx', () => ({
   useFoot: () => 0,
   useGutter: () => 0,
-  WriteFrame: ({ children, holds, ask, onArea }: ComponentProps<typeof WriteFrame>) => (
-    <div data-testid="frame" data-holds={String(holds)}>
-      <button data-testid="tab" onClick={() => ask?.(() => device.gone.push('Today'))} />
-      <button data-testid="guests" onClick={() => ask?.(() => onArea('guests'))} />
-      {children}
-    </div>
-  ),
+  WriteFrame: ({ children, holds, ask, onArea, ...ways }: ComponentProps<typeof WriteFrame>) => {
+    useFrameBack(ways);
+
+    return (
+      <div data-testid="frame" data-holds={String(holds)}>
+        <button data-testid="tab" onClick={() => ask?.(() => device.gone.push('Today'))} />
+        <button data-testid="guests" onClick={() => ask?.(() => onArea('guests'))} />
+        {children}
+      </div>
+    );
+  },
 }));
 vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => <div data-testid="guestsTab" /> }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));

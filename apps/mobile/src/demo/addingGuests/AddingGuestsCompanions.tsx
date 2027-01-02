@@ -1,5 +1,5 @@
 import { MOST_COMPANIONS } from '@soirely/domain';
-import { Fragment, useRef } from 'react';
+import { Fragment, type ReactNode, useRef } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import {
@@ -16,12 +16,12 @@ import {
   mayAddCompanion,
 } from '../addGuest/guestFormRules.ts';
 import { removedLine } from '../addGuest/guestFormWords.ts';
-import type { GuestForm } from '../addGuest/useGuestForm.ts';
+import type { FormFields } from '../addGuest/useGuestForm.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
 import { AllergyChip, GroupChip } from '../guestList/GuestListParts.tsx';
 import { Chevron, Hairline, Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
-import { FormHeading, PlainCard } from './AddingGuestsFormParts.tsx';
+import { FormHeading, PICKED_TEXT_SIZE, PlainCard } from './AddingGuestsFormParts.tsx';
 import { RemovedStrip } from './AddingGuestsRemoved.tsx';
 import { useSpeech } from './AddingGuestsSpeech.tsx';
 
@@ -31,9 +31,11 @@ const ADD = 'add';
 export function CompanionsCard({
   form,
   onFrom,
+  under,
 }: {
-  form: GuestForm;
+  form: FormFields;
   onFrom: (from: ViewInstance | null) => void;
+  under?: ReactNode;
 }) {
   const { t } = useSpeech();
   const { items, removed } = form.draft.companions;
@@ -85,6 +87,7 @@ export function CompanionsCard({
             </View>
           )}
         </View>
+        {under != null && <View style={styles.under}>{under}</View>}
       </PlainCard>
       {removed != null && (
         <RemovedStrip
@@ -157,7 +160,10 @@ function Companion({
         testID={testID}
       >
         <View style={styles.name}>
-          <Wording size={17} ink={words.named ? tokens.colorInk : tokens.colorInkSecondary}>
+          <Wording
+            size={PICKED_TEXT_SIZE}
+            ink={words.named ? tokens.colorInk : tokens.colorInkSecondary}
+          >
             {words.shown}
           </Wording>
           {!stacked && <NeedChips chips={chips} />}
@@ -238,4 +244,5 @@ const styles = StyleSheet.create({
   add: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
   most: { paddingVertical: 14 },
   strip: { marginTop: 8 },
+  under: { paddingBottom: 12 },
 });

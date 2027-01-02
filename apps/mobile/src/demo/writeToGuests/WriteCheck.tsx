@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShell } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
+import { KitMark, LOOK, Notice } from '../coverEditor/CoverEditorKit.tsx';
 import {
   AtFirstLine,
   Hairline,
@@ -16,6 +16,7 @@ import { useArrival } from '../layerHooks.ts';
 import { useHeldHeading } from './useHeldHeading.ts';
 import { EventLine } from './WriteEvent.tsx';
 import { type BodyHandle, LayerBody, Over } from './WriteLayer.tsx';
+import type { TextHandle } from '../../components/Text.tsx';
 import { Card, HelpLine, LinkButton, MessageMark, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { type Act, type Flow, checkFor, nameAlone, writtenTo } from './writeFlow.ts';
@@ -31,6 +32,11 @@ import {
 } from './writeLines.ts';
 import { type PageOnly, excludedFrom, namesShown } from './writeRules.ts';
 import { NAMED_FIRST } from './writeSample.ts';
+import { MessageWords } from './WriteWords.tsx';
+import { WAITS } from './WriteWhen.tsx';
+import { type Attempt, attemptLine, chosenLine, missedLine } from './scheduleAttempt.ts';
+import { moveFocus } from './moveFocus.ts';
+import { useAttemptSaid } from './useAttemptSaid.ts';
 import { story } from './writeWords.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -63,7 +69,13 @@ export function CheckSheet({
   const { t } = speech;
   const { layout, tell } = useShell();
   const { top, bottom } = useSafeAreaInsets();
-  const arrival = useArrival(covered);
+  const { attempt } = flow;
+  const missed = flow.missed?.passed ? null : flow.missed;
+  const waits = attempt?.state === 'waiting';
+  const [ledElsewhere] = useState(attempt != null || missed != null);
+  const arrival = useArrival(covered || ledElsewhere);
+  const time = useRef<TextHandle>(null);
+  const status = useRef<ViewInstance>(null);
   const body = useRef<BodyHandle>(null);
   const send = useRef<ViewInstance>(null);
   const later = useRef<ViewInstance>(null);
@@ -75,8 +87,9 @@ export function CheckSheet({
   const stacked = useStacked();
   const least = Math.max(bottom, FOOT);
   const edge = phone ? 10.5 : upright ? 19.5 : 24;
+  const over = attempt == null ? edge : 0;
   const fit = useHeldHeading(!stacked, {
-    under: edge + HELD_FOOT + 1,
+    under: over + HELD_FOOT + 1,
     clear: upright ? 0 : bottom,
   });
   const foot = !phone ? (upright ? 28 : 24) : scrolls ? least : bottom + FOOT;
@@ -116,17 +129,31 @@ export function CheckSheet({
         accessibilityRole="header"
         style={styles.heading}
       >
-        {story(t, 'cannotUndo', { count: check.people })}
+        {attempt == null
+          ? story(t, 'cannotUndo', { count: check.people })
+          : t('briefing.checkTitle')}
       </Words>
     </View>
   );
 
+  const led = useRef(false);
+  const showFocused = (view: ViewInstance | null) => {
+    if (!led.current) body.current?.show(view);
+  };
+  useAttemptSaid({ attempt, missed }, { time, status, later }, (view) => {
+    led.current = true;
+    moveFocus(view);
+    led.current = false;
+    body.current?.toEnd();
+  });
+
+  const ends = flow.refused || missed != null || attempt != null;
   useEffect(() => {
-    if (!flow.refused) return undefined;
+    if (!ends) return undefined;
     const wait = setTimeout(() => body.current?.toEnd(), 80);
 
     return () => clearTimeout(wait);
-  }, [flow.refused]);
+  }, [ends, attempt?.state, attempt?.tries, missed]);
 
   return (
     <Over
@@ -135,14 +162,26 @@ export function CheckSheet({
       covered={covered}
       onClose={close}
       head={
-        fit.held && (
-          <>
-            <View style={[styles.side, { paddingTop: edge }, scrolls && styles.held]}>
-              {heading}
-            </View>
-            {scrolls && <Hairline />}
-          </>
-        )
+        <>
+          {attempt != null && (
+            <LinkButton
+              label={t('outsideEvent.backTo', { name: t('eventNav.messages') })}
+              size={17}
+              weight="regular"
+              onPress={close}
+              style={[styles.back, !phone && styles.backBeside]}
+              testID="demo.write.check.back"
+            />
+          )}
+          {fit.held && (
+            <>
+              <View style={[styles.side, { paddingTop: over }, scrolls && styles.held]}>
+                {heading}
+              </View>
+              {scrolls && <Hairline />}
+            </>
+          )}
+        </>
       }
       testID="demo.write.check"
     >
@@ -151,7 +190,7 @@ export function CheckSheet({
         hugs
         foot={foot}
         shows
-        startsAtEnd={startsAtEnd}
+        startsAtEnd={startsAtEnd || attempt != null || missed != null}
         onMore={setMore}
         onSized={(room, content) => {
           const now = content - foot + least > room;
@@ -160,26 +199,32 @@ export function CheckSheet({
         }}
         testID="demo.write.check.body"
       >
-        <View style={[styles.side, !fit.held && { paddingTop: edge }]}>
+        <View style={[styles.side, !fit.held && { paddingTop: over }]}>
           {!fit.held && heading}
-          <Words
-            size={15}
-            line={1.45}
-            ink={INK2}
-            accessible
-            style={[
-              styles.explains,
-              paid && styles.explainsPaid,
-              scrolls && fit.held && styles.explainsUnder,
-            ]}
-          >
-            {at == null
-              ? explanation(speech, channels, check, one != null)
-              : t('eventMessages.goesNowInstead', {
-                  date: laterDate(speech, at),
-                  time: laterTime(speech, at),
-                })}
-          </Words>
+          {attempt != null ? (
+            <View style={styles.bubble}>
+              <MessageWords wire={written.wire} />
+            </View>
+          ) : (
+            <Words
+              size={15}
+              line={1.45}
+              ink={INK2}
+              accessible
+              style={[
+                styles.explains,
+                paid && styles.explainsPaid,
+                scrolls && fit.held && styles.explainsUnder,
+              ]}
+            >
+              {at == null
+                ? explanation(speech, channels, check, one != null)
+                : t('eventMessages.goesNowInstead', {
+                    date: laterDate(speech, at),
+                    time: laterTime(speech, at),
+                  })}
+            </Words>
+          )}
           {rows.length > 0 && (
             <Card style={[styles.card, paid && styles.cardPaid]}>
               {rows.map((row) => (
@@ -202,13 +247,13 @@ export function CheckSheet({
               </Words>
             </Card>
           )}
-          {(credits.credits != null || credits.email != null) && (
+          {attempt == null && (credits.credits != null || credits.email != null) && (
             <View style={[styles.helps, paid && styles.helpsPaid]}>
               {credits.credits != null && <HelpLine glyph="coin" words={credits.credits} />}
               {credits.email != null && <HelpLine glyph="email" words={credits.email} />}
             </View>
           )}
-          {credits.waits != null && (
+          {attempt == null && credits.waits != null && (
             <>
               <View style={styles.waits}>
                 <Notice kind="heed" words={credits.waits} testID="demo.write.check.waits" />
@@ -244,45 +289,75 @@ export function CheckSheet({
               )}
             </>
           )}
-          <View style={[styles.actions, paid && styles.actionsPaid]}>
-            <WideButton
-              ref={send}
-              onFocus={() => body.current?.show(send.current)}
-              label={story(t, 'sendTo', { count: check.people })}
-              kind="main"
-              tall
-              onPress={() => act({ do: 'confirm', at: sentAt, without: null })}
-              testID="demo.write.check.send"
-            />
-            <View style={[styles.pair, stacked && styles.pairStacked]}>
-              {at == null && (
-                <WideButton
-                  ref={later}
-                  onFocus={() => body.current?.show(later.current)}
-                  label={t('eventMessages.later')}
-                  kind="tint"
-                  shares={!stacked}
-                  onPress={() => act({ do: 'sheet', sheet: 'when' })}
-                  testID="demo.write.check.later"
-                />
-              )}
+          {attempt != null && <Chosen ref={time} attempt={attempt} />}
+          {attempt != null && !waits ? (
+            <View style={styles.actions}>
               <WideButton
-                ref={changes}
-                onFocus={() => body.current?.show(changes.current)}
-                label={change}
-                kind="tint"
-                shares={!stacked}
-                onPress={close}
-                testID="demo.write.check.change"
+                ref={status}
+                onFocus={() => showFocused(status.current)}
+                label={t('eventMessages.checkStatus')}
+                kind="main"
+                tall
+                dim={attempt.state === 'looking' ? WAITS : undefined}
+                busy={attempt.state === 'looking'}
+                onPress={() => act({ do: 'checkStatus' })}
+                testID="demo.write.check.status"
               />
             </View>
-          </View>
+          ) : (
+            <View style={[styles.actions, paid && styles.actionsPaid]}>
+              <WideButton
+                ref={send}
+                onFocus={() => body.current?.show(send.current)}
+                label={story(t, 'sendTo', { count: check.people })}
+                kind="main"
+                tall
+                dim={waits ? WAITS : undefined}
+                onPress={() => act({ do: 'confirm', at: sentAt, without: null })}
+                testID="demo.write.check.send"
+              />
+              <View style={[styles.pair, stacked && styles.pairStacked]}>
+                {at == null && (
+                  <WideButton
+                    ref={later}
+                    onFocus={() => showFocused(later.current)}
+                    label={t('eventMessages.later')}
+                    kind="tint"
+                    shares={!stacked}
+                    dim={waits ? WAITS : undefined}
+                    onPress={() => act({ do: 'sheet', sheet: 'when' })}
+                    testID="demo.write.check.later"
+                  />
+                )}
+                <WideButton
+                  ref={changes}
+                  onFocus={() => body.current?.show(changes.current)}
+                  label={change}
+                  kind="tint"
+                  shares={!stacked}
+                  dim={waits ? WAITS : undefined}
+                  onPress={close}
+                  testID="demo.write.check.change"
+                />
+              </View>
+            </View>
+          )}
           {flow.refused && (
             <View style={styles.refused}>
               <Notice
                 kind="fail"
                 words={t('eventMessages.sendOffline')}
                 testID="demo.write.check.refused"
+              />
+            </View>
+          )}
+          {missed != null && (
+            <View style={styles.refused}>
+              <Notice
+                kind="fail"
+                words={missedLine(speech, missed)}
+                quiet
+                testID="demo.write.check.missed"
               />
             </View>
           )}
@@ -295,6 +370,54 @@ export function CheckSheet({
         </View>
       )}
     </Over>
+  );
+}
+
+/** The time asked for, and under it what is known of the schedule. */
+function Chosen({ ref, attempt }: { ref: Ref<TextHandle>; attempt: Attempt }) {
+  const speech = useSpeech();
+  const mark = useMarkSize(17);
+  const line = attemptLine(speech.t, attempt);
+  const at = chosenLine(speech, attempt.goesAt);
+
+  return (
+    <View style={styles.chosen}>
+      <View style={styles.chosenLine}>
+        <AtFirstLine on words={15} line={1.4} mark={mark}>
+          <KitMark name="calendar" size={mark} ink={INK2} weight={2} />
+        </AtFirstLine>
+        <Words
+          ref={ref}
+          size={15}
+          line={1.4}
+          weight="bold"
+          figures
+          accessible
+          accessibilityLabel={at.said}
+          style={styles.grow}
+          testID="demo.write.check.chosen"
+        >
+          {at.shown}
+        </Words>
+      </View>
+      {line != null && (
+        <View style={styles.chosenLine}>
+          <AtFirstLine on words={15} line={1.4} mark={mark}>
+            <KitMark name="clock" size={mark} ink={INK2} weight={2} />
+          </AtFirstLine>
+          <Words
+            size={15}
+            line={1.4}
+            weight="semibold"
+            accessible
+            style={styles.grow}
+            testID="demo.write.check.unsure"
+          >
+            {line}
+          </Words>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -356,6 +479,8 @@ function Row({ row, names }: { row: CheckRow; names: readonly PageOnly[] }) {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   side: { paddingHorizontal: 20 },
+  back: { marginHorizontal: 20 },
+  backBeside: { marginTop: 8 },
   event: { marginBottom: 3 },
   heading: { marginTop: 3 },
   held: { paddingBottom: HELD_FOOT },
@@ -390,6 +515,22 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 10 },
   pairStacked: { flexDirection: 'column' },
   refused: { marginTop: 12 },
+  bubble: {
+    alignSelf: 'flex-end',
+    maxWidth: '92%',
+    marginTop: 12,
+    marginBottom: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#D0D0DA',
+    borderRadius: 18,
+    borderBottomRightRadius: 5,
+    backgroundColor: tokens.colorCard,
+  },
+  chosen: { gap: 8, marginTop: 16, paddingHorizontal: 4 },
+  chosenLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   more: { position: 'absolute', left: 0, right: 0, bottom: 0, height: FADE },
   fade: { ...StyleSheet.absoluteFill, backgroundImage: LOOK.foot },
   shade: {

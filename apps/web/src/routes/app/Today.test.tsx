@@ -388,6 +388,8 @@ describe('Needs you on Today (sc-61015)', () => {
   ];
 
   it('leads with the heading and its count, the rows a list, and the cover counts them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-03T09:00:00+01:00'));
     signedIn(membership({ id: 'org_1' }));
     serving(events());
     open();

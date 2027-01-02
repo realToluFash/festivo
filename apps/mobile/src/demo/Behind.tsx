@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import {
   type BlurEvent,
   type FocusEvent,
@@ -17,12 +17,29 @@ import { hiddenBehind } from './layerHooks.ts';
 
 const NO_HEADER = { hidden: true } as const;
 
-/** What a layer stands over. Android's keyboard focus takes no notice of what is hidden from a screen reader, and only a screen with another over it gives it up, so an empty one stands over this while it is covered. */
+interface InBrowser {
+  ownerDocument: { activeElement: InBrowser | null };
+  contains: (one: InBrowser | null) => boolean;
+  focus: (how: { preventScroll: boolean }) => void;
+  toggleAttribute: (name: 'inert', on: boolean) => void;
+}
+
+/** What a layer stands over. A keyboard's focus takes no notice of what is hidden from a screen reader. Android's gives up only a screen with another over it, so an empty one stands over this while it is covered; a browser's gives up what is inert. */
 export function Behind({ covered, children, ...rest }: ViewProps & { covered: boolean }) {
   const watched = useFocusBack(covered);
+  const own = useRef<ViewInstance>(null);
+  const opener = useRef<InBrowser | null>(null);
+  useLayoutEffect(() => {
+    const page = own.current as unknown as InBrowser | null;
+    if (Platform.OS !== 'web' || page == null) return;
+    const { activeElement } = page.ownerDocument;
+    if (covered) opener.current = page.contains(activeElement) ? activeElement : null;
+    page.toggleAttribute('inert', covered);
+    if (!covered) opener.current?.focus({ preventScroll: true });
+  }, [covered]);
   if (Platform.OS !== 'android') {
     return (
-      <View {...rest} {...hiddenBehind(covered)}>
+      <View ref={own} {...rest} {...hiddenBehind(covered)}>
         {children}
       </View>
     );

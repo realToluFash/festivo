@@ -703,7 +703,7 @@ final class RegisterTest extends ApiTestCase
 
         return Json\typed(
             (string) $this->client->getResponse()->getContent(),
-            \Psl\Type\dict(\Psl\Type\string(), \Psl\Type\mixed()),
+            Type\dict(Type\string(), Type\mixed()),
         );
     }
 }

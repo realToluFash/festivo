@@ -11,11 +11,13 @@ import {
 import { Field, FieldError, TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useShell } from '../../components/settingsShell.ts';
+import { useShellLayout } from '../../components/settingsShell.ts';
 import { Row } from '../../components/Summary.tsx';
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { Shown, TypedBox } from '../requiredFields/RequiredParts.tsx';
 import {
   ACCESS,
   ALLERGENS,
@@ -45,6 +47,8 @@ import {
 } from './GuestNeeds.ts';
 import { type GroupNeedsStart, shownProblem } from './GuestNeedsStart.ts';
 import { W } from './GuestsWords.ts';
+import { otherBoxPadding } from './otherBox.ts';
+import { useFollowTyping } from './useFollowTyping.ts';
 import { useOtherCursor } from './useOtherCursor.ts';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
@@ -117,7 +121,7 @@ export function GroupField({
 
 /** The picker's frame, as sc-3785's overlays: a bottom sheet on phone, a centred dialog on tablet portrait, docked at the right edge in landscape. */
 export function GroupLayer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const layout = useShell().layout;
+  const layout = useShellLayout();
 
   return (
     <View
@@ -333,6 +337,8 @@ export function NeedsChips({ needs, testID }: { needs: Needs; testID: string }) 
   );
 }
 
+type ShownView = (view: ViewInstance | null) => void;
+
 export type NeedsRefs = Record<NeedsField, RefObject<TextInputInstance | null>>;
 
 export function NeedsSection({
@@ -342,7 +348,9 @@ export function NeedsSection({
   open,
   onToggle,
   lines,
+  marks = { note: W.optional },
   refs,
+  shown,
   testID,
 }: {
   title: string;
@@ -351,12 +359,25 @@ export function NeedsSection({
   open: boolean;
   onToggle: () => void;
   lines: Partial<Record<NeedsField, string>>;
+  /** The word beside a ticked Other's own field, and beside the Private note. */
+  marks?: { other?: string | undefined; note?: string | undefined };
   refs?: NeedsRefs;
+  /** Takes each field's whole view, label to error, for the refusal that brings it into sight. */
+  shown?: (field: NeedsField) => ShownView;
   testID: string;
 }) {
-  const wide = useShell().layout === 'landscape';
+  const wide = useShellLayout() === 'landscape';
   const head = needsHeadLine(needs);
   const recorded = needsChips(needs).length > 0;
+  const follow = useFollowTyping();
+  const typeIn = (next: Needs) => {
+    follow.typed();
+    onChange(next);
+  };
+  const tick = (next: Needs) => {
+    follow.ticked();
+    onChange(next);
+  };
 
   return (
     <View style={styles.needs} testID={testID}>
@@ -391,7 +412,10 @@ export function NeedsSection({
           </Text>
         ))}
       {open && (
-        <View style={styles.groups}>
+        <View
+          style={styles.groups}
+          onLayout={(event) => follow.laidOut(event.nativeEvent.layout.y)}
+        >
           <NeedsGroup
             title={NW.allergies}
             hint={NW.allergiesHint}
@@ -400,15 +424,17 @@ export function NeedsSection({
             nameOf={NW.allergen}
             ticked={needs.allergies}
             onTick={(code: Allergen) =>
-              onChange({ ...needs, allergies: toggled(needs.allergies, code) })
+              tick({ ...needs, allergies: toggled(needs.allergies, code) })
             }
             other={{
               label: NW.whichAllergy,
               value: needs.otherAllergy,
-              onChange: (otherAllergy) => onChange({ ...needs, otherAllergy }),
+              onChange: (otherAllergy) => typeIn({ ...needs, otherAllergy }),
               error: lines.otherAllergy ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherAllergy}
+            otherShown={shown?.('otherAllergy')}
             wide={wide}
             testID={`${testID}.allergies`}
           />
@@ -418,14 +444,16 @@ export function NeedsSection({
             codes={DIETS}
             nameOf={NW.dietName}
             ticked={needs.diet}
-            onTick={(code: Diet) => onChange({ ...needs, diet: toggled(needs.diet, code) })}
+            onTick={(code: Diet) => tick({ ...needs, diet: toggled(needs.diet, code) })}
             other={{
               label: NW.whichDiet,
               value: needs.otherDiet,
-              onChange: (otherDiet) => onChange({ ...needs, otherDiet }),
+              onChange: (otherDiet) => typeIn({ ...needs, otherDiet }),
               error: lines.otherDiet ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherDiet}
+            otherShown={shown?.('otherDiet')}
             wide={wide}
             testID={`${testID}.diet`}
           />
@@ -435,40 +463,46 @@ export function NeedsSection({
             codes={ACCESS}
             nameOf={NW.accessName}
             ticked={needs.access}
-            onTick={(code: Access) => onChange({ ...needs, access: toggled(needs.access, code) })}
+            onTick={(code: Access) => tick({ ...needs, access: toggled(needs.access, code) })}
             other={{
               label: NW.whatElse,
               value: needs.otherAccess,
-              onChange: (otherAccess) => onChange({ ...needs, otherAccess }),
+              onChange: (otherAccess) => typeIn({ ...needs, otherAccess }),
               error: lines.otherAccess ?? null,
+              pill: marks.other,
             }}
             otherRef={refs?.otherAccess}
+            otherShown={shown?.('otherAccess')}
             wide={wide}
             testID={`${testID}.access`}
           />
-          <View style={styles.tight}>
-            <Field
-              label={NW.privateNote}
-              pill={W.optional}
-              error={lines.note ?? null}
-              help={NW.noteHint}
-            >
-              <TextField
-                ref={refs?.note}
-                value={needs.note}
-                wrong={lines.note != null}
-                multiline
-                style={styles.note}
-                onChangeText={(note) => onChange({ ...needs, note })}
-                accessibilityLabel={NW.privateNote}
-                aria-invalid={lines.note != null}
-                testID={`${testID}.note`}
-              />
-            </Field>
-            <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
-              {NW.noteCount(lengthOf(needs.note))}
-            </Text>
-          </View>
+          <Shown shown={shown?.('note')}>
+            <View style={styles.tight}>
+              <Field
+                label={NW.privateNote}
+                pill={marks.note}
+                error={lines.note ?? null}
+                help={NW.noteHint}
+              >
+                <TypedBox>
+                  <TextField
+                    ref={refs?.note}
+                    value={needs.note}
+                    wrong={lines.note != null}
+                    multiline
+                    style={styles.note}
+                    onChangeText={(note) => typeIn({ ...needs, note })}
+                    accessibilityLabel={NW.privateNote}
+                    aria-invalid={lines.note != null}
+                    testID={`${testID}.note`}
+                  />
+                </TypedBox>
+              </Field>
+              <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
+                {NW.noteCount(lengthOf(needs.note))}
+              </Text>
+            </View>
+          </Shown>
         </View>
       )}
     </View>
@@ -485,6 +519,7 @@ function NeedsGroup<T extends string>({
   onTick,
   other,
   otherRef,
+  otherShown,
   wide,
   testID,
 }: {
@@ -500,8 +535,10 @@ function NeedsGroup<T extends string>({
     value: string;
     onChange: (value: string) => void;
     error: string | null;
+    pill: string | undefined;
   };
   otherRef: RefObject<TextInputInstance | null> | undefined;
+  otherShown: ShownView | undefined;
   wide: boolean;
   testID: string;
 }) {
@@ -509,6 +546,8 @@ function NeedsGroup<T extends string>({
   const ownField = useRef<TextInputInstance>(null);
   const field = otherRef ?? ownField;
   const tick = useOtherCursor(otherOn, field, onTick);
+  const { fontScale } = useWindowDimensions();
+  const [typing, setTyping] = useState(false);
 
   return (
     <View style={styles.group}>
@@ -541,17 +580,24 @@ function NeedsGroup<T extends string>({
         ))}
       </View>
       {otherOn && (
-        <Field label={other.label} error={other.error}>
-          <TextField
-            ref={field}
-            value={other.value}
-            wrong={other.error != null}
-            onChangeText={other.onChange}
-            accessibilityLabel={other.label}
-            aria-invalid={other.error != null}
-            testID={`${testID}.other`}
-          />
-        </Field>
+        <Shown shown={otherShown}>
+          <Field label={other.label} pill={other.pill} error={other.error}>
+            <TypedBox>
+              <TextField
+                ref={field}
+                value={other.value}
+                wrong={other.error != null}
+                style={otherBoxPadding(fontScale, typing)}
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
+                onChangeText={other.onChange}
+                accessibilityLabel={other.label}
+                aria-invalid={other.error != null}
+                testID={`${testID}.other`}
+              />
+            </TypedBox>
+          </Field>
+        </Shown>
       )}
     </View>
   );

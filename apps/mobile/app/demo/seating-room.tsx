@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import { useLanguageUnder } from '../../src/demo/overviewStages/useBehind.ts';
 import { SeatingRoomScreen } from '../../src/demo/seatingRoom/SeatingRoomScreen.tsx';
-import { languageOf } from '../../src/demo/seatingRoom/seatingRoomWords.ts';
 
 export default function DemoSeatingRoom() {
   const { state, event, words, n } = useLocalSearchParams<{
@@ -11,7 +11,7 @@ export default function DemoSeatingRoom() {
     n?: string;
   }>();
   const key = typeof state === 'string' ? state : undefined;
-  const language = languageOf(typeof words === 'string' ? words : undefined);
+  const language = useLanguageUnder(typeof words === 'string' ? words : undefined);
 
   return (
     <SeatingRoomScreen

@@ -28,7 +28,13 @@ import { TurningMark } from '../../components/Summary.tsx';
 import { Text, type TextHandle, type TextProps } from '../../components/Text.tsx';
 import { useWholeWords, WholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { AtFirstLine, Words, useStacked, useTextScale } from '../overviewStages/StageMarks.tsx';
+import {
+  AtFirstLine,
+  Mark,
+  Words,
+  useStacked,
+  useTextScale,
+} from '../overviewStages/StageMarks.tsx';
 import { JEWELS, type Jewel } from '../overviewStages/overviewStagesTokens.ts';
 import { Pressable } from '../pressedRow.tsx';
 import { WholeLine, Wording } from '../WholeLine.tsx';
@@ -81,7 +87,7 @@ const DRAWN = {
   again: ['m15 14 5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'],
 } as const;
 
-export type KitGlyph = GlyphName | keyof typeof DRAWN | 'door';
+export type KitGlyph = GlyphName | keyof typeof DRAWN | 'door' | 'missed';
 
 export function KitMark({
   name,
@@ -95,6 +101,7 @@ export function KitMark({
   weight?: number;
 }) {
   if (name === 'door') return <DoorGlyph side={size} ink={ink} />;
+  if (name === 'missed') return <Mark {...{ name, size, ink, weight }} />;
   if (!(name in DRAWN))
     return <Glyph name={name as GlyphName} size={size} ink={ink} weight={weight} />;
 
@@ -317,6 +324,7 @@ export function Notice({
   actions,
   wordsRef,
   answer,
+  refusal,
   quiet = false,
   whole = false,
   leads = false,
@@ -344,6 +352,8 @@ export function Notice({
   wordsRef?: Ref<ViewInstance> | undefined;
   /** What a press set for this notice to answer: a screen reader's focus goes to the words, which focus reads, in place of reading them out. */
   answer?: unknown;
+  /** The refused press it is read out for: a new one reads it out again, even in the same words. */
+  refusal?: unknown;
   /** Already heard, and only drawn again: it is not read out and takes no focus. */
   quiet?: boolean;
   /** At the largest text its words step down rather than break inside one. */
@@ -369,7 +379,10 @@ export function Notice({
   const said = [title == null ? heard : `${title}. ${heard}`, further]
     .filter((part) => part != null)
     .join(' ');
-  useReadOut(answer === undefined && !quiet ? said : null, { interrupts: kind === 'fail' });
+  useReadOut(answer === undefined && !quiet ? said : null, {
+    interrupts: kind === 'fail',
+    answer: refusal,
+  });
   const { shown, read } = useFocusOnAnswer<TextHandle>(quiet ? undefined : answer, readRef);
 
   const mark = (

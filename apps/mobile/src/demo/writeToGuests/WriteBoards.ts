@@ -138,6 +138,79 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Not sent yet, a long word first',
     'A screen reader hears that it is a long word (not drawn)',
   ],
+  'schedule-lost': [
+    'Schedule, and the reply is lost',
+    'Press Schedule: for eight seconds it waits, then the check offers Check status',
+  ],
+  'schedule-waiting': [
+    'Schedule waiting for its reply',
+    'It waits for good; Back or Now shows the check with the time and Send off',
+  ],
+  'schedule-waiting-check': [
+    'The check while Schedule waits',
+    'The chosen time, with Send, Later and Change it off; it waits for good',
+  ],
+  'schedule-unsure': [
+    'Not known if it was scheduled',
+    'Check status cannot tell, and is offered again; the second finds it scheduled',
+  ],
+  'schedule-unsure-paid': [
+    'Not known, all three channels',
+    'The longest of these checks, with no credits lines',
+  ],
+  'schedule-unsure-sent': ['Not known, and it went', 'Check status opens the message, sent'],
+  'schedule-unsure-cancelled': [
+    'Not known, and it was cancelled',
+    'Check status opens the message, with who cancelled it',
+  ],
+  'schedule-unsure-nobody': [
+    'Not known, and nobody matched',
+    'Check status opens the message, which sent nothing',
+  ],
+  'schedule-unsure-too-late': [
+    'Not known, and it was too late',
+    'Check status opens the message, not sent',
+  ],
+  'schedule-unsure-finished': [
+    'Not known, and the event finished',
+    'Check status opens the message, cancelled by Soirely',
+  ],
+  'schedule-unsure-refused': [
+    'Not known, and it was refused',
+    'Check status brings Send and Later back; Later opens on the same time',
+  ],
+  'schedule-unsure-refused-past': [
+    'Refused, and its time is now too soon',
+    'After Check status, Later opens on the time with both boxes and the rule in red',
+  ],
+  'schedule-offline': [
+    'Schedule with no connection',
+    'Press Schedule: the check says it was not scheduled; Later and Schedule try again',
+  ],
+  'schedule-no-access': [
+    'Not known, and access is gone',
+    'Check status opens the refusal, with nothing of the message',
+  ],
+  'schedule-reopened': [
+    'Messages, a schedule not known',
+    'The app was closed and opened; its row opens the check, which cannot tell yet',
+  ],
+  'schedule-reopened-waiting': [
+    'Messages, closed while Schedule waited',
+    'The same row; Check status finds it scheduled, and nothing is scheduled again',
+  ],
+  'schedule-reopened-still': [
+    'Messages, a check that could not tell',
+    'The row says it still cannot be confirmed',
+  ],
+  'schedule-reopened-two': [
+    'Messages, with another begun',
+    'Two rows, each by its own title or opening words',
+  ],
+  'schedule-reopened-no-access': [
+    'Messages, and access is gone',
+    'The refusal, with no row and nothing of the message',
+  ],
   'walk-in': [
     'An event with a walk-in',
     'Counted in the totals, with no page to write to (not drawn)',

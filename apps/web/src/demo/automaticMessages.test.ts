@@ -73,7 +73,7 @@ describe('Automatic messages (sc-3974)', () => {
     );
   });
 
-  it('skips a date already passed when the event is published, and keeps the next one ahead', () => {
+  it('skips a date already passed when the event goes live, and keeps the next one ahead', () => {
     const late = publish(seed('publishLate'));
     expect(planned(late.plan).some((p) => p.day === '2026-12-04')).toBe(false);
     expect(rowOf(late, 'reminders').next).toBe(
@@ -142,11 +142,9 @@ describe('Automatic messages (sc-3974)', () => {
     );
   });
 
-  it('keeps both off while a draft, with one line for both, and switches both on at publish', () => {
+  it('keeps both off while a draft, with one line for both, and switches both on as it goes live', () => {
     const draft = seed('draft');
-    expect(draftLine(draft)).toBe(
-      'These are off while the event is a draft, and turn on when you publish it.',
-    );
+    expect(draftLine(draft)).toBe('On when the event goes live.');
     expect(press(draft, 'reminders')).toBe(draft);
     const made = publish(draft);
     expect(draftLine(made)).toBeNull();
@@ -206,9 +204,7 @@ describe('The Automatic messages row in Messages (sc-3974, #107681)', () => {
   });
 
   it('reads the card’s draft line while the event is a draft', () => {
-    expect(entryLine(seed('draft'))).toBe(
-      'These are off while the event is a draft, and turn on when you publish it.',
-    );
+    expect(entryLine(seed('draft'))).toBe('On when the event goes live.');
   });
 
   it('reads Off for a message that cannot go yet', () => {

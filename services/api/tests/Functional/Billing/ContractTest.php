@@ -1816,6 +1816,24 @@ final class ContractTest extends ApiTestCase
     }
 
     #[Test]
+    public function anEndedContractsOrganisationSaysWhetherPlansAreSoldToWhoeverReadsBilling(): void
+    {
+        $this->freeAndReadOnly();
+        $owners = $this->organisationJson('/api/orgs');
+        self::assertNotNull($owners['overdueInvoice']);
+        self::assertSame(false, Type\shape(['invoiced' => Type\bool()], true)->coerce($owners['subscription'])['invoiced']);
+        self::assertTrue($owners['plansSold']);
+
+        $member = $this->member('ana@ire.events', SeededRole::Member);
+        $this->as($member, 'GET', '/api/orgs');
+        self::assertNull($this->organisationJson()['plansSold'], 'only billing.read is sent it');
+
+        $this->subscription()->getBillingAccount()->setCountryCode('CU');
+        self::em()->flush();
+        self::assertFalse($this->organisationJson('/api/orgs')['plansSold']);
+    }
+
+    #[Test]
     public function onlyThePlansOwnPaymentEndsReadOnly(): void
     {
         $this->freeAndReadOnly();

@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { OfflineBandMeasure } from './OfflineScrollHold.tsx';
 import { RetryFocus, useRetryFocus } from './RetryFocus.tsx';
+import { UnderTabsProvider } from './underTabs.ts';
 
 const native = vi.hoisted(() => ({
   view: null as unknown,
@@ -13,6 +15,9 @@ const native = vi.hoisted(() => ({
 vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles },
   findNodeHandle: () => 7,
+}));
+vi.mock('./OfflineScrollHold.tsx', async () => ({
+  OfflineBandMeasure: (await import('react')).createContext<{ inset?: number } | null>(null),
 }));
 vi.mock('../../modules/screen-reader-focus/index.ts', () => ({
   get RetryFocusView() {
@@ -97,5 +102,21 @@ describe("a retry keeps an Android keyboard's place (sc-223664)", () => {
 
     wrapped(1);
     expect(native.props).toMatchObject({ asked: 1, pending: false, style: { minHeight: 1 } });
+  });
+
+  it('tells the native view what covers the page’s ends, so the focus it keeps in sight clears them (sc-225158)', () => {
+    wrapped(1);
+    expect(native.props).toMatchObject({ topInset: 0, bottomInset: 0 });
+
+    renderToStaticMarkup(
+      <OfflineBandMeasure.Provider value={{ expected: true, drawn: true, inset: 44 }}>
+        <UnderTabsProvider value={83}>
+          <RetryFocus asked={1} pending retryId="retry" cardId="card" rowPrefix="opens.">
+            dates
+          </RetryFocus>
+        </UnderTabsProvider>
+      </OfflineBandMeasure.Provider>,
+    );
+    expect(native.props).toMatchObject({ topInset: 44, bottomInset: 83 });
   });
 });

@@ -205,8 +205,14 @@ function heldAnswer() {
   return { answer, release: (response: Response) => release(response) };
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('The event’s Schedule (sc-3893)', () => {
@@ -3257,15 +3263,16 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-fit', phone)).toContain('--roGrip: var(--sizeHit)');
   });
 
-  const between = mediaBlock('(40rem < width <= 720px)', SCHEDULE_CSS);
+  const between = mediaBlock('(40rem < width <= 1022px)', SCHEDULE_CSS);
+  const capped = mediaBlock('(40rem < width <= 720px)', SCHEDULE_CSS);
 
   it('wraps a pill or an owner’s word only past the room Starts and Move leave at their narrowest', () => {
     expect(cssRule('.ro-fit', between)).toMatch(
       /--roLineCap: [^;]*var\(--roStartsLeast\)[^;]*var\(--roHandleLeast\)/u,
     );
-    expect(cssRule('.ro-fit .ro-pill', between)).toContain('width: max-content');
-    expect(cssRule('.ro-fit .ro-pill', between)).toContain('max-width: var(--roLineCap)');
-    expect(cssRule('.ro-fit .ro-word', between)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-pill', capped)).toContain('width: max-content');
+    expect(cssRule('.ro-fit .ro-pill', capped)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', capped)).toContain('max-width: var(--roLineCap)');
   });
 
   it('lets a pill into part of the last cell’s empty padding, so wider text keeps its line', () => {
@@ -3337,6 +3344,12 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
     expect(cssRule('.ro-table tr.is-lit td:first-child', SCHEDULE_CSS)).toContain('inset 3px 0 0');
   });
 
+  it('keeps Move’s focus ring within the 3px beside it, up to 41rem (sc-223248)', () => {
+    const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
+    const ring = cssRule('.ro-fit:has(.ro-course):has(.ro-grip) .ro-grip', tight);
+    expect(ring).toMatch(/--deskRing:\s*0 0 0 2px var\(--colorAccent\),\s*0 0 0 3px /u);
+  });
+
   it('leaves a card with a course and no Move as it was, up to 41rem', () => {
     const tight = mediaBlock('(40rem < width <= 41rem)', SCHEDULE_CSS);
     const cards = tight.match(/\.ro-fit[^\s{]*/gu) ?? [];
@@ -3345,13 +3358,130 @@ describe('Long rows inside the card from 641 to 720 px (sc-220062)', () => {
   });
 });
 
-describe('The running day’s trail and switch at 320 px (sc-220063)', () => {
+describe('Long rows inside the card from 721 to 1022 px (sc-221811)', () => {
+  const wide = mediaBlock('(720px < width <= 1022px)', SCHEDULE_CSS);
+  const at = wide.indexOf('@container (width < 35rem)');
+  const columns = wide.slice(0, at);
+  const folded = wide.slice(at);
+
+  it('shares what the other columns leave between a course and an owner, never more', () => {
+    const share = (rule: string) =>
+      Number(/var\(--roShared\) \* ([\d.]+)/u.exec(cssRule(rule, columns))?.[1]);
+    expect(share('.ro-table') + share('.ro-table .ro-owner')).toBeCloseTo(1);
+    expect(cssRule('.ro-table', columns)).toMatch(
+      /--roShared: calc\(100cqw - var\(--roHandle\) - var\(--roStarts\) - 72px\)/u,
+    );
+  });
+
+  it.each([
+    ['.ro-fit', '64px'],
+    ['.ro-fit:has(.is-long)', '78px'],
+    ['.ro-fit:has(.is-next-day)', '93px'],
+    ['.ro-fit:has(.is-next-day.is-long)', '122px'],
+  ])('counts Starts at its widest in %s', (rule, starts) => {
+    expect(cssRule(rule, columns)).toContain(`--roStarts: ${starts}`);
+  });
+
+  it('folds a card under 35rem as at 720 px, by the card’s width', () => {
+    expect(at).toBeGreaterThan(-1);
+    expect(cssRule('.ro-table .ro-wide', folded)).toContain('display: none');
+    expect(cssRule('.ro-table .ro-starts', folded)).toContain('width: 72px');
+    expect(cssRule('.ro-under', folded)).toContain('display: block');
+    expect(cssRule('.ro-fit .ro-pill', folded)).toContain('max-width: var(--roLineCap)');
+    expect(cssRule('.ro-fit .ro-word', folded)).toContain('max-width: var(--roLineCap)');
+  });
+});
+
+describe('A course beside Move and a start after midnight from 1023 to 1100 px (sc-224581, sc-228235)', () => {
+  const HELD = '.ro-fit:has(.is-next-day):has(.ro-grip) .ro-course';
+  const DINNER = item('it_dinner', 'Dinner', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    course: { id: 'c_main', name: 'Plat principal : filet de bœuf et purée de patates douces' },
+  });
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SCHEDULE_CSS))).toContain(
+      'max-width: min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['for an editor', [DINNER, LATE], OWNER_PERMISSIONS, 1],
+    ['not for a viewer, who has no Move', [DINNER, LATE], ['events.read', 'run_of_show.read'], 0],
+    ['not with no start after midnight', [DINNER, DRINKS], OWNER_PERMISSIONS, 0],
+  ])('reaches the course %s', async (_, items, permissions, held) => {
+    await onSchedule(
+      { 'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(items) }) },
+      permissions,
+    );
+
+    await screen.findByRole('table', { name: 'Main' });
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
+describe('A course beside the night’s status words from 1023 to 1100 px (sc-224983)', () => {
+  const HELD = '.ro-fit:has(.ro-mark) .ro-course';
+  const DINNER = item('it_dinner', 'Dinner', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    course: { id: 'c_main', name: 'Prato principal: filé ao molho de pimenta com purê e farofa' },
+  });
+  const STARTED = { ...DRINKS, startedAt: '2030-11-15T18:00:00+00:00' };
+  const ENDED = { ...STARTED, endedAt: '2030-11-15T20:00:00+00:00' };
+
+  it('ends the course sooner in that range', () => {
+    expect(cssRule(HELD, mediaBlock('(1022px < width <= 1100px)', SCHEDULE_CSS))).toContain(
+      'max-width: min(18rem, calc(100cqw - 25rem))',
+    );
+  });
+
+  it.each([
+    ['beside a running item', [STARTED, DINNER], 1],
+    ['beside a done item', [ENDED, DINNER], 1],
+    ['on a skipped item', [DRINKS, { ...DINNER, skipped: true }], 1],
+    ['not with nothing started', [DRINKS, DINNER], 0],
+  ])('reaches the course %s', async (_, items, held) => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(items) }),
+    });
+
+    await screen.findByRole('table', { name: 'Main' });
+    expect(document.querySelectorAll('.ro-course')).toHaveLength(1);
+    expect(document.querySelectorAll(HELD)).toHaveLength(held);
+  });
+});
+
+describe('The running day’s trail and switch up to 60rem (sc-220063, sc-223248)', () => {
   it('stands the switch under the trail, at the left edge and its own width', () => {
     const phone = mediaBlock('(width <= 40rem)', SCHEDULE_CSS);
-    const row = '.ro .ev-crumb-row:has(.nt-switch)';
+    const beside = mediaBlock('(width <= 60rem)', SCHEDULE_CSS);
+    const row = '.ro:not(.nt) .ev-crumb-row:has(.nt-switch)';
     expect(cssRule('.ro .ev-crumb ol', phone)).toContain('flex-wrap: wrap');
-    expect(cssRule(row, phone)).toContain('flex-wrap: wrap');
-    expect(cssRule(`${row} .ev-crumb`, phone)).toContain('flex: 1 0 100%');
-    expect(cssRule('.ro .ev-crumb-row .nt-switch', phone)).toContain('margin-inline-start: 0');
+    expect(cssRule(row, beside)).toContain('flex-wrap: wrap');
+    expect(cssRule(`${row} .ev-crumb`, beside)).toContain('flex: 1 0 100%');
+    expect(cssRule('.ro:not(.nt) .ev-crumb-row .nt-switch', beside)).toContain(
+      'margin-inline-start: 0',
+    );
+  });
+
+  it('leaves the Run of show’s header, which is .ro too, to its own rules (sc-223248)', () => {
+    const beside = mediaBlock('(width <= 60rem)', SCHEDULE_CSS);
+    const rows = beside.match(/\.ro\S* \.ev-crumb-row/gu) ?? [];
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toContain(':not(.nt)');
+  });
+
+  it('scrolls a wide table inside its card, where the keyboard reaches it (sc-223248)', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, PHOTOS]) }),
+    });
+    for (const name of ['Main', 'Garden']) {
+      const table = await screen.findByRole('table', { name });
+      const frame = screen.getByRole('group', { name });
+      expect(frame.tabIndex).toBe(0);
+      expect(table.parentElement).toBe(frame);
+    }
+    const frame = cssRule('.ro-fit', SCHEDULE_CSS);
+    expect(frame).toContain('overflow-x: auto');
+    expect(frame).toContain('position: relative');
   });
 });

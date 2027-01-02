@@ -20,6 +20,7 @@ export const AUTO_STATES = [
   'nextNone',
   'nextOne',
   'loading',
+  'notLoaded',
   'confirmReminders',
   'confirmRemindersOne',
   'confirmBefore',
@@ -55,14 +56,15 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
   alreadyGoneRecovery:
     'The day’s Before you come has gone by email; a Try SMS instead text waits for quiet hours: Turn off counts it',
   beforeNobody: 'Nobody coming it can reach: next to nobody, and it turns off at once',
-  draft: 'A draft: both off, one line says why, and publishing switches them on',
-  publishLate: 'Published 4 days before replies close: the 7-day reminder is skipped',
+  draft: 'A draft: both off, one line says when they turn on, and Make live switches them on',
+  publishLate: 'Made live 4 days before replies close: the 7-day reminder is skipped',
   oneOff: 'Reminders to answer switched off',
   noReplyBy: 'No reply-by date: Not sure yet guests are asked 14 days before the event',
   unavailable: 'No reply-by or picks-close date, 9 days to go: Reminders to answer is unavailable',
   nextNone: 'Everyone has replied: the next one goes to nobody',
   nextOne: 'One guest still owes a reply',
   loading: 'Loading',
+  notLoaded: 'The card did not load: Try again centred under the error (sc-223494)',
   confirmReminders: 'Turning off Reminders to answer, many waiting',
   confirmRemindersOne: 'Turning off Reminders to answer, one waiting',
   confirmBefore: 'Turning off Before you come, many waiting (9 it can reach by email)',
@@ -141,6 +143,7 @@ export type AutoState = {
   /** sc-1363's saved ask still due, which goes on its own date with Reminders to answer off: the WhatsApp switch stays so the host can withdraw it. */
   savedAsk?: { day: string; guest: number };
   loading: boolean;
+  notLoaded?: boolean;
   confirm: AutoKey | null;
   said: string;
   /** Before you come's texts and WhatsApps from Who it reached still waiting (sc-172092): Turn off counts and cancels them, never charged. */
@@ -161,7 +164,7 @@ export const AW = {
   allMessages: 'All messages',
   allMessagesLine: 'Every message sent for this event, newest first.',
   heading: 'Automatic messages',
-  draft: 'These are off while the event is a draft, and turn on when you publish it.',
+  draft: 'On when the event goes live.',
   footer:
     'Automatic messages follow how each guest was invited. SMS and WhatsApp are used only when enabled for that message. Email can be used as a fallback. See who each message reached in All messages.',
   reminders: 'Reminders to answer',
@@ -170,8 +173,9 @@ export const AW = {
     'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 3 days before replies close.',
   remindersWhenNoDate:
     'To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 14 days before the event.',
+  beforeWho: 'For guests who are coming',
   beforeWhen:
-    'To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.',
+    'The scheduled send is the day before the event at 10:00, in the event’s time zone. If a guest confirms after that send and before the event starts, they get an email when they confirm if they can receive one, even on the day of the event. If they can also receive a text through the paid option, it can go between 09:00 and 20:00 in their time zone, as soon as credits cover it. If it cannot go before the event starts, it expires.',
   limit: 'At most one a day and four per event to each guest.',
   time: 'Sent at {time}, the event’s time.',
   unavailable: 'Set a reply-by date to use this.',
@@ -815,7 +819,8 @@ export type RowView = {
   name: string;
   when: string;
   limit: string | null;
-  time: string;
+  who: string | null;
+  time: string | null;
   live: boolean;
   shownOn: boolean;
   next: string | null;
@@ -843,7 +848,8 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
           ? AW.remindersWhenNoDate
           : AW.remindersWhen,
     limit: key === 'reminders' ? AW.limit : null,
-    time: fill(AW.time, { time: SEND_TIME }),
+    who: key === 'before' ? AW.beforeWho : null,
+    time: key === 'before' ? null : fill(AW.time, { time: SEND_TIME }),
     live: plan.published && !gone,
     shownOn,
     next: shownOn ? nextLine(plan, key, key === 'before' && s.paid) : null,
@@ -1016,7 +1022,7 @@ export function confirmWords(s: AutoState): { title: string; body: string } | nu
   };
 }
 
-/** Publishing the event: both switches turn on, and only dates still ahead are planned. Demo only; the event's own Make live publishes it. */
+/** The event goes live: both switches turn on, and only dates still ahead are planned. Demo only; the event's own Make live does it. */
 export function publish(s: AutoState): AutoState {
   return {
     ...s,
@@ -1193,6 +1199,8 @@ export function seed(name: AutoStateName): AutoState {
       };
     case 'loading':
       return { ...base, loading: true };
+    case 'notLoaded':
+      return { ...base, notLoaded: true };
     case 'confirmReminders':
       return { ...base, confirm: 'reminders' };
     case 'confirmRemindersOne': {

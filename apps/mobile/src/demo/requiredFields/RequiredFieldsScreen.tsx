@@ -1,3 +1,4 @@
+import { type Href, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,11 +10,12 @@ import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
 import { AddGuestRequired } from './AddGuestRequired.tsx';
 import { NewEventRequired } from './NewEventRequired.tsx';
+import { ADD_GUEST_LINK, NEW_EVENT_LINK } from './RequiredFieldsBoards.ts';
 import { EventField } from '../../components/EventField.tsx';
 import { Field } from '../../components/Field.tsx';
 import { REQUIRED_WORD, type RequiredForm, type RequiredState } from './requiredFieldsRules.ts';
 
-/** sc-190500: the page New event and Add guest open from, so each form opens as it does in the app, a sheet on an iPad. */
+/** sc-190500: the page the uplift's New event and Add guest open from. A link with a form in it opens sc-190501's older one over it. */
 export function RequiredFieldsScreen({
   form,
   state,
@@ -23,14 +25,9 @@ export function RequiredFieldsScreen({
 }) {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<RequiredForm | null>(form);
-  const [opened, setOpened] = useState(0);
+  const router = useRouter();
   const newEvent = useRef<ViewInstance>(null);
   const addGuest = useRef<ViewInstance>(null);
-  const shown = opened === 0 ? state : 'start';
-  const openForm = (which: RequiredForm) => {
-    setOpened(opened + 1);
-    setOpen(which);
-  };
 
   return (
     <View style={styles.screen}>
@@ -46,8 +43,9 @@ export function RequiredFieldsScreen({
             Required fields
           </Text>
           <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-            A field the form’s rules need now says Required where Optional used to sit: after the
-            label on New event, in the pill on Add guest. Optional fields carry nothing.
+            A field the form’s rules need says Required beside its label. Optional fields carry
+            nothing. Pressing the form’s button with any of them empty says how many are missing,
+            and which, at the top.
           </Text>
           <View style={styles.sample}>
             <EventField label="Event name" optional={REQUIRED_WORD}>
@@ -62,37 +60,33 @@ export function RequiredFieldsScreen({
             ref={newEvent}
             label="New event"
             kind="secondary"
-            onPress={() => openForm('newEvent')}
+            onPress={() => router.push(NEW_EVENT_LINK as Href)}
             testID="required.open.newEvent"
           />
           <Pill
             ref={addGuest}
             label="Add guest"
             kind="secondary"
-            onPress={() => openForm('addGuest')}
+            onPress={() => router.push(ADD_GUEST_LINK as Href)}
             testID="required.open.addGuest"
           />
           <DemoOnly title="Demo only">
             <Text size={14} weight="medium" style={styles.lines}>
-              Date and time boxes take the sample 13 Mar 2027, 14:00 to 23:00 in place of the
-              picker. Cover photo and Group are drawn and not wired. Nothing is sent: Create event
-              and Add guest stay on the form. Add guest answers as the server would, and refuses a
-              Mobile number of the right length that does not start 07.
+              Nothing is sent. New event opens the Overview of the event it made, and Add guest puts
+              the guest on its list.
             </Text>
           </DemoOnly>
         </View>
       </ScrollView>
       <NewEventRequired
-        key={`newEvent-${opened}`}
         open={open === 'newEvent'}
-        start={shown}
+        start={state}
         opener={newEvent}
         onClose={() => setOpen(null)}
       />
       <AddGuestRequired
-        key={`addGuest-${opened}`}
         open={open === 'addGuest'}
-        start={shown}
+        start={state}
         opener={addGuest}
         onClose={() => setOpen(null)}
       />

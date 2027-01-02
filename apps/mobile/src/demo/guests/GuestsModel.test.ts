@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { TO_FIGURES } from '../messages/MessagesSample.ts';
 import { CEILING } from '../limitReached/limitRules.ts';
 import { SAMPLE_GUESTS } from '../events/GuestCounts.ts';
+import { NO_NEEDS } from './GuestNeeds.ts';
 import {
   changesSince,
   lastLooked,
@@ -34,6 +35,7 @@ import {
   pickedCount,
   cardWords,
   companionsAfterEdit,
+  companionNeedsChanged,
   companionsChanged,
   namedBlanks,
   placeholderOf,
@@ -843,7 +845,7 @@ describe('From contacts and the plan limit (sc-7579, sc-3930)', () => {
     const plan = planRoom(PLAN_SAMPLES.pasted.listed, rows.length + places);
     expect(plan).toEqual({ after: 104, room: -4, over: true });
     expect(liftLine('people', lifterOf('people', 'free', plan?.after ?? 0))).toBe(
-      'Solo has no limit on people per event.',
+      'Solo allows 10,000 people per event.',
     );
   });
 
@@ -994,6 +996,19 @@ describe('a companion with a seat and a meal (sc-3773)', () => {
     expect(companionsChanged([], musa)).toBe(true);
     expect(companionsChanged([], amaka)).toBe(false);
     expect(companionsChanged([''], amaka)).toBe(true);
+  });
+
+  it('counts a companion’s need as a change, and an unticked Other’s draft as none (sc-190502)', () => {
+    const ines = byKey('ines');
+    const rui = ines.companions[0]?.needs ?? NO_NEEDS;
+    expect(rui.allergies).toEqual(['sesame']);
+
+    expect(companionNeedsChanged([rui], ines)).toBe(false);
+    expect(companionNeedsChanged([{ ...rui, otherAccess: 'Bench' }], ines)).toBe(false);
+    expect(companionNeedsChanged([{ ...rui, access: ['other'], otherAccess: 'Bench' }], ines)).toBe(
+      true,
+    );
+    expect(companionNeedsChanged([NO_NEEDS], ines)).toBe(true);
   });
 });
 

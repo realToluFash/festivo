@@ -5,6 +5,8 @@ import type {
   RecoveryRequest,
 } from '@soirely/api-client';
 import {
+  formatDay,
+  formatEventShortDay,
   initials,
   type MemberFilter,
   memberHeldNoRole,
@@ -12,6 +14,7 @@ import {
   memberStatusWord,
   membersNextAnswer,
   ownerClaimView,
+  readerZoneOf,
   roleName,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -121,6 +124,18 @@ export function whenKey(member: OrganisationMember): string {
     case 'left_or_removed':
       return `membersScreen.whenWord.${member.former ?? 'removed'}`;
   }
+}
+
+/** The date `whenKey` names, or nothing where none is recorded. */
+export function whenDay(
+  member: Pick<OrganisationMember, 'status' | 'since'>,
+  locale: string,
+): string {
+  if (member.since == null) return '';
+
+  return member.status === 'active'
+    ? formatEventShortDay(member.since, readerZoneOf(null), locale, true)
+    : formatDay(member.since, locale);
 }
 
 /** What the page did last, kept on the card until the person moves on. */
