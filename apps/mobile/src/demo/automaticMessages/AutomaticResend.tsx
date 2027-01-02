@@ -65,7 +65,6 @@ const EDGE = 2;
 /** Names given of those who still cannot be told, before See all. */
 const LEFT_NAMED = 2;
 const INSET = { over: 8 - EDGE };
-/** What is over a charge's label where the page ends on it. */
 const LABEL_KEPT = 6;
 
 /** The app's own review of a resend: over it how many were missed, in it who gets it, who still cannot, and the cost. */
@@ -318,7 +317,6 @@ function Review({
   resend: Resend;
   who: Who;
   setup: Setup;
-  /** The message, as its first line. */
   named: string;
   guard: ReviewGuard;
   stands: boolean;
@@ -668,7 +666,6 @@ function useKept(usable: number) {
   return { keeps: tall <= usable, part, onPart };
 }
 
-/** One of each of the forms that show something else. */
 const unlike = (forms: readonly ResendWords[], shows: (form: ResendWords) => unknown) => [
   ...new Map(forms.map((form) => [JSON.stringify(shows(form)), form])).values(),
 ];
