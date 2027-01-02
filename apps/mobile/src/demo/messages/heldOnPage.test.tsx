@@ -158,6 +158,15 @@ describe("the phone's check as one page (sc-221370)", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  it('opens at its top when Send ends the typing and the page shortens before the field says so (sc-199878)', () => {
+    lay(false, 1200);
+    held.onFootFocus();
+    held.endTyping();
+    held.onLayout(laid(0, PAGE - BAR));
+
+    expect(restsAt()).toBe(BAR + CHECK_TOP);
+  });
+
   it('shows how the Send ended though the message box still has the focus', () => {
     lay(false, 1200);
     held.onFootFocus();
@@ -174,7 +183,7 @@ describe('the phone uses it', () => {
   ).replace(/\s+/gu, ' ');
 
   it.each([
-    'const heldPage = useHeldStream(page, checkOnPage, undefined, pageView, subjectFocused);',
+    'const heldPage = useHeldStream(page, holdsPage, undefined, pageView, subjectFocused);',
     'onFocus={heldPage.onFootFocus} onBlur={heldPage.onFootBlur}',
     'pageView.current.streamAt = event.nativeEvent.layout.y; held.onLayout(event); settleHeldPage();',
     'pageView.current.footAt = event.nativeEvent.layout.y; settleHeldPage();',

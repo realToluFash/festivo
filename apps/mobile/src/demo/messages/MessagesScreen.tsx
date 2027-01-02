@@ -1640,7 +1640,16 @@ function PhoneConversation({
   const checkAtLargeText = checking && fontScale >= HEAD_SCROLLS_FROM;
   const checkOnPage =
     checkAtLargeText || (checking && phoneOnItsSide({ phone: true, width, height }));
-  const composerOnPage = sideways || (Platform.OS === 'android' && locked && keysUp && !checking);
+  // Upright, the stop notice leaves a small phone no room for Send above the keys, nor for the refusal once they go, so
+  // everything under the bar scrolls as one page (sc-199878, qa #227786).
+  const stopOnPage =
+    talk.m.soirelyStop?.seen === true &&
+    parts.send != null &&
+    !phoneOnItsSide({ phone: true, width, height });
+  const composerOnPage =
+    sideways ||
+    (stopOnPage && keysUp) ||
+    (Platform.OS === 'android' && locked && keysUp && !checking);
   // A guest's conversation is the product's one scroll from 1.35, or on a phone under 660 tall: the bar, transcript,
   // notice and Write your answer scroll together, chosen from the window before the keys came up (sc-191235, #195740).
   const fullSize = fullWindow(Platform.OS, { width, height }, Dimensions.get('screen'));
@@ -1655,7 +1664,10 @@ function PhoneConversation({
   // A sent message's Write a follow-up went under the screen's foot below the stop notice, so it scrolls the same way (qa3 #201152).
   const miniOnPage =
     !keysUp && parts.mini === true && phoneOnItsSide({ phone: true, width, height });
-  const onePage = composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;
+  const onePage = composerOnPage || whole || checkOnPage || sendOnPage || stopOnPage || miniOnPage;
+  const stopRefused = talk.m.stopRefusedIn === 'composer' && (sendOnPage || stopOnPage);
+  const refusalHeld = stopRefused && !keysUp;
+  const holdsPage = checkOnPage || refusalHeld;
   // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
   // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
   const barScrolls = whole || sideways || checkAtLargeText;
@@ -1665,6 +1677,7 @@ function PhoneConversation({
   // a follow-up's To row, which stays pinned as in the product (sc-188197).
   const headFixed =
     !sendOnPage &&
+    !stopOnPage &&
     headFixedOf({
       head: parts.head != null,
       headPinned: parts.headPinned === true,
@@ -1681,7 +1694,7 @@ function PhoneConversation({
   const settlePage = useCallback(() => {
     const { on, typing, atTo, toFoot, refusedAt, content, height, footAt, under, composer, kept } =
       pageView.current;
-    if (!on || checkOnPage || kept || height === 0) return;
+    if (!on || holdsPage || kept || height === 0) return;
     stream.current?.scrollTo({ y: 0, animated: false });
     const atHead =
       refusedAt == null ? typing && subjectRef.current?.isFocused() === true : refusedAt === 'head';
@@ -1706,14 +1719,14 @@ function PhoneConversation({
         animated: false,
       });
     else page.current?.scrollToEnd({ animated: false });
-  }, [checkOnPage, subjectRef]);
+  }, [holdsPage, subjectRef]);
   const onUnder = useCallback(
     (under: number, composer: number) => {
-      pageView.current.under = under;
+      pageView.current.under = sendBeside ? under : null;
       pageView.current.composer = composer;
       settlePage();
     },
-    [settlePage],
+    [sendBeside, settlePage],
   );
   // Neither a drag nor a refusal under the Message keeps a Subject tapped with the keys up from opening whole.
   const onSubjectFocus = useCallback(() => {
@@ -1723,20 +1736,27 @@ function PhoneConversation({
     settlePage();
   }, [settlePage]);
   const besideSend = useMemo(
-    () => (sendBeside || sendOnPage ? { beside: sendBeside, onUnder, onSubjectFocus } : null),
-    [sendBeside, sendOnPage, onUnder, onSubjectFocus],
+    () =>
+      sendBeside || sendOnPage || stopOnPage
+        ? { beside: sendBeside, onUnder, onSubjectFocus }
+        : null,
+    [sendBeside, sendOnPage, stopOnPage, onUnder, onSubjectFocus],
   );
   const held = useHeldStream(stream, toEnd, pageView);
   const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
-  const heldPage = useHeldStream(page, checkOnPage, undefined, pageView, subjectFocused);
-  const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
+  const heldPage = useHeldStream(page, holdsPage, undefined, pageView, subjectFocused);
+  const { settle: settleHeldPage, resume: resumeHeldPage, endTyping } = heldPage;
+  const stopRefusals = talk.m.soirelyStop?.refused;
   useLayoutEffect(() => {
-    if (checkOnPage) {
+    if (checking || stopRefused) endTyping();
+  }, [checking, stopRefused, stopRefusals, endTyping]);
+  useLayoutEffect(() => {
+    if (holdsPage) {
       stream.current?.scrollTo({ y: 0, animated: false });
       resumeHeldPage();
       settleHeldPage();
     }
-  }, [checkOnPage, resumeHeldPage, settleHeldPage]);
+  }, [holdsPage, stopRefusals, resumeHeldPage, settleHeldPage]);
 
   // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
   useLayoutEffect(() => {
@@ -1900,7 +1920,7 @@ function PhoneConversation({
           }}
           onContentSizeChange={held.onContentSizeChange}
         >
-          <HoldTop.Provider value={checkOnPage ? heldPage.hold : held.hold}>
+          <HoldTop.Provider value={checkOnPage || stopRefused ? heldPage.hold : held.hold}>
             {parts.stream}
           </HoldTop.Provider>
           {linesInStream && (
@@ -2000,7 +2020,7 @@ function PaneConversation({
       >
         {parts.bare !== true && (
           <View style={[styles.paneHead, open.kind !== 'guest' && styles.paneHeadRule]}>
-            {parts.head ?? (
+            {(parts.headPinned === true ? null : parts.head) ?? (
               <View style={styles.paneHeadRow}>
                 {parts.lead}
                 <View style={styles.grow}>
@@ -2014,11 +2034,12 @@ function PaneConversation({
                   >
                     {parts.title}
                   </Text>
-                  {parts.line != null && (
-                    <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
-                      {parts.line}
-                    </Text>
-                  )}
+                  {parts.head ??
+                    (parts.line != null && (
+                      <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
+                        {parts.line}
+                      </Text>
+                    ))}
                 </View>
                 {parts.right}
               </View>

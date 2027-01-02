@@ -80,6 +80,11 @@ export function useHeldStream(
     writing.current = false;
     kept.current = false;
   }, []);
+  /** Send ends typing before the field reports its blur, and the page shortens as the check opens: not the keys returning. */
+  const endTyping = useCallback(() => {
+    focused.current = false;
+    resume();
+  }, [resume]);
   const write = useCallback(() => {
     writing.current = true;
     kept.current = true;
@@ -152,6 +157,7 @@ export function useHeldStream(
     settle,
     keep,
     resume,
+    endTyping,
   };
 }
 

@@ -163,7 +163,7 @@ export function CheckCard({
   onLater: () => void;
   onChange: () => void;
   onKeep: () => void;
-  onChannel: (key: ChannelKey) => void;
+  onChannel?: ((key: ChannelKey) => void) | undefined;
   onSeeAll: (count: number) => void;
 }) {
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
@@ -201,7 +201,7 @@ export function CheckCard({
             (check.nobody === true ? W.nobodyTold : toldLineOf(draft.channels, locale)))
           : say.instead(dayWords(at.date, locale), at.time)}
       </Text>
-      {at == null && (
+      {at == null && onChannel != null && (
         <View style={styles.pills}>
           {(['email', 'sms', 'wa'] as const).map((key) => (
             <ChannelTick
