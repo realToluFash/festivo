@@ -3,13 +3,15 @@ import { useState } from 'react';
 
 import { type Language, languageOf } from '../addingGuests/addingGuestsWords.ts';
 import { useFrameWord } from '../events/EventFrame.tsx';
+import { backHref } from '../events/opener.ts';
 import { useStarts } from '../settings/savedName.ts';
 import { openedFrom } from '../openedFrom.ts';
 import { EVENTS_HREF } from './overviewStagesRules.ts';
 
 export function toOpener(): void {
   if (openedFrom.goBack()) return;
-  router.dismissTo((openedFrom.stagesList() ? EVENTS_HREF : '/demo/events') as Href);
+  const events = backHref('events', languageOf(openedFrom.words() ?? undefined));
+  router.dismissTo((openedFrom.stagesList() ? EVENTS_HREF : events) as Href);
 }
 
 /** The language of an event's page: its link's own, else that of the list, or of the page of the event, it was opened from (sc-190507). */

@@ -114,7 +114,8 @@ describe('EventPage draws ‹ from these, so taking a line out goes red', () => 
 
   it('speaks the frame’s language, read from the assistant’s titleIn', () => {
     expect(page).toMatch(/const frameIn = useAssistant\(\)\?\.titleIn \?\? 'en';/u);
-    expect(page).toMatch(/i18n\.getFixedT\(backLanguageOf\(spanish, frameIn\)\)/u);
+    expect(page).toMatch(/const language = backLanguageOf\(spanish, frameIn\);/u);
+    expect(page).toMatch(/i18n\.getFixedT\(language\)/u);
   });
 
   it('sends a phone tab root’s ‹ to Overview by the state’s tabBack', () => {

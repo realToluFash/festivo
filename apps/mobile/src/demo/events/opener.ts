@@ -70,6 +70,15 @@ export const BACK_HREF: Record<BackScreen, string> = {
   untitled: '/demo',
 };
 
+const SPEAKS: readonly BackScreen[] = ['events', 'today', 'calendar'];
+
+/** Where a screen opens in the language of the event it is gone to from: those with more than one take it as ?words= (sc-190507). */
+export function backHref(screen: BackScreen, language: FrameIn = 'en'): string {
+  const href = BACK_HREF[screen];
+
+  return language === 'en' || !SPEAKS.includes(screen) ? href : `${href}?words=${language}`;
+}
+
 /** The name ‹ shows for the screen behind the event: that screen's own title, or none for a screen that has no title, which reads Back (sc-108272). */
 export function backName(screen: BackScreen, words: (key: string) => string): string | null {
   return screen === 'untitled' ? null : words(BACK_KEY[screen]);
@@ -177,6 +186,7 @@ export function wayBack(
   screen: BackScreen,
   over: Opener,
   opened: Opened | undefined,
+  language: FrameIn = 'en',
 ): 'events' | 'back' | string {
   if (screen === 'events') return 'events';
   if (screen === 'event' && over === 'eventBellGone') return EVENT_BEHIND_GONE;
@@ -188,7 +198,7 @@ export function wayBack(
 
   return screen === 'search' && term != null && term !== ''
     ? `${BACK_HREF.search}?q=${encodeURIComponent(term)}`
-    : BACK_HREF[screen];
+    : backHref(screen, language);
 }
 
 /** Where a notification about the sample event opens it: Changed guests at its Guests filtered to Changed since you looked, the rest at its Overview. */
