@@ -474,6 +474,25 @@ describe('searching Events (sc-204075)', () => {
     expect(drawn('tabs')).toBeNull();
   });
 
+  it('keeps the filter when the name typed is cleared (sc-226628)', () => {
+    draw('upcomingTab');
+    press('filter');
+    const { filters, onFilters } = page.filter ?? {};
+    if (filters == null) throw new Error('no filter');
+    act(() => onFilters?.({ ...filters, types: ['wedding'] }));
+    const filteredAlone = rows().length;
+    types('lucia');
+    wait(300);
+    expect(rows().length).toBeLessThan(filteredAlone);
+
+    press('search.clear');
+    expect(box.querySelector('input')?.value).toBe('');
+    expect(drawn('search.clear')).toBeNull();
+    expect(page.filter?.filters.types).toEqual(['wedding']);
+    expect(drawn('clearFilters')).not.toBeNull();
+    expect(rows()).toHaveLength(filteredAlone);
+  });
+
   it('clears each of the two alone where nothing matches', () => {
     draw('nothingMatches');
     expect(drawn('noMatch')).not.toBeNull();
