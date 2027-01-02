@@ -142,6 +142,7 @@ vi.mock('../addingGuests/AddingGuestsScreen.tsx', async () => {
 });
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../editGuest/EditGuest.tsx', () => ({ EditGuest: () => null }));
 vi.mock('../guestPage/GuestPage.tsx', () => ({
   GuestPage: (props: ComponentProps<typeof GuestPage>) => {
     drawn.page = props;

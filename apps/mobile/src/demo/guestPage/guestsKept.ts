@@ -34,11 +34,12 @@ export function changedIn(
   const guests = guestsIn(visit, id);
   const guest = guests?.find((one) => one.id === guestId);
   if (guests == null || guest == null) return visit;
-  const details = to(detailsIn(visit, id, guest));
+  const before = detailsIn(visit, id, guest);
+  const details = to(before);
   const next = relisted(
     visit,
     id,
-    guests.map((one) => (one === guest ? listedAs(one, details) : one)),
+    guests.map((one) => (one === guest ? listedAs(one, details, before) : one)),
   );
 
   return {
