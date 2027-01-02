@@ -1,0 +1,163 @@
+import {
+  type AgainstPlan,
+  type EventBudget,
+  type OrganisationEvent,
+  realtimeTopic,
+} from '@soirely/api-client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+
+import { api } from '../../../api.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { CardStep, OnCard, Says, TextAction } from '../../../components/SettingsParts.tsx';
+import { dateLocale } from '../../../i18n/index.ts';
+import { useAnsweredAgain } from '../../../tabKept.ts';
+import { Loading } from './BudgetArea.tsx';
+import { CardFigure, Pairs } from './BudgetParts.tsx';
+import { CostsTable } from './CostsTable.tsx';
+import { CoverCard } from './QuoteParts.tsx';
+import { budgetPath } from './quotesArea.ts';
+import { costsCard } from './reportsCosts.ts';
+import { useHubTopics } from './useHubTopics.ts';
+import '../../../components/SettingsParts.css';
+import './budget.css';
+import './plan.css';
+import './reportsCosts.css';
+
+type Load =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'loaded'; budget: EventBudget; plan: AgainstPlan };
+
+/** Reports' What it costs (sc-106), in place of the coming panel for anyone with budget.read: Budget's figures, read and never worked out here, and every row a way into Budget. */
+export function ReportsCosts({ event }: { event: OrganisationEvent }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const locale = dateLocale();
+  const answeredAgain = useAnsweredAgain();
+  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  const read = useCallback(
+    (current: () => boolean = () => true) =>
+      Promise.all([api.budget(event.id), api.againstPlan(event.id)]).then(
+        ([budget, plan]) => current() && setLoad({ kind: 'loaded', budget, plan }),
+        () => current() && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+      ),
+    [event.id],
+  );
+
+  useEffect(() => {
+    let current = true;
+    void read(() => current);
+
+    return () => {
+      current = false;
+    };
+  }, [read, attempt, answeredAgain]);
+
+  const topics = useMemo(
+    () => [
+      realtimeTopic('EventBudget', event.id),
+      realtimeTopic('EventHeadcount', event.id),
+      realtimeTopic('EventQuotes', event.id),
+      realtimeTopic('EventCheckIn', event.id),
+    ],
+    [event.id],
+  );
+  useHubTopics(
+    topics,
+    () => api.budgetSubscription(event.id),
+    () => void read(),
+    () => void read(),
+  );
+
+  const open = (
+    <div className="rc-foot">
+      <CardStep
+        label={t('againstPlan.openBudget')}
+        onClick={() => void navigate(budgetPath(event.id))}
+      />
+    </div>
+  );
+  const heading = (
+    <h2 id="rc-title" className="rc-title">
+      {t('reportsCosts.title')}
+    </h2>
+  );
+
+  if (load.kind === 'loading')
+    return (
+      <section className="desk bt rc" aria-labelledby="rc-title">
+        {heading}
+        <Loading />
+      </section>
+    );
+
+  if (load.kind === 'failed')
+    return (
+      <section className="desk bt rc" aria-labelledby="rc-title">
+        {heading}
+        <p className="desk-line is-ink">{t('budget.failed')}</p>
+        <TextAction label={t('budget.tryAgain')} onClick={() => setAttempt((n) => n + 1)} />
+      </section>
+    );
+
+  const card = costsCard(t, event.id, load.budget, load.plan, locale);
+
+  if (card == null)
+    return (
+      <section className="desk bt rc" aria-labelledby="rc-title">
+        {heading}
+        <Says>{t('budget.noCosts')}</Says>
+        {open}
+      </section>
+    );
+
+  return (
+    <section className="desk bt rc" aria-labelledby="rc-title">
+      {heading}
+      {card.after != null && (
+        <div className="rc-after">
+          {card.after.unrecorded && (
+            <p className="plan-info">
+              <Glyph name="info" size={16} weight={2.2} />
+              <span>{t('againstPlan.unrecorded')}</span>
+            </p>
+          )}
+          <dl className="rc-pairs">
+            {card.after.pairs.map((pair) => (
+              <div key={pair.label} className="rc-pair">
+                <dt>{pair.label}</dt>
+                <dd className="rc-pair-figure">{pair.figure}</dd>
+                <dd className="rc-pair-sub">{pair.sub}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      <div className="rc-range">
+        <CoverCard event={event}>
+          {card.range.notPriced > 0 && (
+            <ul className="desk-glass-tags">
+              <li className="desk-glass">
+                <span className="bt-dashed is-glass" aria-hidden="true" />
+                {t('budget.notPricedCount', { count: card.range.notPriced })}
+              </li>
+            </ul>
+          )}
+          <CardFigure figure={card.range.figure} />
+          {card.range.lines.map((line) => (
+            <OnCard key={line}>{line}</OnCard>
+          ))}
+          <Pairs pairs={card.range.pairs} />
+        </CoverCard>
+      </div>
+      {card.table != null && (
+        <CostsTable table={card.table} name={event.name} currency={load.budget.currency} />
+      )}
+      {open}
+    </section>
+  );
+}

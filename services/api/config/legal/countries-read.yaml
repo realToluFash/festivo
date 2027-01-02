@@ -1,0 +1,34 @@
+# sc-158866: the billing countries whose law [legal] has read. Outside them, a country's first
+# contract or fifth organisation raises a critical line each Monday, so [legal] reads its law
+# (sc-127912). [legal] asks on sc-127912 and pm adds the country here; nothing else changes.
+countries:
+    - GB
+    - NG
+    # The European Union's 27.
+    - AT
+    - BE
+    - BG
+    - HR
+    - CY
+    - CZ
+    - DK
+    - EE
+    - FI
+    - FR
+    - DE
+    - GR
+    - HU
+    - IE
+    - IT
+    - LV
+    - LT
+    - LU
+    - MT
+    - NL
+    - PL
+    - PT
+    - RO
+    - SK
+    - SI
+    - ES
+    - SE

@@ -1,0 +1,18 @@
+# sc-164526: a household guest's details (${NOTCOMING}) on a tablet on its side, opened by link: the reply, Answered as a household and the Household block. Needs ${METRO_URL}, ${EV}, ${NOTCOMING}.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests&guest=${NOTCOMING}
+- extendedWaitUntil: { visible: { id: 'guest.${NOTCOMING}' }, timeout: 30000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'guest.reply' }, timeout: 10000 }
+- takeScreenshot: top
+- scrollUntilVisible:
+    { element: { id: 'guest.answeredAsHousehold' }, direction: DOWN, timeout: 10000 }
+- scrollUntilVisible:
+    { element: { id: 'guest.household' }, direction: DOWN, timeout: 10000, centerElement: true }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guest.household' }
+- takeScreenshot: household
+- setOrientation: PORTRAIT

@@ -1,0 +1,17 @@
+# sc-57731: launches the release build and opens ${EVENT_ID}'s Guests upright, shot as guests.
+appId: com.soirely.app
+---
+- runFlow: ../../release-sign-in.yaml
+- setOrientation: PORTRAIT
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- extendedWaitUntil:
+    visible:
+      id: 'guests.paste'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
+- takeScreenshot: guests

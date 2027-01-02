@@ -1,0 +1,64 @@
+# sc-129828 (from sc-105367's flow), turned by the harness to ${TURN}: the app demo's Who it reached for a state, ${STATE}, opened from its first message. ${SHOT} names the screenshots, ${ORIENT} the orientation, ${METRO_URL} the bundler.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../../batch/helper.js
+    env:
+      ASK: ${TURN}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 8000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open2
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open3
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open4
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open5
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open6
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open7
+- scroll
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 5000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}-open8

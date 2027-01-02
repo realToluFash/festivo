@@ -1,0 +1,78 @@
+# sc-116514: Arrival note, ten lines with return after each; a picture after each return.
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible: { element: { id: 'eventForm.arrivalNote' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.arrivalNote' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- inputText: 'Line 1'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line1
+- inputText: 'Line 2'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line2
+- inputText: 'Line 3'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line3
+- inputText: 'Line 4'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line4
+- inputText: 'Line 5'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line5
+- inputText: 'Line 6'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line6
+- inputText: 'Line 7'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line7
+- inputText: 'Line 8'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line8
+- inputText: 'Line 9'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line9
+- inputText: 'Line 10'
+- pressKey: Enter
+- evalScript: ${(function(){var t=Date.now()+900;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=line10
+- assertVisible: { id: 'eventForm.arrivalNote', text: '.*Line 10.*' }

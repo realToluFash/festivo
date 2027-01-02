@@ -1,0 +1,15 @@
+# sc-108769 regression: a SheetBody sheet from sc-7579's layer (New event's Type list), scrolled to its end, keeps its clearance above the navigation bar. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil: { visible: { id: 'eventForm.name' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'eventForm.type' }, direction: DOWN, centerElement: true, timeout: 15000 }
+- tapOn: { id: 'eventForm.type' }
+- extendedWaitUntil: { visible: { id: 'eventForm.list.close' }, timeout: 10000 }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 85%', end: '50%, 45%', duration: 500 }
+- swipe: { start: '50%, 85%', end: '50%, 45%', duration: 500 }
+- swipe: { start: '50%, 85%', end: '50%, 45%', duration: 500 }
+- waitForAnimationToEnd
+- takeScreenshot: sheet-end
