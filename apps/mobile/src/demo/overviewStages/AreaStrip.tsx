@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef } from 'react';
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -9,6 +10,9 @@ import { BarWords, Mark, type StageGlyph } from './StageMarks.tsx';
 import { BOARD } from './overviewStagesTokens.ts';
 
 const STRIP_GLYPH: Partial<Record<AreaKey, StageGlyph>> = { seating: 'seat', messages: 'request' };
+
+/** Enough of the next area to show that there is one. */
+const PAST_CHOSEN = 130;
 
 /** The app's bar of areas on an upright iPad: one strip that scrolls, with no arrow. */
 export function AreaStrip({
@@ -27,9 +31,19 @@ export function AreaStrip({
   onArea: (area: AreaKey) => void;
   testID: string;
 }) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  const seen = useRef({ room: 0, end: 0 });
+  const bringChosen = (part: Partial<typeof seen.current>) => {
+    Object.assign(seen.current, part);
+    const { room, end } = seen.current;
+    if (room > 0 && end > room) scroll.current?.scrollTo({ x: end - room, animated: false });
+  };
+
   return (
     <View style={styles.strip}>
       <ScrollView
+        ref={scroll}
+        onLayout={({ nativeEvent }) => bringChosen({ room: nativeEvent.layout.width })}
         horizontal
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
@@ -45,6 +59,12 @@ export function AreaStrip({
             return (
               <Pressable
                 key={area}
+                onLayout={
+                  on
+                    ? ({ nativeEvent: { layout } }) =>
+                        bringChosen({ end: layout.x + layout.width + PAST_CHOSEN })
+                    : undefined
+                }
                 onPress={() => onArea(areaOf(area) ?? chosen)}
                 style={[areaTrack.tab, on && styles.stripOn]}
                 accessibilityRole="tab"
