@@ -97,13 +97,17 @@ export function CalendarLayer({
   const scroll = useRef<ScrollViewInstance>(null);
   const [down] = useState(() => new Animated.Value(0));
   const offset = useRef(0);
+  const sizes = useRef({ content: 0, room: 0 });
   const origin = useRef(0);
   const reduced = useReducedMotion();
   const [seen, setSeen] = useState({ top: 0, room: 0, content: 0 });
   const [atEnd, setAtEnd] = useState(false);
   const over = seen.room > 0 && seen.content - seen.room > HAIR;
   const cued = over && !atEnd && !phone;
-  const look = (content: number, room: number) => setAtEnd(content - room - offset.current <= HAIR);
+  const look = (change: Partial<{ content: number; room: number }>) => {
+    sizes.current = { ...sizes.current, ...change };
+    setAtEnd(sizes.current.content - sizes.current.room - offset.current <= HAIR);
+  };
 
   useSystemBack(true, onClose);
   useImperativeHandle(ref, () => ({
@@ -195,16 +199,16 @@ export function CalendarLayer({
             scrollsToTop={false}
             onLayout={({ nativeEvent: { layout } }) => {
               setSeen((was) => ({ ...was, top: layout.y, room: layout.height }));
-              look(seen.content, layout.height);
+              look({ room: layout.height });
             }}
             onContentSizeChange={(_, content) => {
               setSeen((was) => ({ ...was, content }));
-              look(content, seen.room);
+              look({ content });
             }}
             onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
               offset.current = contentOffset.y;
               down.setValue(contentOffset.y);
-              look(contentSize.height, layoutMeasurement.height);
+              look({ content: contentSize.height, room: layoutMeasurement.height });
             }}
             testID={`${testID}.scroll`}
           >
