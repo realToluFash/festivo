@@ -40,7 +40,7 @@ export function useAttemptSaid(
 
     return (attempt.goesAt == null && state === 'waiting') ||
       before === 'looking' ||
-      state === 'looking'
+      (state === 'looking' && before !== undefined)
       ? readOut(line)
       : moveThenSay(line, () => lead(refs.status.current));
   });
