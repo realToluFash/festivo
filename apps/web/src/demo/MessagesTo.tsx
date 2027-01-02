@@ -265,6 +265,12 @@ export function ToPopover({
   }
 
   function save(typed: string): void {
+    if (event.checkSeats(to)) {
+      setSaving(null);
+      later.current = '[data-to="save"]';
+      return;
+    }
+
     const wrong = saveRefusal(typed, book);
 
     if (wrong != null || who == null) {

@@ -242,7 +242,20 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
     focus(why == null ? 'check' : 'refused');
   }
 
+  /** Seating access went while the check was open: it closes, and Send says why. */
+  function refuseSeats(to: Draft['to']): void {
+    setChecking(false);
+    setLater(false);
+    setRefused(seatWords.refused);
+    act({ kind: 'draft', draft: { to, step: 'write', seeAll: false, going: undefined } });
+  }
+
   function go(): void {
+    if (event.checkSeats(current.to)) {
+      refuseSeats(current.to);
+      focus('refused');
+      return;
+    }
     if (!stop.confirm()) {
       setToOpen(false);
       act({ kind: 'press' });
@@ -267,7 +280,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   /** An open check was for the guests To had before, so it is asked again for others. A send on its way keeps its own. */
   function pickTo(to: Draft['to']): void {
     if (sending) return;
-    event.checkSeats(to);
+    if (event.checkSeats(to) && current.step === 'check') return refuseSeats(to);
     if (current.step !== 'check' || checking || sameGuests(current.to, to))
       return act({ kind: 'draft', draft: { to } });
 
@@ -345,8 +358,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   to={draft.to}
                   chip={chip}
                   onPick={(to) => {
-                    pickTo(to);
                     setRefused(null);
+                    pickTo(to);
                     fixed('who', { to });
                   }}
                   onClose={(back) => {
@@ -538,6 +551,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           }}
           onSchedule={(day, time) => {
             setLater(false);
+            if (event.checkSeats(current.to)) {
+              refuseSeats(current.to);
+              focus('refused');
+              return;
+            }
             if (stop.confirm()) {
               act({ kind: 'draft', draft: { step: 'write' } });
               focus(STOPPED_FOCUS);

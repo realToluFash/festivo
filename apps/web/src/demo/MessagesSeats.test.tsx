@@ -28,6 +28,15 @@ const button = (name: string | RegExp) => within(popover()).getByRole('button', 
 const noButton = (name: string) =>
   expect(within(popover()).queryByRole('button', { name })).toBeNull();
 const counted = (words: string) => vi.waitFor(() => expect(count()).toBe(words), WAIT);
+const send = () => screen.getByRole('button', { name: 'Send' });
+const openTo = () => {
+  if (screen.queryByRole('dialog', { name: 'To' }) == null)
+    fireEvent.click(document.querySelector('[data-focus="to-chip"]')!);
+};
+const refusedWithNoCheck = () => {
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toBe(REFUSED);
+};
 const draft = () => screen.getByRole('textbox', { name: 'Message' }).textContent;
 
 describe('To: guests whose party still needs a seat, at a desk (sc-216615)', () => {
@@ -159,6 +168,54 @@ describe('To: guests whose party still needs a seat, at a desk (sc-216615)', () 
 
     expect(screen.getByRole('alert').textContent).toBe(REFUSED);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('closes the open check when the condition comes back without access', SLOW, async () => {
+    await messages('seatLosing');
+    fireEvent.click(button(`Remove condition: ${SEATLESS}`));
+    await counted('18 guests');
+    fireEvent.click(send());
+    await screen.findByRole('alertdialog', undefined, WAIT);
+
+    openTo();
+    fireEvent.click(button('Add a condition'));
+    fireEvent.click(button(SEATLESS));
+    refusedWithNoCheck();
+    await counted(REFUSED);
+    fireEvent.click(send());
+    refusedWithNoCheck();
+  });
+
+  it('closes the open check when Guests who… brings the condition back', SLOW, async () => {
+    await messages('seatLost');
+    fireEvent.click(within(popover()).getByRole('radio', { name: /^All guests/u }));
+    fireEvent.click(send());
+    await screen.findByRole('alertdialog', undefined, WAIT);
+
+    openTo();
+    fireEvent.click(within(popover()).getByRole('radio', { name: /^Guests who…/u }));
+    refusedWithNoCheck();
+    await counted(REFUSED);
+  });
+
+  it('saves nothing when access goes with the name form open', SLOW, async () => {
+    await messages('seatLosing');
+    fireEvent.click(button(`Remove condition: ${SEATLESS}`));
+    await counted('18 guests');
+    fireEvent.click(button('Save this audience'));
+    fireEvent.click(button('Add a condition'));
+    fireEvent.click(button(SEATLESS));
+    await counted(REFUSED);
+
+    const name = within(popover()).getByRole('textbox');
+    fireEvent.change(name, { target: { value: 'Mine' } });
+    fireEvent.submit(name.closest('form')!);
+
+    expect(within(popover()).queryByRole('textbox')).toBeNull();
+    expect(document.activeElement).toBe(button('Save this audience'));
+    expect(count()).toBe(REFUSED);
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(screen.queryByText(/^Saved as/u)).toBeNull();
   });
 
   it('opens on the refused Send, Preview off and no reach lines', SLOW, async () => {
