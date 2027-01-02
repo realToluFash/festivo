@@ -98,4 +98,14 @@ final class SeatingRulesTest extends TestCase
         self::assertSame('1640 ft 5 pol.', MeasurementSystem::UsCustomary->written(50_000, 'pt'));
         self::assertSame("2,5\u{202F}m", MeasurementSystem::Metric->written(250, 'fr'));
     }
+
+    #[Test]
+    public function aTableSideIsInCentimetresUnderAMetreAndInMetresFromOne(): void
+    {
+        self::assertSame('30 cm', MeasurementSystem::Metric->writtenTableSide(30, 'en'));
+        self::assertSame('99 cm', MeasurementSystem::Metric->writtenTableSide(99, 'en'));
+        self::assertSame('1 m', MeasurementSystem::Metric->writtenTableSide(100, 'en'));
+        self::assertSame('11.2 m', MeasurementSystem::Metric->writtenTableSide(1120, 'en'));
+        self::assertSame('1 ft', MeasurementSystem::UsCustomary->writtenTableSide(30, 'en'));
+    }
 }

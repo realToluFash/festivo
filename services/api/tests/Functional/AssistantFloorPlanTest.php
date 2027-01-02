@@ -203,6 +203,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
             [...self::ROUND, 'x' => 2300, 'label' => 'Outside'],
             [...self::ROUND, 'seatsWritten' => 40, 'label' => 'Many'],
             [...self::ROUND, 'shape' => 'rectangular', 'width' => 1100, 'height' => 80, 'label' => 'Long'],
+            [...self::ROUND, 'shape' => 'rectangular', 'width' => 180, 'height' => 30, 'label' => 'Narrow'],
             [...self::ROUND, 'shape' => 'oval', 'width' => 200, 'height' => 100, 'label' => 'Kept'],
             'not a table',
         ], [
@@ -215,6 +216,7 @@ final class AssistantFloorPlanTest extends ApiTestCase
             ['Outside', 'it falls outside the room'],
             ['Many', 'it has 40 seats, and a table takes 1 to 30'],
             ['Long', 'one side is 11 m, and a table’s sides are 40 cm to 10 m'],
+            ['Narrow', 'one side is 30 cm, and a table’s sides are 40 cm to 10 m'],
             ['', 'it was incomplete'],
             ['', 'the plan writes no name for it'],
             [Str\trim(Str\repeat('Buffet ', 7)), 'its name is over 40 characters'],

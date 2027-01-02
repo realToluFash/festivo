@@ -15,6 +15,7 @@ import {
   undoneFloorRows,
 } from '@soirely/domain';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -136,10 +137,13 @@ export function useFloorPlan({
     if (card != null && outcome != null && outcome !== card.recorded) record(card, outcome);
   }, [card, outcome]);
 
-  const press = (next: FloorStep) => {
-    setStep(next);
-    handOver(cardStart);
+  /** Drawn before focus is looked for: after an answer React draws late, and the control about to go would take it. */
+  const drawThenHand = (change: () => void, to: () => HTMLElement | null) => {
+    flushSync(change);
+    handOver(to, { committed: true });
   };
+
+  const press = (next: FloorStep) => drawThenHand(() => setStep(next), cardStart);
 
   const choose = (file: File) => {
     void readFloorFile(file).then((picked) => {
@@ -202,8 +206,10 @@ export function useFloorPlan({
           if (started.signal.aborted) return;
           const held = document.activeElement?.closest('.fp-card') != null;
 
-          setStep(refused ?? { at: 'failed', picked });
-          if (held) handOver(cardStart);
+          const next = refused ?? { at: 'failed' as const, picked };
+
+          if (held) press(next);
+          else setStep(next);
         },
       );
   };
@@ -267,25 +273,29 @@ export function useFloorPlan({
               : [t('floorAssist.refusedSaid', { name: partName(t, row.part), why: one.reason })];
           });
 
-          bridge?.take(done.seating);
-          onCard(shown.callId, (now) => acceptedFloorRows(now, done));
-          if (added.length > 0 && bridge != null) {
-            const offer = { callId: shown.callId };
+          drawThenHand(
+            () => {
+              bridge?.take(done.seating);
+              onCard(shown.callId, (now) => acceptedFloorRows(now, done));
+              if (added.length > 0 && bridge != null) {
+                const offer = { callId: shown.callId };
 
-            setOffered(offer);
-            bridge.added(
-              addedWords(t, added),
-              () =>
-                undo(
-                  shown.callId,
-                  added.map((row) => row.part.key),
-                  done.added,
-                ),
-              () => setOffered((now) => (now === offer ? null : now)),
-            );
-          }
-          onSpoken(refusals.join(' '));
-          handOver(() => openAccept(key));
+                setOffered(offer);
+                bridge.added(
+                  addedWords(t, added),
+                  () =>
+                    undo(
+                      shown.callId,
+                      added.map((row) => row.part.key),
+                      done.added,
+                    ),
+                  () => setOffered((now) => (now === offer ? null : now)),
+                );
+              }
+              onSpoken(refusals.join(' '));
+            },
+            () => openAccept(key),
+          );
         },
         () => refuse(t('seating.notSaved')),
       )

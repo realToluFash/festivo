@@ -19,6 +19,13 @@ describe('the assistant panel’s sheet, as its demo draws it (sc-3982)', () => 
     expect(reset).toContain('font: inherit;');
   });
 
+  it('holds its visually hidden words inside the list that scrolls, so they cannot lengthen the page (sc-3996)', () => {
+    const body = cssRule('.ap-body', PANEL);
+
+    expect(body).toContain('position: relative;');
+    expect(body).toContain('overflow-y: auto;');
+  });
+
   it('draws no ring round Unavailable’s line when focus lands on it', () => {
     expect(cssRule('.ap-button-line', PANEL)).toContain('outline: none;');
   });
