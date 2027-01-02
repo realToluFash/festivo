@@ -12,7 +12,7 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
 import kotlin.math.roundToInt
 
-/** Holds a keyboard's focus while a pressed Try again is away, then hands it to the answer. Android gives the focus of a removed view to the window's first control (sc-223664). Focus moved on meanwhile stays where it is, scrolled back into sight if the answer pushed it out (sc-225158). */
+/** Holds a keyboard's focus while a pressed Try again is away, then hands it to the answer. Android gives the focus of a removed view to the window's first control (sc-223664). Focus moved on meanwhile stays where it is, scrolled back into sight if the answer pushed it out, and no further once a line above it, as Refreshing…, comes or goes (sc-225158). */
 class RetryFocusView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   internal var retryId = ""
   internal var cardId = ""
@@ -35,8 +35,9 @@ class RetryFocusView(context: Context, appContext: AppContext) : ExpoView(contex
   /** What `asked` was as the hold began: until it moves on, the Try again on screen is the one just pressed. */
   private var heldAt: Int? = null
   private var observer: ViewTreeObserver? = null
+  private var brought: Brought? = null
   private val beforeDraw = ViewTreeObserver.OnPreDrawListener {
-    handOver()
+    if (heldAt != null) handOver() else followLayout()
     true
   }
 
@@ -53,8 +54,8 @@ class RetryFocusView(context: Context, appContext: AppContext) : ExpoView(contex
       isFocusable = false
       return
     }
-    heldAt = asked
     stopWatching()
+    heldAt = asked
     observer = viewTreeObserver.also { it.addOnPreDrawListener(beforeDraw) }
   }
 
@@ -74,7 +75,7 @@ class RetryFocusView(context: Context, appContext: AppContext) : ExpoView(contex
     if (pending || asked == since) return
     heldAt = null
     stopWatching()
-    if (!isFocused) return keepFocusInSight()
+    if (!isFocused) return bringFocusIntoSight()
 
     if (stops(this) { it == retryId }.any { it.requestFocus() }) return
     val card = generateSequence<Any>(this) { (it as? View)?.parent }
@@ -84,17 +85,45 @@ class RetryFocusView(context: Context, appContext: AppContext) : ExpoView(contex
     stopAfter(card)?.requestFocus(View.FOCUS_FORWARD)
   }
 
-  private fun keepFocusInSight() {
+  private fun bringFocusIntoSight() {
     val page = generateSequence(parent) { it.parent }.firstNotNullOfOrNull { it as? ScrollView } ?: return
     val content = page.getChildAt(0) as? ViewGroup ?: return
     val focused = content.findFocus() ?: return
+    val from = page.scrollY
+    showWhole(focused, content, page)
+    if (page.scrollY == from) return
+
+    brought = Brought(focused, content, page, from, page.scrollY, placeOf(focused, content, page))
+    observer = viewTreeObserver.also { it.addOnPreDrawListener(beforeDraw) }
+  }
+
+  /** Makes the scroll again from where it began, until the focus or the page is moved on. */
+  private fun followLayout() {
+    val last = brought ?: return
+    val (focused, content, page) = last
+    if (content.findFocus() !== focused || page.scrollY != last.to) return stopWatching()
+    val place = placeOf(focused, content, page)
+    if (place == last.place) return
+
+    page.scrollTo(page.scrollX, last.from)
+    showWhole(focused, content, page)
+    brought = last.copy(to = page.scrollY, place = place)
+  }
+
+  private fun showWhole(focused: View, content: ViewGroup, page: ScrollView) {
     val density = resources.displayMetrics.density
-    val sight = Rect()
-    focused.getDrawingRect(sight)
-    content.offsetDescendantRectToMyCoords(focused, sight)
+    val sight = boundsIn(content, focused)
     sight.top -= (topInset * density).roundToInt()
     sight.bottom += (bottomInset * density).roundToInt()
     page.requestChildRectangleOnScreen(content, sight, true)
+  }
+
+  private fun placeOf(focused: View, content: ViewGroup, page: ScrollView) =
+    Place(boundsIn(content, focused), page.height)
+
+  private fun boundsIn(content: ViewGroup, focused: View) = Rect().also {
+    focused.getDrawingRect(it)
+    content.offsetDescendantRectToMyCoords(focused, it)
   }
 
   private fun stops(holder: View, named: (String) -> Boolean): List<View> =
@@ -114,7 +143,19 @@ class RetryFocusView(context: Context, appContext: AppContext) : ExpoView(contex
   private fun stopWatching() {
     observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(beforeDraw)
     observer = null
+    brought = null
   }
+
+  private data class Place(val bounds: Rect, val pageHeight: Int)
+
+  private data class Brought(
+    val focused: View,
+    val content: ViewGroup,
+    val page: ScrollView,
+    val from: Int,
+    val to: Int,
+    val place: Place,
+  )
 
   internal companion object {
     fun holdFrom(retry: View) {
