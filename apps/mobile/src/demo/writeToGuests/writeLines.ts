@@ -534,6 +534,7 @@ export function headLine({ t, locale }: Speech, message: Message, saved: readonl
   const { written, people, state, told } = message;
   const to = rowTo(t, written.to, saved);
   if (state === 'scheduled') return joinedTo(to, [t('eventMessages.scheduled')]);
+  if (state === 'ended') return to;
   if (state === 'counting') {
     const lead = t('eventMessages.toAudience', { audience: '' }).trim();
     const values = { audience: '', guestCount: guestCount(t, people) };

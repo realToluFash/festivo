@@ -5,8 +5,10 @@ import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { NameText } from '../../components/SummaryRows.tsx';
 import { addressRuns } from '../../kit/addressBreaks.ts';
+import { CONTROL_TEXT_SIZE } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { fieldLabel } from '../addGuest/guestFormRules.ts';
+import { PICKED_TEXT_SIZE } from '../addingGuests/AddingGuestsFormParts.tsx';
 import { useSpeech } from '../addingGuests/AddingGuestsSpeech.tsx';
 import type { Say } from '../addingGuests/addingGuestsWords.ts';
 import { KitMark } from '../coverEditor/CoverEditorKit.tsx';
@@ -24,6 +26,8 @@ const LABELS: Partial<Record<Compared, string>> = {
   access: 'guestNeeds.access',
   companions: 'guestList.companionsTitle',
 };
+
+const PICKED: ReadonlySet<Compared> = new Set(['group', 'language', 'companions']);
 
 export function comparedLabel(t: Say, field: Compared): string {
   const key = LABELS[field];
@@ -53,6 +57,7 @@ export function Compare({ form, field }: { form: EditForm; field: Compared }) {
   const said = (from: typeof form.draft) =>
     valueLines(t, from, field).join('; ') || editSays(t, 'empty');
   const theirs = valueLines(t, conflict.theirs, field);
+  const size = PICKED.has(field) ? PICKED_TEXT_SIZE : CONTROL_TEXT_SIZE;
   const testID = `demo.editGuest.${field}`;
   const choose = (next: Side | null) => () => {
     pressed.current = true;
@@ -109,11 +114,15 @@ export function Compare({ form, field }: { form: EditForm; field: Compared }) {
           {editSays(t, 'theirs')}
         </Wording>
         {theirs.length === 0 ? (
-          <Wording size={15} line={1.35} ink={tokens.colorInkSecondary}>
+          <Wording size={size} line={1.35} ink={tokens.colorInkSecondary}>
             {editSays(t, 'empty')}
           </Wording>
         ) : (
-          theirs.map((line, at) => <Saved key={at}>{line}</Saved>)
+          theirs.map((line, at) => (
+            <Saved key={at} size={size}>
+              {line}
+            </Saved>
+          ))
         )}
       </View>
       <View style={styles.ways}>
@@ -134,11 +143,11 @@ export function Compare({ form, field }: { form: EditForm; field: Compared }) {
   );
 }
 
-/** An address wraps at the size of the one typed above it, so the two can be compared. */
-function Saved({ children }: { children: string }) {
+/** At the size of the field above it, so the two compare; an address wraps rather than step down. */
+function Saved({ size, children }: { size: number; children: string }) {
   if (addressRuns(children) == null)
     return (
-      <Wording size={15} line={1.35}>
+      <Wording size={size} line={1.35}>
         {children}
       </Wording>
     );
@@ -146,7 +155,7 @@ function Saved({ children }: { children: string }) {
   return (
     <NameText
       name={children}
-      size={15}
+      size={size}
       wholeLines={1.35}
       accessible={false}
       style={{ color: tokens.colorInk }}

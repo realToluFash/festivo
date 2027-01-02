@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, act, useImperativeHandle } from 'r
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CONTROL_TEXT_SIZE } from '../../layout/textSize.ts';
 import type { LayerBody } from '../addingGuests/AddingGuestsLayer.tsx';
 import { LANGUAGES, type Language } from '../addingGuests/addingGuestsWords.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
@@ -31,7 +32,11 @@ vi.mock('../../components/ReadOut.tsx', async () => ({
 }));
 vi.mock('../../components/Screen.tsx', async () => (await drawn()).SCREEN);
 vi.mock('../../components/SummaryRows.tsx', () => ({
-  NameText: ({ name }: { name: string }) => <span data-address>{name}</span>,
+  NameText: ({ name, size }: { name: string; size: number }) => (
+    <span data-address data-size={size}>
+      {name}
+    </span>
+  ),
 }));
 vi.mock('../../components/Summary.tsx', () => ({ PageToast: () => null }));
 vi.mock('../../components/Text.tsx', async () => {
@@ -155,6 +160,12 @@ const save = () => {
 };
 const valueOf = (field: string) => (get(`${FIELDS}.${field}`) as HTMLInputElement).value;
 const addressIn = (testID: string) => get(testID).querySelector('[data-address]')?.textContent;
+const sizesIn = (within: Element | null) =>
+  [...(within?.querySelectorAll<HTMLElement>('[data-size]') ?? [])].map(({ dataset }) =>
+    Number(dataset.size),
+  );
+const savedSizes = (field: string) =>
+  sizesIn(get(`${FORM}.${field}`).querySelector('[aria-label]')).slice(1);
 const canSave = () => get(`${FORM}.save`).dataset.disabled === 'false';
 const kept = () =>
   Object.values(visitNow().pages[LONG_LIST.id] ?? {}).find(({ fullName }) =>
@@ -262,6 +273,28 @@ describe('two hosts at once', () => {
       expect(canSave()).toBe(false);
     },
   );
+
+  it.each([
+    ['contacts', 'email'],
+    ['contacts', 'mobile'],
+    ['cleared', 'email'],
+    ['conflict', 'greetAs'],
+    ['needs', 'allergies'],
+  ] as const)('in %s, draws the saved %s at the size of a typed field', (state, field) => {
+    draw(state);
+
+    expect(savedSizes(field)).toEqual([CONTROL_TEXT_SIZE]);
+  });
+
+  it('draws a saved group and a saved companion at the size of the one above', () => {
+    draw('conflict');
+    expect(savedSizes('group')).toEqual([sizesIn(get(`${FIELDS}.group`))[0]]);
+
+    draw('needs');
+    const [above] = sizesIn(get(`${FIELDS}.companion.1`));
+    expect(above).toBeGreaterThan(0);
+    expect(new Set(savedSizes('companions'))).toEqual(new Set([above]));
+  });
 
   it.each([false, true])(
     'keeps Save in sight, off, until all is chosen (large text: %s)',
