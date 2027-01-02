@@ -1,0 +1,131 @@
+# sc-174706: the no-recipients line in Messages for ${EV} (every original recipient removed or erased): the All messages rows, then each message's receipt (${M1} Invitation, ${M2} email, ${M3} page-only) and its Who it reached; ${EV2}'s ${M4} has one guest left and still counts.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M1}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M1}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M1}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: receipt-invitation
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.reached.status'
+- takeScreenshot: who-invitation
+- tapOn:
+    id: 'messages.reached.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 15000
+- tapOn:
+    id: 'messages.conversation.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M2}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M2}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M2}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: receipt-email
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.reached.status'
+- takeScreenshot: who-email
+- tapOn:
+    id: 'messages.reached.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 15000
+- tapOn:
+    id: 'messages.conversation.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M3}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M3}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M3}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: receipt-page
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'messages.reached.status'
+- takeScreenshot: who-page
+- tapOn:
+    id: 'messages.reached.back'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.conversation.back'
+    timeout: 15000
+- tapOn:
+    id: 'messages.conversation.back'
+- openLink: ${METRO_URL}/--/events/${EV2}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${M4}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: oneleft-list
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.${M4}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: 'messages.row.${M4}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: oneleft-receipt

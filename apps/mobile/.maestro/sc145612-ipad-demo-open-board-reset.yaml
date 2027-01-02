@@ -1,0 +1,17 @@
+# sc-145612: Design demo › Onboarding · the password › Reset your password (/demo/reset), from the signed-out Design demo button,
+# then Email tapped in ORIENT. Vars: METRO_URL, ORIENT, SHOT.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: welcome-signed-out.yaml
+- scrollUntilVisible: { element: { id: 'home.designDemo' }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: 'home.designDemo', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'demo\.board\..*' }, timeout: 30000 }
+# The index runs to hundreds of boards: the board's own route, as its row pushes it.
+- openLink: ${METRO_URL}/--/demo/reset
+- extendedWaitUntil: { visible: { id: 'demo.sendLink' }, timeout: 30000 }
+- setOrientation: ${ORIENT}
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- tapOn: { id: 'demo.email' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: ${SHOT}

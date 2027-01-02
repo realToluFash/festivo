@@ -1,0 +1,45 @@
+# sc-99215: on Lost your two-factor, once the email code is full, the SMS or WhatsApp code's boxes, Paste and the submit show above the keys; a press on an empty clipboard shows Nothing to paste there too. The simulator's clipboard must be empty.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil: { visible: { id: 'welcome\.email|signIn\.email' }, timeout: 60000 }
+- runFlow:
+    when: { visible: { id: 'welcome.email' } }
+    commands:
+      - tapOn: { id: 'welcome.email', optional: true }
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 15000 }
+- tapOn: { id: 'signIn.email' }
+- eraseText: 120
+- inputText: ${EMAIL}
+- tapOn: { id: 'signIn.password' }
+- eraseText: 120
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil: { visible: { id: 'twoFactor.code' }, timeout: 30000 }
+- runFlow: ../sc29072-close-code-pad.yaml
+- scrollUntilVisible: { element: { id: 'twoFactor.lostBoth' } }
+- tapOn: { id: 'twoFactor.lostBoth' }
+- extendedWaitUntil:
+    { visible: { id: 'lostTwoFactor\.send|lostTwoFactor\.emailCode' }, timeout: 30000 }
+- runFlow:
+    when: { notVisible: { id: 'lostTwoFactor.emailCode' } }
+    commands:
+      - scrollUntilVisible: { element: { id: 'lostTwoFactor.send' } }
+      - tapOn: { id: 'lostTwoFactor.send' }
+- extendedWaitUntil: { visible: { id: 'lostTwoFactor.emailCode' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: codes-open
+- tapOn: { id: 'lostTwoFactor.emailCode' }
+- inputText: '111111'
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 5000, optional: true }
+- takeScreenshot: email-full-keys-up
+- tapOn: { id: 'lostTwoFactor.phoneCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- takeScreenshot: sms-tapped-keys-up
+- tapOn: { id: 'pasteCode' }
+- extendedWaitUntil: { visible: { id: 'pasteCode.nothing' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: nothing-keys-up

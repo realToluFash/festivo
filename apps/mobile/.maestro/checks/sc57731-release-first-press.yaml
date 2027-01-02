@@ -1,0 +1,58 @@
+# sc-57731, on the iOS release build: opens ${EVENT_ID}'s Guests (from a cold start when COLD=true, else from the event's overview) and presses Paste a reply the moment it is visible. Shot as hit-${N} when Whose reply is this? opens, msg-${N} when it shows the text holding "Tolu ${N}", miss-${N} when nothing opens; then left by ${BACK}. Put the reply on the simulator's clipboard with xcrun simctl pbcopy before each run. Pass ORIENT (PORTRAIT or LANDSCAPE_LEFT), EMAIL and PASSWORD.
+appId: com.soirely.app
+---
+- runFlow:
+    when:
+      true: ${COLD == 'true'}
+    commands:
+      - runFlow: ../release-sign-in.yaml
+- runFlow:
+    when:
+      true: ${COLD != 'true'}
+    commands:
+      - openLink: soirely://events/${EVENT_ID}
+      - runFlow:
+          when:
+            visible: 'Open in .*Soirely.*'
+          commands:
+            - tapOn: 'Open'
+      - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
+- setOrientation: ${ORIENT}
+- openLink: soirely://events/${EVENT_ID}?area=guests
+- runFlow:
+    when:
+      visible: 'Open in .*Soirely.*'
+    commands:
+      - tapOn: 'Open'
+- tapOn:
+    id: 'guests.paste'
+    waitToSettleTimeoutMs: 1
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible:
+      id: 'paste.whose'
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: 'paste.whose'
+    commands:
+      - takeScreenshot: miss-${N}
+- runFlow:
+    when:
+      visible: '.*Tolu ${N}.*'
+    commands:
+      - takeScreenshot: msg-${N}
+- runFlow:
+    when:
+      visible:
+        id: 'paste.whose'
+    commands:
+      - takeScreenshot: hit-${N}
+      - tapOn:
+          id: ${BACK}
+      - extendedWaitUntil:
+          visible:
+            id: 'guests.paste'
+          timeout: 10000

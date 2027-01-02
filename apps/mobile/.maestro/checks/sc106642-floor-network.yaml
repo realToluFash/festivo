@@ -1,0 +1,16 @@
+# sc-106642: on Floor, the device's network off (airplane mode), the API running, Send back on seat 3 kept; the network on: sent within 5 s.
+appId: host.exp.Exponent
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: sc106642/open-table.yaml
+- setAirplaneMode: enabled
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 5000, optional: true }
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '3' } }
+- extendedWaitUntil: { visible: { text: 'Waiting to send' }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 10000, optional: true }
+- assertVisible: { text: 'Waiting to send' }
+- takeScreenshot: net-kept
+- setAirplaneMode: disabled
+- extendedWaitUntil: { notVisible: { text: 'Waiting to send' }, timeout: 5000 }
+- takeScreenshot: net-sent

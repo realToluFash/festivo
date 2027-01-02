@@ -1,0 +1,18 @@
+# sc-57731: on the release build's Account, opens Verify for the unverified phone and presses Paste code the moment it is visible; shots: code-step, pasted (and nothing when "Nothing to paste" shows instead). Copy a code with xcrun simctl pbcopy first.
+appId: com.soirely.app
+---
+- launchApp:
+    appId: com.soirely.app
+    stopApp: false
+- tapOn:
+    id: 'account.step'
+- tapOn:
+    id: 'pasteCode'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
+- runFlow:
+    when:
+      visible:
+        id: 'pasteCode.nothing'
+    commands:
+      - takeScreenshot: nothing
+- takeScreenshot: pasted

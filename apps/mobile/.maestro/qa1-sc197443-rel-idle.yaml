@@ -1,0 +1,4 @@
+# sc-197443 (qa1): release build. Holds the iOS driver open for 15 minutes and does nothing, so taps can be sent to it from outside with known send times.
+appId: com.soirely.app
+---
+- extendedWaitUntil: { visible: { id: 'qa1.never' }, timeout: 900000, optional: true }

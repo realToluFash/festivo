@@ -1,0 +1,27 @@
+# sc-157591: upright, open ${T}'s panel from its tile, close it with Close, turn to its side and back: no panel either way. Vars: METRO_URL, EV, T.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.plan' }, timeout: 30000 }
+- tapOn: { id: 'room.view.plan' }
+- extendedWaitUntil: { visible: { id: 'room.plan' }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'room.tile.${T}' }, direction: DOWN, centerElement: true }
+- tapOn: { id: 'room.tile.${T}' }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: up-card
+- tapOn: { id: 'room.close' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'room.sheet' }
+- takeScreenshot: up-closed
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'room.alerts' }, timeout: 10000 }
+- assertNotVisible: { id: 'room.docked' }
+- takeScreenshot: side-after-turn
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertNotVisible: { id: 'room.sheet' }
+- takeScreenshot: up-after-turn-back

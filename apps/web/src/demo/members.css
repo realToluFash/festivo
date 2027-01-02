@@ -1,0 +1,56 @@
+/* sc-46109: an invitation whose email never arrived, its broken mark before the words on the row's dates line. */
+
+.not-delivered {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+}
+
+.not-delivered .mark {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.not-delivered-word {
+  color: var(--colorBrokenText);
+  font-weight: 600;
+}
+
+/* sc-49170: under People's rows while more remain, so Invitations stays a Tab away at any size. */
+
+.members-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+}
+
+.members-more > .desk-rows {
+  align-self: stretch;
+}
+
+/* sc-190501: Invite somebody opens at the top, so a refusal growing it leaves Email where it is. Each role's radio leads its words. */
+
+.desk-dialog:has(.invite-who) {
+  margin-block: 0 auto;
+}
+
+.invite-who .desk-error {
+  gap: 6px;
+}
+
+.invite-roles .desk-rows > * {
+  background: none;
+}
+
+.invite-roles label.desk-row {
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  min-height: var(--sizeHit);
+  padding-block: 6px;
+}
+
+.invite-roles .desk-row.is-picked .desk-row-name {
+  color: var(--colorInk);
+}
