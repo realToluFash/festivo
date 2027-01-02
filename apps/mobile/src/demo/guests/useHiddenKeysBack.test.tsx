@@ -5,11 +5,14 @@ import type { TextInputInstance } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { SETTLED_MS } from '../../kit/keyboard.ts';
-import { useHiddenKeysBack } from './useHiddenKeysBack.ts';
 
 type Heard = (event: { endCoordinates: { screenY: number; height: number } }) => void;
 
-const phone = vi.hoisted(() => ({ os: 'ios', heard: new Map<string, unknown>() }));
+const phone = vi.hoisted(() => ({
+  os: 'ios',
+  heard: new Map<string, Set<unknown>>(),
+  frame: undefined as { screenY: number; height: number } | undefined,
+}));
 vi.mock('react-native', () => ({
   Platform: {
     get OS() {
@@ -18,14 +21,18 @@ vi.mock('react-native', () => ({
   },
   Dimensions: { get: () => ({ height: 1024 }) },
   Keyboard: {
-    isVisible: () => false,
-    metrics: () => undefined,
+    isVisible: () => phone.frame != null,
+    metrics: () => phone.frame,
     addListener: (name: string, hear: unknown) => {
-      phone.heard.set(name, hear);
+      const named = phone.heard.get(name) ?? new Set();
+      phone.heard.set(name, named.add(hear));
 
-      return { remove: () => phone.heard.delete(name) };
+      return { remove: () => named.delete(hear) };
     },
   },
+  LayoutAnimation: {},
+  TextInput: { State: { currentlyFocusedInput: () => null } },
+  codegenNativeCommands: () => ({}),
 }));
 
 let root: Root;
@@ -40,8 +47,23 @@ const input = {
     did.push(props.showSoftInputOnFocus ? 'keys on' : 'keys off'),
 } as unknown as TextInputInstance;
 
-const tell = (name: string, height: number) =>
-  (phone.heard.get(name) as Heard)({ endCoordinates: { screenY: 1024 - height, height } });
+const tell = (name: string, height: number) => {
+  const endCoordinates = { screenY: 1024 - height, height };
+  phone.frame = name === 'keyboardWillHide' ? undefined : endCoordinates;
+  act(() => phone.heard.get(name)?.forEach((hear) => (hear as Heard)({ endCoordinates })));
+};
+const listening = () => [...phone.heard.values()].reduce((sum, named) => sum + named.size, 0);
+
+let useHiddenKeysBack: typeof import('./useHiddenKeysBack.ts').useHiddenKeysBack;
+let heardFromImport: number;
+const load = async (os: string) => {
+  phone.os = os;
+  phone.heard.clear();
+  phone.frame = undefined;
+  vi.resetModules();
+  ({ useHiddenKeysBack } = await import('./useHiddenKeysBack.ts'));
+  heardFromImport = listening();
+};
 
 function Box() {
   const back = useHiddenKeysBack();
@@ -54,10 +76,10 @@ function Box() {
 
 const open = () => act(() => root.render(<Box />));
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  phone.os = 'ios';
+  await load('ios');
   did = [];
   focused = true;
   root = createRoot(document.createElement('div'));
@@ -65,7 +87,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
-  expect(phone.heard.size).toBe(0);
+  expect(listening()).toBe(heardFromImport);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -80,6 +102,25 @@ it('asks for the keys afresh when the hide key shrank them and focus left them d
 
   vi.advanceTimersByTime(SETTLED_MS);
   expect(did).toEqual(['keys off', 'blur', 'focus', 'keys on']);
+});
+
+it('asks for them too when the hide key was pressed before the box’s group was there', () => {
+  tell('keyboardWillShow', 400);
+  tell('keyboardWillChangeFrame', 55);
+  open();
+  focusedNow(input);
+  vi.advanceTimersByTime(SETTLED_MS * 2);
+
+  expect(did).toEqual(['keys off', 'blur', 'focus', 'keys on']);
+});
+
+it('leaves a hardware keyboard’s field alone when its bar was up before the group was there', () => {
+  tell('keyboardWillShow', 55);
+  open();
+  focusedNow(input);
+  vi.advanceTimersByTime(SETTLED_MS * 2);
+
+  expect(did).toEqual([]);
 });
 
 it('leaves a field alone whose keys came up with its focus, as after Return', () => {
@@ -115,12 +156,14 @@ it('does nothing once the box has gone, or focus has moved on', () => {
   expect(did).toEqual([]);
 });
 
-it('listens to nothing on Android, whose own focus raises the keys', () => {
-  phone.os = 'android';
+it('does nothing on Android, whose own focus raises the keys', async () => {
+  await load('android');
   open();
+  tell('keyboardDidShow', 400);
+  tell('keyboardDidHide', 0);
   focusedNow(input);
   vi.advanceTimersByTime(SETTLED_MS * 2);
 
-  expect(phone.heard.size).toBe(0);
+  expect(heardFromImport).toBe(0);
   expect(did).toEqual([]);
 });
