@@ -9,7 +9,7 @@ import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import { Avatar, LOOK, OVER_PRESS, ReplyMark, RowPress } from '../guestList/GuestListParts.tsx';
+import { Avatar, OVER_PRESS, ReplyMark, RowPress } from '../guestList/GuestListParts.tsx';
 import type { Guest, StartDates } from '../guestList/guestListRules.ts';
 import { peopleOf } from '../guestList/eventGuests.ts';
 import { NameWords } from '../guestList/WholeNames.tsx';
@@ -246,7 +246,10 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceSm,
   },
-  lit: { backgroundColor: LOOK.selected, boxShadow: `inset 3px 0 0 ${tokens.colorAccent}` },
+  lit: {
+    backgroundColor: tokens.colorRowSelected,
+    boxShadow: `inset 3px 0 0 ${tokens.colorAccent}`,
+  },
   words: { flex: 1, minWidth: 0, gap: 3 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1, minWidth: 0 },

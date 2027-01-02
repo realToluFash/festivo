@@ -166,7 +166,11 @@ function Page({ language }: { language: Language }) {
                 accessibilityLabel={WHO}
                 testID="demo.canRunFloor.side.person"
               >
-                <View style={styles.face}>
+                <View
+                  style={styles.face}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
                   <Initials name={WHO} size={12} weight="bold" />
                 </View>
                 <Words size={14} weight="semibold" style={styles.grow}>
