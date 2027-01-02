@@ -127,7 +127,7 @@ export function CheckSheet({
       >
         {attempt == null
           ? story(t, 'cannotUndo', { count: check.people })
-          : t('eventMessages.checkTitle')}
+          : t('briefing.checkTitle')}
       </Words>
     </View>
   );

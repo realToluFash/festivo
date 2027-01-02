@@ -241,6 +241,36 @@ export function MessagesList({
     </View>
   );
 
+  const draftRow = (draft: Draft) => {
+    const { people, saved } = flow;
+    const { written, attempt } = draft;
+    const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
+    const asked = attempt && attemptRow(speech, attempt);
+    const line = draftLine(
+      speech,
+      written,
+      writtenTo(flow, written).length,
+      saved,
+      nameAlone({ people, written }),
+    );
+
+    return (
+      <Alone key={draft.id} chosen={selected === draft.id}>
+        <Row
+          disc={asked == null ? 'edit' : 'clock'}
+          title={title}
+          titleLines={opens ? 2 : undefined}
+          line={asked?.shown ?? line.shown.replace(unsent, unbroken(unsent))}
+          lineWhole
+          said={`${heard} ${asked?.said ?? line.said}`}
+          chosen={selected === draft.id}
+          onPress={() => acts.onDraft(draft.id)}
+          testID={`demo.write.${draft.id}`}
+        />
+      </Alone>
+    );
+  };
+
   return (
     <View style={styles.grow} onLayout={room.onFrame}>
       {room.stays && head}
@@ -269,37 +299,10 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
+        {flow.drafts.filter((one) => one.attempt != null).map(draftRow)}
         {automatic}
         {inbox}
-        {unansweredFirst(flow.drafts).map((draft) => {
-          const { people, saved } = flow;
-          const { written, attempt } = draft;
-          const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
-          const asked = attempt && attemptRow(speech, attempt);
-          const line = draftLine(
-            speech,
-            written,
-            writtenTo(flow, written).length,
-            saved,
-            nameAlone({ people, written }),
-          );
-
-          return (
-            <Alone key={draft.id} chosen={selected === draft.id}>
-              <Row
-                disc={asked == null ? 'edit' : 'clock'}
-                title={title}
-                titleLines={opens ? 2 : undefined}
-                line={asked?.shown ?? line.shown.replace(unsent, unbroken(unsent))}
-                lineWhole
-                said={`${heard} ${asked?.said ?? line.said}`}
-                chosen={selected === draft.id}
-                onPress={() => acts.onDraft(draft.id)}
-                testID={`demo.write.${draft.id}`}
-              />
-            </Alone>
-          );
-        })}
+        {flow.drafts.filter((one) => one.attempt == null).map(draftRow)}
         {counting.map((message) => (
           <Alone key={message.id} chosen={selected === message.id}>
             <MessageRow message={message} flow={flow} selected={selected} acts={acts} />
@@ -416,14 +419,6 @@ export function MessagesList({
       </FootScroll>
     </View>
   );
-}
-
-/** What may be on its way comes before what is only begun. */
-function unansweredFirst(drafts: readonly Draft[]): readonly Draft[] {
-  return [
-    ...drafts.filter((one) => one.attempt != null),
-    ...drafts.filter((one) => one.attempt == null),
-  ];
 }
 
 const INSET = 68;

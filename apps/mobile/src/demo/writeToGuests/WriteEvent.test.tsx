@@ -169,6 +169,18 @@ describe('the event a sheet or a question is about', () => {
   });
 });
 
+it.each([
+  ['en', 'Check it before it goes'],
+  ['es', 'Revíselo antes de enviarlo'],
+  ['fr', 'Vérifiez avant l’envoi'],
+  ['pt', 'Reveja antes de enviar'],
+] as const)(
+  'titles the check of a schedule whose reply was lost in words: %s (sc-219202)',
+  (language, title) => {
+    expect(draw('check', 'schedule-unsure', 'phone', language)).toContain(title);
+  },
+);
+
 describe('the check of a message to one guest', () => {
   const { flow } = STARTS['one-guest-check']();
   const ticked = flow.people.filter((one) => one.name === 'Abimbola Lawal');
