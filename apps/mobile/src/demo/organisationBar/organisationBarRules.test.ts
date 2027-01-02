@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { COUNTRY_CHROME } from '../../components/phoneCountryFit.ts';
 import { ORGANISATION_BAR_BOARDS } from './OrganisationBarBoards.ts';
 import {
   barStep,
@@ -61,10 +62,8 @@ describe('Your organisation bar demo (sc-190530)', () => {
   });
 
   it('leaves the country name what the field keeps beside its chevron', () => {
-    const field = { borderWidth: 1, paddingHorizontal: 12, gap: 8, chevron: 14 };
-
-    expect(countryNameRoom(343, field)).toBe(295);
-    expect(countryNameRoom(0, field)).toBe(0);
+    expect(countryNameRoom(343)).toBe(343 - COUNTRY_CHROME);
+    expect(countryNameRoom(0)).toBe(0);
   });
 
   it('links each state the Design section names, the held loading state among them', () => {

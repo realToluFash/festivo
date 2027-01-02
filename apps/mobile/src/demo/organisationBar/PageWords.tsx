@@ -2,7 +2,6 @@ import { countryChoices } from '@soirely/domain';
 import { type ComponentProps, type ReactNode, useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { COUNTRY_FIELD } from '../../components/listPickerField.ts';
 import { useFocusOnAnswer } from '../../components/Screen.tsx';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { GrownWords, useWholeWords } from '../../components/Title.tsx';
@@ -67,7 +66,7 @@ export function CountryFits({ code, children }: { code: string; children: ReactN
     CONTROL_TEXT_SIZE,
     labelStart(CONTROL_TEXT_SIZE, fontScale, cap ?? Infinity),
     [name],
-    { room: countryNameRoom(width, COUNTRY_FIELD), breakAfterHyphens: true },
+    { room: countryNameRoom(width), breakAfterHyphens: true },
   );
 
   return (

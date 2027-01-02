@@ -1,3 +1,4 @@
+import { COUNTRY_CHROME } from '../../components/phoneCountryFit.ts';
 import { atAccessibilitySizes, capUnderTitle, titleSize } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 
@@ -51,11 +52,6 @@ export function inputGrowth(size: number, fontScale: number): number | undefined
 }
 
 /** The room a country's name has in the picker's field, beside its chevron. */
-export function countryNameRoom(
-  width: number,
-  field: { borderWidth: number; paddingHorizontal: number; gap: number; chevron: number },
-): number {
-  const taken = 2 * (field.borderWidth + field.paddingHorizontal) + field.gap + field.chevron;
-
-  return Math.max(0, width - taken);
+export function countryNameRoom(width: number): number {
+  return Math.max(0, width - COUNTRY_CHROME);
 }
