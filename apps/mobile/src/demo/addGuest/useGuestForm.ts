@@ -4,19 +4,14 @@ import { Keyboard } from 'react-native';
 import type { Reply } from '../addingGuests/addingGuestsRules.ts';
 import { useSpeech } from '../addingGuests/AddingGuestsSpeech.tsx';
 import type { Guest } from '../guestList/guestListRules.ts';
-import { undone } from '../repeatingList/repeatingListRules.ts';
 import {
-  type CompanionEdit,
   FILLING,
   type FormField,
   type GuestDraft,
-  NEW_COMPANION,
   type Save,
   type Sent,
   addPressed,
   checkedAgain,
-  companionKept,
-  companionRemoved,
   errorsOf,
   heard,
   held,
@@ -28,6 +23,7 @@ import {
 } from './guestFormRules.ts';
 import { groupsOf } from './guestGroups.ts';
 import { type FormStart, companionAt, saveOf } from './guestFormStates.ts';
+import { useCompanionEdit } from './useCompanionEdit.ts';
 import { useShownErrors } from './useShownErrors.ts';
 
 /** Long enough here for a wait to be seen, and longer where the link opens on it. */
@@ -36,14 +32,6 @@ const WAIT_SHOWS_MS = 12000;
 
 export type FormOver =
   'group' | 'language' | 'duplicate' | 'discard' | 'leaving' | 'companionDiscard' | null;
-
-interface CompanionOpen {
-  first: CompanionEdit;
-  edit: CompanionEdit;
-}
-
-const same = (one: CompanionEdit, other: CompanionEdit) =>
-  JSON.stringify(one) === JSON.stringify(other);
 
 function overOf({ open }: FormStart): FormOver {
   return open === 'duplicate' || open === 'discard' || open === 'leaving' ? open : null;
@@ -72,11 +60,6 @@ export function useGuestForm({
   const [opensOn] = useState<Save>(() => saveOf(start, newSubmission(event, start.draft)));
   const [save, setSave] = useState(opensOn);
   const [over, setOver] = useState<FormOver>(() => overOf(start));
-  const [companion, setCompanion] = useState<CompanionOpen | null>(() => {
-    const edit = companionAt(start);
-
-    return edit == null ? null : { first: edit, edit };
-  });
   const groups = useMemo(() => groupsOf(guests), [guests]);
   const replies = useRef<Reply[]>([...start.replies]);
   const added = useRef(onAdded);
@@ -116,10 +99,12 @@ export function useGuestForm({
     Keyboard.dismiss();
     setOver(next);
   };
-  const cancelCompanion = () => {
-    if (companion == null || same(companion.first, companion.edit)) setCompanion(null);
-    else openOver('companionDiscard');
-  };
+  const { closeCompanion, ...people } = useCompanionEdit({
+    starts: companionAt(start),
+    companions: draft.companions,
+    put,
+    onAsk: () => openOver('companionDiscard'),
+  });
   const cancel = () => {
     const how = leaving(save, draft);
     if (how === 'close') onLeft(null);
@@ -136,7 +121,7 @@ export function useGuestForm({
     answer: save === opensOn ? undefined : save,
     held: held(save),
     over,
-    companion,
+    ...people,
     typed: (next: Partial<GuestDraft>) => marked.typed(wrong(put(next))),
     pressed: (next: Partial<GuestDraft>) => marked.pressed(wrong(put(next))),
     left: (field: FormField) => marked.left(field, wrong(draft)),
@@ -153,32 +138,37 @@ export function useGuestForm({
     retry: () => setSave(retried),
     open: openOver,
     close: () => setOver(null),
-    openCompanion: (at: number | null) => {
-      Keyboard.dismiss();
-      const edit = at == null ? NEW_COMPANION : (draft.companions.items[at] ?? NEW_COMPANION);
-      setCompanion({ first: edit, edit });
-    },
-    onCompanion: (next: Partial<CompanionEdit>) =>
-      setCompanion((was) => (was == null ? was : { ...was, edit: { ...was.edit, ...next } })),
-    keepCompanion: () => {
-      if (companion != null) put({ companions: companionKept(draft.companions, companion.edit) });
-      setCompanion(null);
-    },
-    cancelCompanion,
     dropCompanion: () => {
       setOver(null);
-      setCompanion(null);
+      closeCompanion();
     },
-    removeCompanion: (at: number) => put({ companions: companionRemoved(draft.companions, at) }),
-    undo: () => put({ companions: undone(draft.companions) }),
     cancel,
     leave: () => onLeft(save.at === 'unknown' ? save.sent : null),
     back: () => {
       if (over != null) setOver(null);
-      else if (companion != null) cancelCompanion();
+      else if (people.companion != null) people.cancelCompanion();
       else cancel();
     },
   };
 }
 
 export type GuestForm = ReturnType<typeof useGuestForm>;
+
+/** What the cards and the sheets of a guest's form ask of it, whether it adds the guest or edits one. */
+export type FormFields = Pick<
+  GuestForm,
+  | 'draft'
+  | 'marked'
+  | 'groups'
+  | 'typed'
+  | 'pressed'
+  | 'left'
+  | 'open'
+  | 'close'
+  | 'openCompanion'
+  | 'onCompanion'
+  | 'keepCompanion'
+  | 'cancelCompanion'
+  | 'removeCompanion'
+  | 'undo'
+>;

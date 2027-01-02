@@ -94,3 +94,11 @@ it('lists three hosts as one sentence (sc-190515)', () => {
 
   expect(host.textContent).toContain('Tunde Bakare, Adaeze Obi and Chief Obi');
 });
+
+it('draws the currency row in its form’s language, name and value (sc-190508)', () => {
+  act(() =>
+    root.render(<OverviewPageScreen page="about" shown={pageShownOf(TOLD.planning, 'fr')} />),
+  );
+
+  expect(at('currency')?.textContent).toBe('Deviselivre sterling (GBP)');
+});

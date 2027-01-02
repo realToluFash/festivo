@@ -5,7 +5,7 @@ import { currencyShown } from '../editPart/partLines.ts';
 import { TYPE_WORDS } from '../events/EventsSample.ts';
 import type { PageShown } from '../overviewHome/overviewHomeRules.ts';
 import { sampleOnEvent } from '../people/PeopleSample.ts';
-import { speechIn } from '../replyBy/replyByWords.ts';
+import { type Language, speechIn } from '../replyBy/replyByWords.ts';
 import { isOver } from './overviewStagesLinks.ts';
 import { dayWords, hrefOf, timeWords, whenWords } from './overviewStagesRules.ts';
 import { type Told, isTheWedding } from './overviewStagesSample.ts';
@@ -36,7 +36,8 @@ function replyByShown({ event, replyBy, reader }: Told, locked: string | null): 
 }
 
 /** The three pages behind This event, from what the Overview is told: the same name, dates, venue, reply date, hosts and guest counts, and only what this reader may do. */
-export function pageShownOf(told: Told): PageShown {
+export function pageShownOf(told: Told, language: Language = 'en'): PageShown {
+  const speech = speechIn(language);
   const { event, guests, reader } = told;
   const zone = event.timeZone;
   const draft = event.status === 'draft';
@@ -61,7 +62,8 @@ export function pageShownOf(told: Told): PageShown {
       description: null,
       replyBy: replyByShown(told, locked),
       type: TYPE_WORDS[event.type],
-      currency: currencyShown(speechIn('en'), event.currency) || null,
+      currency: currencyShown(speech, event.currency) || null,
+      currencyLabel: speech.t('eventForm.currency'),
       hosts: event.hosts,
       team: teamOf(told),
       guests:
