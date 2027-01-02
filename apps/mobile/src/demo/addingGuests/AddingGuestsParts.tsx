@@ -422,6 +422,7 @@ export function Box({
   | 'autoCapitalize'
   | 'autoCorrect'
   | 'multiline'
+  | 'accessibilityLabelledBy'
 > & {
   label: string;
   required?: boolean;

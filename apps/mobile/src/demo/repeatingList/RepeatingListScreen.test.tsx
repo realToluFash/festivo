@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
+import { Platform } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { shell } from '../addingGuests/drawnForTests.tsx';
@@ -188,6 +189,15 @@ const typeName = (name: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, name);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+const onAndroid = (check: () => void) => {
+  const was = Platform.OS;
+  Object.assign(Platform, { OS: 'android' });
+  try {
+    check();
+  } finally {
+    Object.assign(Platform, { OS: was });
+  }
+};
 const inDraft = () => at('draft')?.textContent ?? '';
 
 it.each([
@@ -240,6 +250,15 @@ it.each([
 
   press('companions.add');
   expect(field()).toBe(`${label}, 3 ${of} 3`);
+});
+
+it('names a companion’s field by an unseen label with their place on Android', () => {
+  onAndroid(() => {
+    draw('companions', 'many', 'en');
+    press('companion.1');
+    const named = sheet('companion.name')?.getAttribute('aria-labelledby') ?? '';
+    expect(document.getElementById(named)?.textContent).toBe('Companion’s full name, 2 of 3');
+  });
 });
 
 it('keeps Undo at nine through a cancelled sheet, and gives back the name, needs and place', () => {
