@@ -20,6 +20,7 @@ import {
   TapRow,
 } from '../pagePattern/PagePatternParts.tsx';
 import { PatternPage } from '../pagePattern/PagePatternScreen.tsx';
+import type { SavedRow } from '../pagePattern/useClearOfToast.ts';
 import { andList } from '../whosHere/WhosHereModel.ts';
 import { CoverBanner, LinkCard, ManageRow, Prose } from './OverviewHomeParts.tsx';
 import {
@@ -233,6 +234,7 @@ export function OverviewPageScreen({
   ways = NO_WAYS,
   notice = null,
   fromTop = 0,
+  savedRow = null,
   datesRef,
 }: {
   page: OverviewPage;
@@ -242,6 +244,7 @@ export function OverviewPageScreen({
   /** What was just saved, under the page's name. */
   notice?: ReactNode;
   fromTop?: number;
+  savedRow?: SavedRow | null;
   /** The Dates row, once it no longer opens. */
   datesRef?: Ref<ViewInstance>;
 }) {
@@ -255,7 +258,7 @@ export function OverviewPageScreen({
         : settingsCards(shown, switches);
 
   return (
-    <PatternPage back="Overview" fromTop={fromTop}>
+    <PatternPage back="Overview" fromTop={fromTop} savedRow={savedRow}>
       {(_side, tablet) => (
         <View style={styles.stack}>
           <PageHeader title={PAGES[page].title} tablet={tablet} />
