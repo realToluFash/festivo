@@ -1,6 +1,7 @@
 import { type PickedPerson, nameKey, savedAs } from '@soirely/domain';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextField } from '../../components/Field.tsx';
 import { useFocusedFieldWatch } from '../../components/focusedField.ts';
@@ -9,7 +10,7 @@ import { ReadOut, useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Helper } from '../coverEditor/CoverEditorKit.tsx';
-import { Hairline, Mark, Words, useMarkSize } from '../overviewStages/StageMarks.tsx';
+import { Hairline, Mark, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { useArrival } from '../layerHooks.ts';
 import { Bar, Foot, Layer, LayerBody, SmallSheet } from './AddingGuestsLayer.tsx';
 import { Card, ErrorLine, QUIET, TickBox, WideButton } from './AddingGuestsParts.tsx';
@@ -188,6 +189,12 @@ const STAND_IN = [
   [false, 168],
 ] as const;
 
+const STAND_IN_SEARCH = 36;
+const STAND_IN_GAP = 8;
+const STAND_IN_ROW = 53;
+const STAND_IN_TALL = STAND_IN_SEARCH + STAND_IN_GAP + STAND_IN.length * STAND_IN_ROW;
+const NOTE_DOWN = 195;
+
 const PICKER_NOTE = {
   one: 'Drawn by Android 16 and earlier where access to contacts is refused. Soirely draws none of it. One person at a time, with no permission to ask for. Soirely sees only the person picked.',
   many: 'Drawn by iOS, and by Android 17 and later. Soirely draws none of it. Many people at once, with no permission to ask for. Soirely sees only the people picked.',
@@ -205,6 +212,22 @@ export function PickerStandIn({
 }) {
   const phone = useShellLayout() === 'phone';
   const heading = useArrival(false);
+  const stacked = useStacked();
+  const { bottom } = useSafeAreaInsets();
+  const note = (
+    <View
+      style={[styles.standInNote, stacked ? styles.standInNoteAbove : styles.standInNoteOver]}
+      accessible
+      testID="demo.addingGuests.picker.note"
+    >
+      <Words size={17} weight="bold">
+        The phone’s own picker
+      </Words>
+      <Words size={15} line={1.45} ink={tokens.colorInkSecondary}>
+        {PICKER_NOTE[gives]}
+      </Words>
+    </View>
+  );
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.scrim, !phone && styles.centred]}>
@@ -237,28 +260,29 @@ export function PickerStandIn({
             testID="demo.addingGuests.picker.done"
           />
         </View>
-        <View style={styles.standInSearch} />
-        {STAND_IN.map(([on, width], at) => (
-          <View key={at} style={styles.standInRow}>
-            {(gives === 'one' ? at === 0 : on) ? (
-              <View
-                style={[styles.standInDot, styles.standInDotOn]}
-                testID="demo.addingGuests.picker.picked"
-              />
-            ) : (
-              <View style={styles.standInDot} />
-            )}
-            <View style={[styles.standInName, { width }]} />
-          </View>
-        ))}
-        <View style={styles.standInNote} accessible>
-          <Words size={17} weight="bold">
-            The phone’s own picker
-          </Words>
-          <Words size={15} line={1.45} ink={tokens.colorInkSecondary}>
-            {PICKER_NOTE[gives]}
-          </Words>
-        </View>
+        <ScrollView
+          style={styles.standInBody}
+          contentContainerStyle={{ minHeight: STAND_IN_TALL, paddingBottom: phone ? bottom : 0 }}
+          persistentScrollbar={stacked}
+          testID="demo.addingGuests.picker.body"
+        >
+          <View style={styles.standInSearch} />
+          {stacked && note}
+          {STAND_IN.map(([on, width], at) => (
+            <View key={at} style={styles.standInRow}>
+              {(gives === 'one' ? at === 0 : on) ? (
+                <View
+                  style={[styles.standInDot, styles.standInDotOn]}
+                  testID="demo.addingGuests.picker.picked"
+                />
+              ) : (
+                <View style={styles.standInDot} />
+              )}
+              <View style={[styles.standInName, { width }]} />
+            </View>
+          ))}
+          {!stacked && note}
+        </ScrollView>
       </View>
     </View>
   );
@@ -418,15 +442,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   standInButton: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  standInBody: { flex: 1 },
   standInSearch: {
-    height: 36,
-    marginBottom: 8,
+    height: STAND_IN_SEARCH,
+    marginBottom: STAND_IN_GAP,
     marginHorizontal: 20,
     borderRadius: 10,
     backgroundColor: tokens.colorNeutralFill,
   },
   standInRow: {
-    height: 53,
+    height: STAND_IN_ROW,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
@@ -444,10 +469,6 @@ const styles = StyleSheet.create({
   standInDotOn: { borderWidth: 0, backgroundColor: '#5B5B6B' },
   standInName: { height: 12, borderRadius: 6, backgroundColor: QUIET },
   standInNote: {
-    position: 'absolute',
-    left: 28,
-    right: 28,
-    top: 250,
     gap: 4,
     paddingVertical: 18,
     paddingHorizontal: 18,
@@ -457,6 +478,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: tokens.colorCard,
   },
+  // Drawn over the rows but laid out after them: native leaves an absolute note out of what scrolls.
+  standInNoteOver: { marginTop: NOTE_DOWN - STAND_IN_TALL, marginHorizontal: 28 },
+  standInNoteAbove: { marginTop: 4, marginBottom: 12, marginHorizontal: 20 },
   numbers: { gap: 12, paddingTop: 4, paddingHorizontal: 20 },
   numberList: { paddingVertical: 4 },
   only: { paddingHorizontal: 4 },
