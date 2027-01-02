@@ -25,3 +25,8 @@ export function heldOnPageAt(view: {
     ? Math.max(0, footAt - height)
     : scrollTopAt({ top: streamAt + held, content, height });
 }
+
+/** Where a conversation that is one scroll opens: at its end, or at its top where the end would cut through the bar and the guest's name (sc-190507). */
+export function wholeBarAt({ end, bar }: { end: number; bar: number }): number {
+  return end < bar ? 0 : end;
+}

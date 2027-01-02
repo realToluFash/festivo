@@ -224,6 +224,7 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'to':
       return 'to-pick';
     case 'whoNoneSend':
+    case 'mealLostSend':
     case 'seatLostSend':
       return 'refused';
     case 'followRestored':

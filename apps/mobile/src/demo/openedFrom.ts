@@ -1,4 +1,4 @@
-interface Route {
+export interface Route {
   key?: string;
   name: string;
   params?: object | undefined;
@@ -31,6 +31,8 @@ const OPENERS: Readonly<Record<string, TopScreen | null>> = {
   calendar: 'calendar',
   'overview-stages-events': null,
 };
+
+export const isOpener = (name: string): boolean => name in OPENERS;
 
 export interface Under {
   screen: TopScreen;
@@ -98,6 +100,8 @@ export const openedFrom = {
     };
   },
   screen: (page?: string): TopScreen | null => [...kept].at(-1)?.under(page)?.screen ?? null,
+  /** Every page open in the demo, from the last screen kept. */
+  pages: (): readonly Route[] => [...kept].at(-1)?.routes?.() ?? [],
   words: (page?: string): string | null => wordsUnder([...kept].at(-1)?.routes?.(page) ?? []),
   stagesList: (): boolean => stagesListUnder([...kept].at(-1)?.routes?.() ?? []),
   goBack: (only?: TopScreen): boolean => {

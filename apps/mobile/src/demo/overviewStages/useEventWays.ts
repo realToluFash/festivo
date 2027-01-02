@@ -8,6 +8,7 @@ import {
 } from '../../components/screenReaderFocus.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
+import { withOutside } from '../fromOutside.ts';
 import type { Choice } from '../guestList/guestListRules.ts';
 import { messagesWay } from '../writeToGuests/writeForEvent.ts';
 import {
@@ -29,6 +30,8 @@ import { type Seen, visitNow } from './overviewStagesVisit.ts';
 
 export type Navigation = { getState: () => { routes: Route[] } | undefined };
 
+const pagesOpen = (navigation: Navigation) => withOutside(navigation.getState()?.routes ?? []);
+
 function move({ by, href }: ReturnType<typeof moveTo>): void {
   router[by](href as Href);
 }
@@ -39,7 +42,7 @@ export function useToMessages(told: Told, language = 'en'): () => void {
 
   return useCallback(() => {
     const { id } = told.event;
-    const routes = navigation.getState()?.routes ?? [];
+    const routes = pagesOpen(navigation);
     const way = messagesWay(visitNow(), told, language);
     const back =
       boxBack(routes, id) ??
@@ -61,7 +64,7 @@ export function useToGuests(told: Told): (filter?: Choice) => void {
           ? listHref(told, asked)
           : `${guestsHref(told.event.id, filter)}&n=${asked}`;
       const name = isOver(told) ? 'event-area' : 'guest-list';
-      move(moveTo(navigation.getState()?.routes ?? [], name, href));
+      move(moveTo(pagesOpen(navigation), name, href));
     },
     [navigation, told],
   );
@@ -82,7 +85,7 @@ export function useEventWays(
     const plan = planHref(told);
     if (listOnly) return { [AREA_WORDS.messages]: messages };
     const toArea = (area: AreaKey) => () => {
-      const back = areaBack(navigation.getState()?.routes ?? [], id, area);
+      const back = areaBack(pagesOpen(navigation), id, area);
       if (back == null) router.push(areaHref(id, area, language) as Href);
       else router.dismiss(back);
     };
@@ -91,7 +94,7 @@ export function useEventWays(
       ...Object.fromEntries(IN_FRAME.map((area) => [AREA_WORDS[area], toArea(area)])),
       [AREA_WORDS.messages]: messages,
       [AREA_WORDS.overview]: () => {
-        const routes = navigation.getState()?.routes ?? [];
+        const routes = pagesOpen(navigation);
         const back = pagesBack(routes, id);
         if (back == null) move(moveTo(routes, 'overview-stages', eventHref(id)));
         else router.dismiss(back);

@@ -37,7 +37,7 @@ describe('a guest conversation on a phone at large text is the product’s one s
     );
     expect(phone).toContain('const toFoot = whole && !keysUp && parts.openAtReply !== true;');
     expect(phone).toContain(
-      'if (toFoot) page.current?.scrollTo({ y: Math.max(0, footAt - height), animated: false });',
+      'y: wholeBarAt({ end: footAt - height, bar: pageView.current.streamAt }),',
     );
   });
 

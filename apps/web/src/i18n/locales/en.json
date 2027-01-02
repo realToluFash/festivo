@@ -4107,7 +4107,7 @@
     "filePages_other": "{{count, number}} pages",
     "clearAsk": "Discard the proposal?",
     "clearLineDraft": "This proposal used 1 included draft. Discarding it won’t return that draft.",
-    "clearLine_one": "This proposal cost {{count, number}} credit. Discarding it won’t return those credits.",
+    "clearLine_one": "This proposal cost {{count, number}} credit. Discarding it won’t return that credit.",
     "clearLine_other": "This proposal cost {{count, number}} credits. Discarding it won’t return those credits.",
     "keepIt": "Keep it"
   },
