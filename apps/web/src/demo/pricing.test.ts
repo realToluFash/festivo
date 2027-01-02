@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
 import {
   type EnterpriseView,
   OFFER,
   PERIODS,
+  PRICING_WORDS,
   type PlanPrice,
   RELEASE_FIXTURE,
   amountText,
@@ -245,5 +250,23 @@ describe('The Country picker’s list', () => {
     expect(countryOptions('en', 'nige').map(({ code }) => code)).toEqual(['NE', 'NG']);
     expect(countryOptions('fr', 'egyp').map(({ code }) => code)).toEqual(['EG']);
     expect(countryOptions('en', 'zzz')).toEqual([]);
+  });
+});
+
+describe('The page’s words', () => {
+  it.each(Object.entries({ en, es, fr, pt }))('are the product’s in %s', (lang, locale) => {
+    const demo = PRICING_WORDS[lang as keyof typeof PRICING_WORDS];
+    const { billingAddress, title, country, countries, offerTitle, failed, loading } =
+      locale.pricing;
+
+    expect(demo).toMatchObject({
+      billingLine: billingAddress,
+      title,
+      country,
+      countries,
+      offerTitle,
+      failed,
+      loading,
+    });
   });
 });
