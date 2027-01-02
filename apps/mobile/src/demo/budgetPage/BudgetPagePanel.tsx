@@ -139,6 +139,6 @@ function PanelHeading({ children, ref }: { children: string; ref: Ref<ViewInstan
 const styles = StyleSheet.create({
   body: { gap: 14, paddingTop: 4 },
   title: { gap: 4, paddingHorizontal: 4 },
-  heading: { alignSelf: 'flex-start', borderRadius: tokens.radiusField, outlineWidth: 0 },
+  heading: { alignSelf: 'flex-start' },
   foot: { paddingTop: tokens.spaceLg, borderTopWidth: 1, borderTopColor: BOARD.colorLine },
 });

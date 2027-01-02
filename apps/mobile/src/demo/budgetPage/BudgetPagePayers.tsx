@@ -1,5 +1,6 @@
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { useReadOut } from '../../components/ReadOut.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PAYERS, type Payer, type PayerKey } from '../budget/BudgetSample.ts';
 import { Hairline, Words, useStacked } from '../overviewStages/StageMarks.tsx';
@@ -154,6 +155,7 @@ function SendLink({
   const speech = useSpeech();
   const { t } = speech;
   const { link } = payerOf(speech, book, payer);
+  useReadOut(link, { quietAtMount: true });
   const sent = book.links[payer.key] !== 'notSent';
   const sending = book.sending === payer.key;
   const label = t(`eventBudget.payers.${sent ? 'sendAgainTo' : 'sendTo'}`, { name: payer.name });
@@ -167,7 +169,6 @@ function SendLink({
         ink={INK2}
         figures
         accessible
-        accessibilityLiveRegion="polite"
         testID={`demo.budget.link.${payer.key}`}
       >
         {link}
