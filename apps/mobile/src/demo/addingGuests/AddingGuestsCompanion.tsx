@@ -51,6 +51,7 @@ export function CompanionSheet({
   const placed = t('guestList.companionName', { nth: at + 1, total: items.length });
   const listedAs = companionWords(t, fullName, items, at).shown;
   const stacked = useStacked();
+  const nameError = marked.lineOf('fullName');
   const typed = (next: Partial<CompanionEdit>) => {
     form.onCompanion(next);
     marked.typed(companionErrors(t, { ...edit, ...next }));
@@ -92,7 +93,7 @@ export function CompanionSheet({
         <FormCard cardRef={marked.cards.who} glyph="person" title={formSays(t, 'who')}>
           <Labelled
             label={label}
-            error={marked.lineOf('fullName')}
+            error={nameError}
             typed={edit.name}
             blockRef={marked.blocks.fullName}
             help={formSays(t, 'companionMayBeBlank')}
@@ -103,8 +104,8 @@ export function CompanionSheet({
               accessibilityLabelledBy={placedID}
               isName
               value={edit.name}
-              placeholder={stacked ? '' : listedAs}
-              error={marked.lineOf('fullName')}
+              placeholder={stacked || nameError != null ? '' : listedAs}
+              error={nameError}
               fieldRef={name}
               onChangeText={(words) => typed({ name: words })}
               onBlur={() => left('fullName')}

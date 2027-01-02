@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import { GUEST_NAME_MAXIMUM } from '@soirely/domain';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { Platform } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { fieldName, refusedName } from '../../kit/fields.ts';
 import { shell } from '../addingGuests/drawnForTests.tsx';
 import type { Language } from '../replyBy/replyByWords.ts';
 import { RepeatingListScreen } from './RepeatingListScreen.tsx';
@@ -258,6 +260,24 @@ it('names a companion’s field by an unseen label with their place on Android',
     press('companion.1');
     const named = sheet('companion.name')?.getAttribute('aria-labelledby') ?? '';
     expect(document.getElementById(named)?.textContent).toBe('Companion’s full name, 2 of 3');
+  });
+});
+
+it('keeps a companion’s place in the name of a refused field on Android', () => {
+  draw('companions', 'many', 'en');
+  press('companion.1');
+  typeName('Z'.repeat(GUEST_NAME_MAXIMUM + 1));
+  act(() => {
+    sheet('companion.name')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  });
+  const field = sheet('companion.name');
+  expect(field?.dataset.wrong).toBe('true');
+  const named = fieldName('android', field?.getAttribute('aria-label') ?? undefined, {
+    placeholder: field?.getAttribute('placeholder') ?? undefined,
+  });
+  expect(refusedName('android', named, { word: 'Invalid', line: null })).toEqual({
+    accessibilityLabel: 'Companion’s full name, 2 of 3, Invalid',
+    accessibilityLabelledBy: undefined,
   });
 });
 
