@@ -92,6 +92,8 @@ const STORY = {
     toFiltered_other: 'To {{count, number}} matching guests',
     toFilter: 'To filtered guests',
     changeOne: 'To {{name}}, change recipient',
+    scheduleUnsure: 'We could not confirm whether Soirely scheduled your message.',
+    scheduleStillUnsure: 'We still cannot confirm whether Soirely scheduled your message.',
   },
   es: {
     write: 'Escribir a los invitados',
@@ -181,6 +183,8 @@ const STORY = {
     toFiltered_many: 'Para {{count, number}} de invitados del filtro',
     toFilter: 'Para: Invitados con filtro',
     changeOne: 'Para {{name}}, cambiar de destinatario',
+    scheduleUnsure: 'No se ha podido confirmar si Soirely ha programado su mensaje.',
+    scheduleStillUnsure: 'Aún no se puede confirmar si Soirely ha programado su mensaje.',
   },
   fr: {
     write: 'Écrire aux invités',
@@ -272,6 +276,8 @@ const STORY = {
     toFiltered_many: 'À {{count, number}} d’invités filtrés',
     toFilter: 'À\u00a0: Invités filtrés',
     changeOne: 'À {{name}}, modifier le destinataire',
+    scheduleUnsure: 'Nous n’avons pas pu vérifier si Soirely a programmé votre message.',
+    scheduleStillUnsure: 'Nous ne savons toujours pas si Soirely a programmé votre message.',
   },
   pt: {
     write: 'Escrever aos convidados',
@@ -361,6 +367,8 @@ const STORY = {
     toFiltered_many: 'Para {{count, number}} de convidados do filtro',
     toFilter: 'Para: Convidados com filtro',
     changeOne: 'Para {{name}}, alterar o destinatário',
+    scheduleUnsure: 'Não foi possível confirmar se a Soirely agendou a sua mensagem.',
+    scheduleStillUnsure: 'Ainda não se sabe se a Soirely agendou a sua mensagem.',
   },
 } as const;
 
