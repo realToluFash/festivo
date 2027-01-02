@@ -1,4 +1,5 @@
 interface Route {
+  key?: string;
   name: string;
   params?: object | undefined;
 }
@@ -48,8 +49,16 @@ export function screenUnder(routes: readonly Route[]): Under | null {
   return screen == null ? null : { screen, pages: routes.length - 1 - at };
 }
 
+/** The pages open up to one of them, as what is opened over it says nothing of where it was opened from. */
+export function upTo(routes: readonly Route[], page: string | undefined): readonly Route[] {
+  const at = page == null ? -1 : routes.findIndex(({ key }) => key === page);
+
+  return at < 0 ? routes : routes.slice(0, at + 1);
+}
+
 interface Keeper {
-  under: () => Under | null;
+  /** From the page named, or from the one in front. */
+  under: (page?: string) => Under | null;
   back: (pages: number) => void;
 }
 
@@ -64,7 +73,7 @@ export const openedFrom = {
       kept.delete(keeper);
     };
   },
-  screen: (): TopScreen | null => [...kept].at(-1)?.under()?.screen ?? null,
+  screen: (page?: string): TopScreen | null => [...kept].at(-1)?.under(page)?.screen ?? null,
   goBack: (only?: TopScreen): boolean => {
     const keeper = [...kept].at(-1);
     const under = keeper?.under();

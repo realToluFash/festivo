@@ -35,6 +35,7 @@ const page = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: vi.fn() },
   useLocalSearchParams: () => page.link,
 }));

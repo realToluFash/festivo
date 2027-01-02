@@ -8,7 +8,10 @@ import { useBehind } from './useBehind.ts';
 
 const page = vi.hoisted(() => ({ dismissTo: vi.fn() }));
 
-vi.mock('expo-router', () => ({ router: { dismissTo: page.dismissTo } }));
+vi.mock('expo-router', () => ({
+  router: { dismissTo: page.dismissTo },
+  useRoute: () => ({ key: 'wedding' }),
+}));
 vi.mock('../events/EventFrame.tsx', () => ({ useFrameWord: () => (key: string) => key }));
 
 let letGo: (() => void) | null = null;
@@ -64,4 +67,14 @@ describe('‹ of an event', () => {
     way.onPress();
     expect(page.dismissTo).toHaveBeenCalledExactlyOnceWith('/demo/overview-stages-events');
   });
+});
+
+it('asks for the screen under its own page, not under the one in front (sc-190507)', () => {
+  const under = vi.fn((asked?: string) => ({
+    screen: asked === 'wedding' ? ('today' as const) : ('event' as const),
+    pages: 1,
+  }));
+  letGo = openedFrom.keep({ under, back });
+
+  expect(behind().name).toBe('today');
 });

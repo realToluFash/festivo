@@ -1,4 +1,4 @@
-import { type Href, router } from 'expo-router';
+import { type Href, router, useRoute } from 'expo-router';
 
 import { useFrameWord } from '../events/EventFrame.tsx';
 import { openedFrom } from '../openedFrom.ts';
@@ -8,10 +8,11 @@ export function toOpener(): void {
   if (!openedFrom.goBack()) router.dismissTo(EVENTS_HREF as Href);
 }
 
-/** ‹ over the screen the event was opened from, and Events where none is under it. */
+/** ‹ over the screen the event was opened from, and Events where none is under it. Read from this page's own place, as it may be drawn again under another event (sc-190507). */
 export function useBehind() {
   const word = useFrameWord();
-  const screen = openedFrom.screen() ?? 'events';
+  const { key } = useRoute();
+  const screen = openedFrom.screen(key) ?? 'events';
   const name = word(screen);
 
   return { name, short: name, heard: word(`backTo:${screen}`), screen, onPress: toOpener };

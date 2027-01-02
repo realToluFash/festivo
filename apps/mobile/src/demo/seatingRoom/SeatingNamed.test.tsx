@@ -44,7 +44,7 @@ vi.mock('react-native', () => {
     ScrollView: Box,
   };
 });
-vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-router', () => ({ useRoute: () => ({ key: 'page' }), router: {} }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0 }) }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => device.layout }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));

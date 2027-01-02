@@ -432,6 +432,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
         now={now}
         offlineAsOf={told.offlineAsOf}
         backToList={open != null && layout !== 'landscape' ? close : null}
+        closes={inHand == null ? null : close}
         covered={covered}
         onAdd={
           read === 'read' && caps.adds && !(open != null && layout === 'portrait')

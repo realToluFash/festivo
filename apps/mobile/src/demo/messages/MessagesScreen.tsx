@@ -57,6 +57,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
+import type { StageBell } from '../overviewStages/useStageBell.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -226,6 +227,7 @@ export function MessagesScreen({
   onMore,
   onArea,
   onChanged,
+  bell: given,
   start,
   extra,
   auto = null,
@@ -242,6 +244,8 @@ export function MessagesScreen({
   onArea: (area: AreaKey) => void;
   /** sc-4331: the bell's Guest replies item opens the guest list on Changed since you looked. On a phone it opens over the bell's list, which ‹ goes back to (sc-190507). */
   onChanged?: () => void;
+  /** The bell every tab of the event has, in place of this page's own (sc-190507). */
+  bell?: Pick<StageBell, 'onBell' | 'bellRef'>;
   start: { fix: boolean; push: boolean; keys: boolean; bell: BellState };
   extra?: ReactNode;
   /** Automatic messages open at this state (sc-3974, #107681): in the pane in landscape, else on its own screen. */
@@ -298,7 +302,9 @@ export function MessagesScreen({
   const bodyRef = useRef<TextInputInstance>(null);
   const answerRef = useRef<TextInputInstance>(null);
   const ownerAsks = useRef(new Map<GuestKey, KeptAsk>());
-  const bellRef = useRef<ViewInstance>(null);
+  const ownBellRef = useRef<ViewInstance>(null);
+  const bellRef = given?.bellRef ?? ownBellRef;
+  const onBell = given?.onBell ?? (() => dispatch({ type: 'bell', open: true }));
   const moreRef = useRef<ViewInstance>(null);
   const insetRef = useRef<TextHandle>(null);
   const afterAsk = useRef<'more' | 'inset'>('more');
@@ -648,7 +654,7 @@ export function MessagesScreen({
   useEffect(() => {
     if (!m.bell || phone) return undefined;
     return openOnceSettled(measuredUnder(bellRef), setBellAt, MENU_AFTER_MS);
-  }, [m.bell, phone]);
+  }, [m.bell, phone, bellRef]);
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
   const focusAwayBody = (sameKey: boolean) => {
@@ -918,11 +924,7 @@ export function MessagesScreen({
       locale={locale}
       head={
         shell.layout === 'landscape' ? (
-          <Bell
-            tell={shell.tell}
-            ref={bellRef}
-            onPress={() => dispatch({ type: 'bell', open: true })}
-          />
+          <Bell tell={shell.tell} ref={bellRef} onPress={onBell} />
         ) : null
       }
       refFor={refFor}
@@ -1190,34 +1192,36 @@ export function MessagesScreen({
           setTimeout(() => moveScreenReaderFocus(refs.current[`${fix.key}.again`] ?? null), 500);
         }}
       />
-      <BellPlace
-        open={m.bell}
-        phone={phone}
-        at={m.bell ? bellAt : null}
-        opener={bellRef}
-        push={start.push}
-        state={start.bell}
-        allRead={m.allRead}
-        onAllRead={() => {
-          dispatch({ type: 'allRead' });
-          markLooked(now);
-        }}
-        onClose={() => dispatch({ type: 'bell', open: false })}
-        onSettings={() => shell.openSection('notifications')}
-        warned={credits?.warned ?? []}
-        onItem={(key) => {
-          const overList = phone && key === 'replies' && onChanged != null;
-          if (!overList) dispatch({ type: 'bell', open: false });
-          if (key.startsWith('credits.')) {
-            if (phone) dispatch({ type: 'open', open: null });
-          } else if (key === 'missed')
-            dispatch({ type: 'open', open: { kind: 'reached', of: 'parking' } });
-          else if (key === 'security') shell.openSection('security');
-          else if (key !== 'replies') onArea('overview');
-          else if (onChanged != null) onChanged();
-          else if (phone) dispatch({ type: 'open', open: null });
-        }}
-      />
+      {given == null && (
+        <BellPlace
+          open={m.bell}
+          phone={phone}
+          at={m.bell ? bellAt : null}
+          opener={bellRef}
+          push={start.push}
+          state={start.bell}
+          allRead={m.allRead}
+          onAllRead={() => {
+            dispatch({ type: 'allRead' });
+            markLooked(now);
+          }}
+          onClose={() => dispatch({ type: 'bell', open: false })}
+          onSettings={() => shell.openSection('notifications')}
+          warned={credits?.warned ?? []}
+          onItem={(key) => {
+            const overList = phone && key === 'replies' && onChanged != null;
+            if (!overList) dispatch({ type: 'bell', open: false });
+            if (key.startsWith('credits.')) {
+              if (phone) dispatch({ type: 'open', open: null });
+            } else if (key === 'missed')
+              dispatch({ type: 'open', open: { kind: 'reached', of: 'parking' } });
+            else if (key === 'security') shell.openSection('security');
+            else if (key !== 'replies') onArea('overview');
+            else if (onChanged != null) onChanged();
+            else if (phone) dispatch({ type: 'open', open: null });
+          }}
+        />
+      )}
       <MatchPicker
         key={`match:${String(m.matching)}`}
         open={m.matching}
@@ -1309,7 +1313,7 @@ export function MessagesScreen({
               ? null
               : (leave ?? (() => dispatch({ type: 'back' })))
         }
-        onBell={() => dispatch({ type: 'bell', open: true })}
+        onBell={given == null ? onBell : undefined}
         overlay={
           <>
             {m.open != null && !autoSentOpen && !heldOpen && (
@@ -1458,7 +1462,7 @@ export function MessagesScreen({
       }
       badge={badgeFor(m)}
       bellRef={bellRef}
-      onBell={() => dispatch({ type: 'bell', open: true })}
+      onBell={given == null ? onBell : undefined}
       toast={
         m.told == null
           ? null

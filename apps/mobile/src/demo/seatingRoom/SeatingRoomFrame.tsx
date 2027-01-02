@@ -48,6 +48,8 @@ interface FrameProps {
   onNamed: (event: LayoutChangeEvent) => void;
   /** A prompt stays over the tabs. The list ends over that, under a shorter fade of its own. */
   stays: boolean;
+  /** What is open or picked in the room, which the swipe and Android's Back put away before they leave the event. */
+  closes?: (() => void) | null;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -140,7 +142,7 @@ export function PageBar({
   );
 }
 
-function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
+function Framed({ offline, named, onNamed, closes = null, onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
   const reader = useContext(SeatingInEvent)?.told.reader;
@@ -185,7 +187,7 @@ function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
         without={reader?.budget === false ? 'budget' : undefined}
       />
       {bell.place}
-      <RootBack onBack={bell.covered ?? behind.onPress} />
+      <RootBack onBack={bell.covered ?? closes ?? behind.onPress} />
     </View>
   );
 }

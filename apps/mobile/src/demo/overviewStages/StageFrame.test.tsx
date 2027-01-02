@@ -77,7 +77,11 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Path: () => null }));
-vi.mock('expo-router', () => ({ router: {}, useFocusEffect: () => undefined }));
+vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
+  router: {},
+  useFocusEffect: () => undefined,
+}));
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-GB' }] }));
 vi.mock('../focusSettled.ts', () => ({
   useFocusSettled:

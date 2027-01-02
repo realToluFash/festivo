@@ -43,6 +43,8 @@ export interface FrameProps {
   offlineAsOf: string | null;
   /** The list behind a guest's page on a phone or an upright iPad: the bar's way back names it. */
   backToList: (() => void) | null;
+  /** What is open beside the list, which the swipe and Android's Back close before they leave the event. */
+  closes?: (() => void) | null;
   /** Something stands over the whole list, and Android's Back is its own. */
   covered: boolean;
   /** Add guest in the top bar of an iPad, for a member who may add. */
@@ -72,6 +74,7 @@ function Framed({
   now,
   offlineAsOf,
   backToList,
+  closes = null,
   covered,
   onAdd,
   addSunk,
@@ -91,7 +94,7 @@ function Framed({
   useReadOut(offlineAsOf == null ? null : offlineWords(offlineAsOf));
   const behind = useBehind();
   const { bellRef, onBell, place: bellPlace, covered: bellOver } = useStageBell(shown.id);
-  const onBack = bellOver ?? backToList ?? behind.onPress;
+  const onBack = bellOver ?? backToList ?? closes ?? behind.onPress;
   const onArea = (area: AreaKey) => {
     if (area === 'guests') backToList?.();
     else onElse(AREA_WORDS[area]);
@@ -224,7 +227,7 @@ function Framed({
   );
   const page = <PhoneFoot tall={phone ? FOOT_FADE : null}>{drawn}</PhoneFoot>;
 
-  const rootBack = !covered && <RootBack onBack={onBack} />;
+  const rootBack = <RootBack active={!covered} onBack={onBack} />;
 
   if (phone)
     return (

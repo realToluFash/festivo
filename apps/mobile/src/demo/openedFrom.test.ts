@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { type Under, openedFrom, screenUnder, withOver } from './openedFrom.ts';
+import { type Under, openedFrom, screenUnder, upTo, withOver } from './openedFrom.ts';
 
 const routes = (...names: string[]) => names.map((name) => ({ name }));
 
@@ -35,6 +35,18 @@ describe('the top screen an event was opened from', () => {
       });
     },
   );
+
+  it('is the page’s own, whatever event is opened over that page (sc-190507)', () => {
+    const open = [
+      { key: 'a', name: 'today' },
+      { key: 'b', name: 'event-area' },
+      { key: 'c', name: 'overview-stages', params: { over: 'event' } },
+    ];
+
+    expect(screenUnder(upTo(open, 'b'))).toEqual({ screen: 'today', pages: 1 });
+    expect(screenUnder(upTo(open, 'c'))).toEqual({ screen: 'event', pages: 1 });
+    expect(upTo(open, undefined)).toBe(open);
+  });
 
   it('is named in the link, and left out where there is none', () => {
     expect(withOver('/demo/overview-stages', 'event')).toBe('/demo/overview-stages?over=event');

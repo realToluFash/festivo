@@ -33,6 +33,7 @@ const { Drawn } = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: (href: string) => void frame.went.push(href) },
 }));
 vi.mock('react-native', () => ({
@@ -45,8 +46,8 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
 vi.mock('../overviewStages/RootBack.tsx', () => ({
-  RootBack: ({ onBack }: { onBack: () => void }) => {
-    frame.back = onBack;
+  RootBack: ({ active, onBack }: { active: boolean; onBack: () => void }) => {
+    frame.back = active ? onBack : null;
 
     return null;
   },
@@ -128,6 +129,7 @@ function draw(
   language: Language,
   backToList: FrameProps['backToList'] = null,
   covered = false,
+  closes: FrameProps['closes'] = null,
 ) {
   frame.back = null;
   act(() =>
@@ -140,6 +142,7 @@ function draw(
           offlineAsOf={null}
           backToList={backToList}
           covered={covered}
+          closes={closes}
           onAdd={null}
           addSunk={false}
         >
@@ -188,4 +191,14 @@ it('leaves Android’s Back to what stands over the whole list (OV-44)', () => {
   draw('phone', 'en');
 
   expect(frame.back).not.toBeNull();
+});
+
+it('closes the guest beside the list before it leaves the event (sc-190507)', () => {
+  const close = vi.fn();
+  frame.went = [];
+  draw('landscape', 'en', null, false, close);
+  act(() => frame.back?.());
+
+  expect(close).toHaveBeenCalledOnce();
+  expect(frame.went).toEqual([]);
 });

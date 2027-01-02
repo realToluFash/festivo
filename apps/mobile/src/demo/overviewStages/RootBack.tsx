@@ -21,20 +21,23 @@ export function useSwipeOff(off = true): void {
       navigation.setOptions({ gestureEnabled: false });
       demo?.setOptions({ gestureEnabled: false });
 
-      return () => demo?.setOptions({ gestureEnabled: true });
+      return () => {
+        navigation.setOptions({ gestureEnabled: true });
+        demo?.setOptions({ gestureEnabled: true });
+      };
     }, [navigation, off]),
   );
 }
 
-/** The platform's own ways back, doing what ‹ does: a tab's page lies over the event's other pages, and the stack's swipe would only go back to one of those (sc-190507). */
-export function RootBack({ onBack }: { onBack: () => void }) {
+/** The platform's own ways back, doing what ‹ does: a tab's page lies over the event's other pages, and the stack's swipe would only go back to one of those (sc-190507). Not `active` under a page that closes itself, where iOS's swipe stays off, or it would close the whole demo. */
+export function RootBack({ active = true, onBack }: { active?: boolean; onBack: () => void }) {
   const [swipe, setSwipe] = useState<EdgeSwipeHandlers | undefined>(undefined);
   useSwipeOff();
-  useSystemBack(true, onBack);
+  useSystemBack(active, onBack);
 
   return (
     <EdgeSwipeStrip.Provider value={setSwipe}>
-      <EdgeSwipeBack active onBack={onBack} />
+      <EdgeSwipeBack active={active} onBack={onBack} />
       {swipe != null && <View {...swipe} style={styles.strip} testID="demo.rootBack.edge" />}
     </EdgeSwipeStrip.Provider>
   );

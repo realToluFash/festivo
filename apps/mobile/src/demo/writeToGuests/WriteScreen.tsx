@@ -304,10 +304,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     else go({ do: 'list' });
   };
 
-  useSystemBack(
-    area === 'messages' && who == null && (page.kind !== 'list' || sheet != null),
-    back,
-  );
+  const closing = area === 'messages' && who == null && (page.kind !== 'list' || sheet != null);
+  useSystemBack(closing, back);
   useEffect(() => {
     if (!counting) return undefined;
     const beat = setInterval(() => act({ do: 'tick' }), SECOND);
@@ -441,6 +439,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                 ? () => go({ do: 'list' })
                 : null
           }
+          closes={closing ? back : automatic.closes}
           backWords={who == null ? undefined : { name: t('frame.back'), said: t('frame.back') }}
           alone={who != null}
           over={standing}

@@ -217,7 +217,7 @@ export function EventFrame({
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
   back?: { label: string; onPress: () => void; plain?: boolean } | null;
-  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  /** On the phone, a way back other than the opener, as Seating's ‹ Guests for a guest; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. The swipe and Android's Back go by it on an iPad too, where the page draws it itself. */
   phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
   /** At every tab root, ‹ and the screen the event was opened over, in place of Events (sc-83008, sc-190507): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). Lent by the event page where not given. */
   behind?: Behind | undefined;
@@ -246,7 +246,7 @@ export function EventFrame({
     covered ??
     (ownBell ? null : lent?.covered) ??
     pushed?.onPress ??
-    (phone ? phoneBack?.onPress : null) ??
+    phoneBack?.onPress ??
     behind?.onPress ??
     backToEvents;
   const assistant = useAssistant();

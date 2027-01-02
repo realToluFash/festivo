@@ -20,6 +20,8 @@ import { useSpeech } from './SeatingRoomSpeech.tsx';
 import { useToArea, useTold } from './seatingInEvent.ts';
 
 interface FrameProps {
+  /** What is open or picked in the room, which the swipe and Android's Back put away before they leave the event. */
+  closes?: (() => void) | null;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -35,7 +37,7 @@ export function SeatingPadFrame(props: FrameProps) {
   );
 }
 
-function Framed({ onElse, children }: FrameProps) {
+function Framed({ closes = null, onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const across = useShellLayout() === 'landscape';
   const word = useFrameWord();
@@ -91,7 +93,7 @@ function Framed({ onElse, children }: FrameProps) {
         </View>
       </Landscape>
       {bell.place}
-      <RootBack onBack={behind.onPress} />
+      <RootBack onBack={bell.covered ?? closes ?? behind.onPress} />
     </>
   );
 }

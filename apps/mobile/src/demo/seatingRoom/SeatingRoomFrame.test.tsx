@@ -22,6 +22,7 @@ const { Box } = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: (href: string) => void app.went.push(href) },
 }));
 vi.mock('react-native', () => ({
@@ -94,7 +95,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('goes to Events by the bar’s Back and by Android’s own (OV-44)', () => {
+function draw(closes: (() => void) | null = null) {
   act(() =>
     root.render(
       <SpeechProvider language="en">
@@ -102,6 +103,7 @@ it('goes to Events by the bar’s Back and by Android’s own (OV-44)', () => {
           offline={false}
           named={false}
           stays={false}
+          closes={closes}
           onNamed={() => undefined}
           onElse={() => undefined}
         >
@@ -110,9 +112,22 @@ it('goes to Events by the bar’s Back and by Android’s own (OV-44)', () => {
       </SpeechProvider>,
     ),
   );
+}
+
+it('goes to Events by the bar’s Back and by Android’s own (OV-44)', () => {
+  draw();
   act(app.back);
   expect(app.went).toEqual(['/demo/overview-stages-events']);
   act(() => host.querySelector<HTMLElement>('[data-testid="demo.seatingRoom.back"]')?.click());
 
   expect(app.went).toEqual(['/demo/overview-stages-events', '/demo/overview-stages-events']);
+});
+
+it('puts down the guest or chair picked before it leaves the event (sc-190507)', () => {
+  const cancel = vi.fn();
+  draw(cancel);
+  act(app.back);
+
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(app.went).toEqual([]);
 });

@@ -7,7 +7,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { AREA_WORDS } from '../events/EventsWords.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { wayTo } from '../overviewStages/overviewStagesLinks.ts';
-import { openEvent } from '../overviewStages/overviewStagesVisit.ts';
+import { type Seen, openEvent } from '../overviewStages/overviewStagesVisit.ts';
 import { useBehind } from '../overviewStages/useBehind.ts';
 import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
 import { useStageBell } from '../overviewStages/useStageBell.tsx';
@@ -17,11 +17,20 @@ import { PeopleInEvent } from './PeopleFrame.tsx';
 /** The wedding's People as its Overview opens it: the event as it was left there, on its own day, and its other areas the ones drawn with it. */
 export function PeopleOfEvent({ id }: { id: string }) {
   const [seen] = useState(() => openEvent(id));
-  const [more, setMore] = useState(false);
+
+  return (
+    <EventsShell>
+      <Within seen={seen} />
+    </EventsShell>
+  );
+}
+
+function Within({ seen }: { seen: Seen }) {
   const { told } = seen;
+  const [more, setMore] = useState(false);
   const ways = useEventWays(seen);
   const behind = useBehind();
-  const bell = useStageBell(id);
+  const bell = useStageBell(told.event.id);
   const toGuests = useToGuests(told);
   const now = useMemo(() => new Date(told.now), [told.now]);
   const onArea = (area: AreaKey) => {
@@ -33,24 +42,22 @@ export function PeopleOfEvent({ id }: { id: string }) {
   };
 
   return (
-    <EventsShell>
-      <EventBellAt.Provider value={bell}>
-        <EventBehindAt.Provider value={behind}>
-          <PeopleInEvent.Provider
-            value={{
-              event: shownEvent(told.event, now),
-              now,
-              onArea,
-              onDates: () => router.push(wayTo('allDates', told) as Href),
-              more,
-              onMore: setMore,
-              without: told.reader.budget ? undefined : 'budget',
-            }}
-          >
-            <PeopleSection params={{}} />
-          </PeopleInEvent.Provider>
-        </EventBehindAt.Provider>
-      </EventBellAt.Provider>
-    </EventsShell>
+    <EventBellAt.Provider value={bell}>
+      <EventBehindAt.Provider value={behind}>
+        <PeopleInEvent.Provider
+          value={{
+            event: shownEvent(told.event, now),
+            now,
+            onArea,
+            onDates: () => router.push(wayTo('allDates', told) as Href),
+            more,
+            onMore: setMore,
+            without: told.reader.budget ? undefined : 'budget',
+          }}
+        >
+          <PeopleSection params={{}} />
+        </PeopleInEvent.Provider>
+      </EventBehindAt.Provider>
+    </EventBellAt.Provider>
   );
 }

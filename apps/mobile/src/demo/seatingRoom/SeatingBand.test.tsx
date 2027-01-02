@@ -122,7 +122,7 @@ vi.mock('react-native', async () => {
     useWindowDimensions: () => ({ width: scroll.width }),
   };
 });
-vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-router', () => ({ useRoute: () => ({ key: 'page' }), router: {} }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));

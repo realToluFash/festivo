@@ -50,6 +50,7 @@ const { Drawn, Pressed } = vi.hoisted(() => {
 });
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: () => app.went.push('Events') },
   usePreventRemove: (held: boolean, onSwipe: typeof app.swipe) => {
     app.held = held;

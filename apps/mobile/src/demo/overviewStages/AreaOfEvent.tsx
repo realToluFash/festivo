@@ -24,9 +24,8 @@ import { EventsShell } from '../events/Route.tsx';
 import { startOf as messagesOf } from '../messages/MessagesModel.ts';
 import { MessagesScreen } from '../messages/MessagesScreen.tsx';
 import { reduceReach } from '../messages/Reach.ts';
-import { withOver } from '../openedFrom.ts';
 import { StaffRoster } from '../staffLink/StaffRoster.tsx';
-import { guestsHref, wayTo } from './overviewStagesLinks.ts';
+import { wayTo } from './overviewStagesLinks.ts';
 import { opensSentence } from './overviewStagesRules.ts';
 import { VIEWER, VIEWER_LOOKING, isTheWedding, shownSample } from './overviewStagesSample.ts';
 import { type Seen, openEvent } from './overviewStagesVisit.ts';
@@ -62,7 +61,6 @@ export function AreaOfEvent({
 
 function Within({ seen, area, language }: { seen: Seen; area: FrameArea; language: FrameIn }) {
   const { told } = seen;
-  const { layout } = useShell();
   const [more, setMore] = useState(false);
   const ways = useEventWays(seen, language);
   const toGuests = useToGuests(told);
@@ -90,15 +88,10 @@ function Within({ seen, area, language }: { seen: Seen; area: FrameArea; languag
       : ('budget' as const),
   };
   const wedding = isTheWedding(told.event);
-  const onChanged = () => {
-    if (layout === 'phone')
-      router.push(withOver(guestsHref(told.event.id, 'changed'), 'notifications') as Href);
-    else toGuests('changed');
-  };
 
   let page: ReactNode;
   if (area === 'messages' && wedding && told.reader.messages)
-    page = <Messages {...frame} onChanged={onChanged} />;
+    page = <Messages {...frame} bell={bell} />;
   else if (area === 'budget' && wedding && told.reader.budget)
     page = (
       <BudgetScreen
@@ -132,7 +125,7 @@ function Within({ seen, area, language }: { seen: Seen; area: FrameArea; languag
 function Messages(
   props: Pick<
     Parameters<typeof MessagesScreen>[0],
-    'event' | 'now' | 'onArea' | 'more' | 'onMore' | 'onChanged'
+    'event' | 'now' | 'onArea' | 'more' | 'onMore' | 'bell'
   >,
 ) {
   const phone = useShell().layout === 'phone';

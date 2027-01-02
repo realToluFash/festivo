@@ -129,11 +129,12 @@ function PhonePage({ state }: { state: StateKey }) {
   const row = plan == null || sheet?.kind !== 'seats' ? null : rowOf(plan, sheet.placeId);
 
   useReturn(covered || short != null, openedBy, titleRef);
-  useSystemBack(covered || short != null || picked != null || chair != null, () =>
+  const closing = covered || short != null || picked != null || chair != null;
+  const back = () =>
     act({
       act: swap != null ? 'keep' : short != null ? 'notJust' : covered ? 'close' : 'cancel',
-    }),
-  );
+    });
+  useSystemBack(closing, back);
 
   return (
     <View style={styles.fill}>
@@ -143,6 +144,7 @@ function PhonePage({ state }: { state: StateKey }) {
           named={held}
           onNamed={onTall}
           stays={overPage && stays}
+          closes={closing ? back : null}
           onElse={onElse}
         >
           <SeatingRoomPhone
