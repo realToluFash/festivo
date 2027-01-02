@@ -1,0 +1,9 @@
+# sc-4331: answer an emulator "isn't responding" dialog with Wait, if one is up.
+appId: host.exp.Exponent
+---
+- runFlow:
+    when:
+      visible: 'Wait'
+    commands:
+      - tapOn: 'Wait'
+- extendedWaitUntil: { notVisible: '.*isn.t responding', timeout: 5000 }

@@ -1,0 +1,74 @@
+# sc-3983: at the largest text, the sheet from Guests: opened, an answer, scrolled back to the top, keys up, then a Busy notice. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: closed
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: opened
+- tapOn:
+    id: assistant.input
+- inputText: 'Who is coming, and who has not replied yet?'
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.ask
+- takeScreenshot: typed-keys-up
+- tapOn:
+    id: assistant.ask
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: assistant.lookedAt
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.lookedAt
+- takeScreenshot: answered-keys
+- swipe:
+    start: 50%,45%
+    end: 50%,15%
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: answered-scrolled-end
+- swipe:
+    start: 50%,25%
+    end: 50%,85%
+- swipe:
+    start: 50%,25%
+    end: 50%,85%
+- swipe:
+    start: 50%,25%
+    end: 50%,85%
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: answered-top
+- tapOn:
+    id: assistant.input
+- inputText: '!busy'
+- tapOn:
+    id: assistant.ask
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.tryAgain
+- takeScreenshot: busy-keys

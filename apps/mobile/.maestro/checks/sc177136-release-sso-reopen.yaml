@@ -1,0 +1,10 @@
+# sc-177136: reopens Single sign-on on a signed-in app and waits for its card.
+appId: com.soirely.app
+---
+- openLink: soirely://settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.card
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: sso-open

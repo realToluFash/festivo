@@ -1,0 +1,18 @@
+# sc-5033: the app's design demo, Seating A, state ${STATE}, on the tablet in ${ORIENT}. Vars: METRO_URL, ORIENT, STATE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape # setOrientation alone leaves the Android QA tablet upright (qa7, #142491)
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=${STATE}
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-${STATE}

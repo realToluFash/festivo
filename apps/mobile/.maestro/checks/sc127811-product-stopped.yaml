@@ -1,0 +1,31 @@
+# sc-127811: a message's Who it reached on the product, scrolled to Camille Dubois, whose SMS was stopped after 24 hours. ${ORIENT} the orientation, ${SHOT} the screenshot.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 20000
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 20000
+- repeat:
+    times: 20
+    while:
+      notVisible: 'Camille Dubois.*SMS.*Not sent: stopped after 24 hours.*'
+    commands:
+      - swipe:
+          start: 75%, 70%
+          end: 75%, 35%
+- assertVisible: 'Camille Dubois.*SMS.*Not sent: stopped after 24 hours.*'
+- takeScreenshot: ${SHOT}

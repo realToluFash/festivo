@@ -1,0 +1,46 @@
+# sc-113614: an event held from outside (${B}) opened by a link over ${UNDER}; ‹ above its Overview reads ${EXPECT} and goes back to ${UNDER} (WAIT is its testID). P prefixes the screenshots; SWIPE=1 goes back by the edge swipe instead of ‹, KEY=1 by Android's back.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/${UNDER}
+- extendedWaitUntil:
+    visible:
+      id: '${WAIT}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-over
+- assertVisible:
+    id: frame.back
+    text: '${EXPECT}'
+- runFlow:
+    when:
+      true: ${typeof SWIPE !== 'undefined' && SWIPE == '1'}
+    commands:
+      - swipe:
+          start: 1%, 50%
+          end: 85%, 50%
+          duration: 400
+- runFlow:
+    when:
+      true: ${typeof KEY !== 'undefined' && KEY == '1'}
+    commands:
+      - back
+- runFlow:
+    when:
+      true: ${(typeof SWIPE === 'undefined' || SWIPE != '1') && (typeof KEY === 'undefined' || KEY != '1')}
+    commands:
+      - tapOn:
+          id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: '${WAIT}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-back

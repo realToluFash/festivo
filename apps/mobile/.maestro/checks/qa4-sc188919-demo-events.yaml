@@ -1,0 +1,23 @@
+# sc-188919 (qa4): the demo's Events (reach=on), in ORIENT, scrolled until DROW (a title regex) is centred, beside qa2-sc188919-events-band-centred. Airplane mode on, the band and Search needs a connection come; airplane mode off, both clear. Vars: METRO_URL, ORIENT, DROW.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/demo/events?reach=on
+- extendedWaitUntil: { visible: { id: 'demo.reach' }, timeout: 60000 }
+- runFlow: ../developer-menu-close.yaml
+- scrollUntilVisible:
+    { element: { text: '${DROW}' }, direction: DOWN, centerElement: true, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: '${DROW}'
+- takeScreenshot: a-demo-events-before
+- tapOn: { id: 'demo.reach.device' }
+- extendedWaitUntil: { visible: { id: 'offline.band' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'offline.band' }
+- takeScreenshot: b-demo-events-band
+- tapOn: { id: 'demo.reach.device' }
+- extendedWaitUntil: { notVisible: { id: 'offline.band' }, timeout: 60000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'offline.band' }
+- takeScreenshot: c-demo-events-cleared

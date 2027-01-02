@@ -1,0 +1,101 @@
+# sc-199878 (qa3): on a phone on its side in EV, a New message (or, with MID, a follow-up to it) typed with the keys up, a drag, then Subject and Message tapped in turn, then the keys put away and a drag up. Shots named by TAG.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runFlow:
+    when:
+      true: ${MID != 'none'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MID}
+      - extendedWaitUntil:
+          visible:
+            id: messages.mini
+          timeout: 35000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: messages.mini
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.body
+          commands:
+            - tapOn:
+                point: 20%,89%
+- runFlow:
+    when:
+      true: ${MID == 'none'}
+    commands:
+      - openLink: ${METRO_URL}/--/events/${EV}?area=messages
+      - runFlow:
+          when:
+            visible:
+              id: messages.conversation.back
+          commands:
+            - tapOn:
+                id: messages.conversation.back
+            - waitForAnimationToEnd
+      - extendedWaitUntil:
+          visible:
+            id: 'messages\.(new|mini)'
+          timeout: 35000
+      - waitForAnimationToEnd
+      - runFlow:
+          when:
+            visible:
+              id: messages.new
+          commands:
+            - tapOn:
+                id: messages.new
+      - runFlow:
+          when:
+            notVisible:
+              id: messages.subject
+          commands:
+            - tapOn:
+                id: messages.mini
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landfields-0-opened
+- tapOn:
+    id: messages.body
+- inputText: See you all at 17:00
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landfields-1-keysup
+- swipe:
+    start: 40%,12%
+    end: 40%,30%
+    duration: 400
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.subject
+    optional: true
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 1200
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landfields-2-subject-tapped
+- tapOn:
+    id: messages.body
+- extendedWaitUntil:
+    visible: 'never on screen'
+    timeout: 1200
+    optional: true
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landfields-3-message-tapped
+- runFlow: ../keys-away.yaml
+- waitForAnimationToEnd
+- swipe:
+    start: 60%,75%
+    end: 60%,35%
+    duration: 600
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages\..*'
+- takeScreenshot: ${TAG}-landfields-4-keys-away-dragged

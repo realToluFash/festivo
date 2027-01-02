@@ -1,0 +1,22 @@
+# sc-174700: with the API answering, the invitation's card fills as before.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.invitation.card'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    text: '{{t:eventMessages.invite.title}}'
+    childOf:
+      id: 'messages.invitation.card'
+- takeScreenshot: ${NAME}-filled
