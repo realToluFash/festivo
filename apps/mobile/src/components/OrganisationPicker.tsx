@@ -16,9 +16,9 @@ import { useNamedZones } from '../zoneCities.ts';
 import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { LIFT } from './keyboardWatch.ts';
 import { PICKER_CHOICE } from './pickerChoice.ts';
 import { PickerNoMatchLine, usePickerNoMatch } from './PickerNoMatchLine.tsx';
+import { useSearchedTop } from './searchedTop.ts';
 import { Row } from './Summary.tsx';
 
 export type Picked = Exclude<OrganisationField, 'name' | 'contactAddress'>;
@@ -125,6 +125,7 @@ export function PickerList({
           ),
         );
   const none = usePickerNoMatch(field, needle, shown.length);
+  const list = useSearchedTop(wanted);
   const [current] = useState(() =>
     startTyped === '' ? choices.findIndex((choice) => choice.code === value) : -1,
   );
@@ -150,13 +151,15 @@ export function PickerList({
       </View>
       {none == null ? (
         <FlatList
+          ref={list}
           data={shown}
           keyExtractor={(choice) => choice.code}
           getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
           initialScrollIndex={wanted === '' && current > 2 ? current - 2 : undefined}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          automaticallyAdjustKeyboardInsets={LIFT.adjustScrollInsets}
+          // FocusedScreen already ends above the keys; the list's own keyboard inset would count them twice.
+          automaticallyAdjustKeyboardInsets={false}
           style={styles.list}
           contentContainerStyle={styles.rows}
           ItemSeparatorComponent={Hairline}

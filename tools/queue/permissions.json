@@ -53,6 +53,42 @@
       "roles": ["studio"],
       "ask": 197377,
       "codex": true
+    },
+    {
+      "rule": "Bash(xcrun simctl openurl:*)",
+      "roles": ["demo"],
+      "ask": 225692,
+      "codex": true
+    },
+    {
+      "rule": "Bash(xcrun simctl terminate:*)",
+      "roles": ["demo"],
+      "ask": 225693,
+      "codex": true
+    },
+    {
+      "rule": "Bash(xcrun simctl ui:*)",
+      "roles": ["demo"],
+      "ask": 225705,
+      "codex": true
+    },
+    {
+      "rule": "Bash(xcrun simctl shutdown:*)",
+      "roles": ["demo"],
+      "ask": 225706,
+      "codex": true
+    },
+    {
+      "rule": "Bash(maestro test:*)",
+      "roles": ["demo"],
+      "ask": 225709,
+      "codex": true
+    },
+    {
+      "rule": "Bash(maestro hierarchy:*)",
+      "roles": ["demo"],
+      "ask": 225710,
+      "codex": true
     }
   ]
 }

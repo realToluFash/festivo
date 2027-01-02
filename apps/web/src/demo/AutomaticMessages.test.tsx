@@ -1,14 +1,22 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import { ONE_PANE } from '../phoneWidth.ts';
 import { routes } from '../routes/index.tsx';
+import { resetInbox } from './messages.ts';
 
 const tested = config();
 
-beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
-afterEach(() => __setConfig(tested));
+beforeEach(() => {
+  resetInbox();
+  __setConfig({ ...tested, environment: 'development' });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  __setConfig(tested);
+});
 
 async function open(state: string): Promise<void> {
   await at(`/demo/automatic-messages?state=${state}`);
@@ -23,7 +31,7 @@ async function at(path: string): Promise<ReturnType<typeof createMemoryRouter>> 
 }
 
 const MESSAGES = '/demo/events/evt-wed-4/messages';
-const DRAFT = 'These are off while the event is a draft, and turn on when you publish it.';
+const DRAFT = 'On when the event goes live.';
 const autoRow = () => screen.getByRole('link', { name: /^Automatic messages, / });
 const conversation = (name: RegExp) =>
   within(document.querySelector<HTMLElement>('.mg-list-body') as HTMLElement).getByRole('link', {
@@ -78,19 +86,160 @@ describe('/demo/automatic-messages (sc-3974)', () => {
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('keeps both off in a draft with one reason, and publishing switches them on', async () => {
+  it('keeps both off in a draft with one reason, and Make live switches them on', async () => {
     await open('draft');
     expect(within(pane()).getAllByText(DRAFT)).toHaveLength(1);
     fireEvent.click(toggle('Reminders to answer'));
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
     expect(toggle('Reminders to answer').getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByText(/while the event is a draft/)).toBeNull();
+    expect(screen.queryByText(DRAFT)).toBeNull();
   });
 
-  it('skips the 7-day reminder when published 4 days before replies close', async () => {
+  it('calls the event Draft beside the card until Make live, and Live after it (sc-190495)', async () => {
+    const side = () => screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ }).textContent;
+    await open('draft');
+    expect(side()).toContain('Draft');
+    expect(side()).not.toContain('Live');
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+    expect(side()).toContain('Live');
+    expect(side()).not.toContain('Draft');
+    expect(screen.queryByTestId('messages-closed')).toBeNull();
+  });
+
+  it.each([
+    ['a draft before Make live', false],
+    ['live after Make live', true],
+  ])('goes back from the card to Messages as %s, in one pane (sc-190495)', async (_as, live) => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === ONE_PANE,
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as never,
+    );
+    const router = await at(`${MESSAGES}/automatic?state=draft`);
+    if (live) fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES));
+    const side = screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ }).textContent;
+    expect(side).toContain(live ? 'Live' : 'Draft');
+    expect(side).not.toContain(live ? 'Draft' : 'Live');
+    expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
+      live ? 'false' : 'true',
+    );
+  });
+
+  it('stays a draft, Off and closed to New, through the sidebar’s Messages and back (sc-190495)', async () => {
+    const side = () => screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+    const router = await at(`${MESSAGES}/automatic?state=draft`);
+    fireEvent.click(within(side()).getByRole('link', { name: /^Messages/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
+        'true',
+      ),
+    );
+    expect(side().textContent).toContain('Draft');
+    expect(autoRow().getAttribute('aria-label') ?? autoRow().textContent).toContain(DRAFT);
+
+    fireEvent.click(within(side()).getByRole('link', { name: 'Overview' }));
+    await waitFor(() => expect(router.state.location.pathname).not.toContain('messages'));
+    expect(side().textContent).toContain('Draft');
+    fireEvent.click(within(side()).getByRole('link', { name: /^Messages/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Messages' });
+    expect(side().textContent).toContain('Draft');
+
+    fireEvent.click(autoRow());
+    await waitFor(() =>
+      expect(toggle('Before you come').getAttribute('aria-checked')).toBe('false'),
+    );
+  });
+
+  it('stays live and On after Make live, through Messages, Overview and Back (sc-190495)', async () => {
+    const side = () => screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+    const router = await at(`${MESSAGES}/automatic?state=draft`);
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+
+    fireEvent.click(within(side()).getByRole('link', { name: /^Messages/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'New' }).getAttribute('aria-disabled')).toBe(
+        'false',
+      ),
+    );
+    expect(side().textContent).toContain('Live');
+
+    fireEvent.click(within(side()).getByRole('link', { name: 'Overview' }));
+    await waitFor(() => expect(router.state.location.pathname).not.toContain('messages'));
+    expect(side().textContent).toContain('Live');
+
+    await act(() => router.navigate(-2));
+    await waitFor(() => expect(router.state.location.search).toBe('?state=draft'));
+    await waitFor(() =>
+      expect(toggle('Before you come').getAttribute('aria-checked')).toBe('true'),
+    );
+    expect(side().textContent).toContain('Live');
+
+    await act(() => router.navigate(`${MESSAGES}/automatic?state=draft`));
+    await waitFor(() =>
+      expect(toggle('Before you come').getAttribute('aria-checked')).toBe('false'),
+    );
+    expect(side().textContent).toContain('Draft');
+  });
+
+  it.each(['the sidebar', 'the card’s own way back'])(
+    'keeps a late draft’s timing through Messages by %s (sc-190495)',
+    async (by) => {
+      const sidebar = by === 'the sidebar';
+      if (!sidebar)
+        vi.spyOn(window, 'matchMedia').mockImplementation(
+          (query) =>
+            ({
+              matches: query === ONE_PANE,
+              media: query,
+              addEventListener() {},
+              removeEventListener() {},
+            }) as never,
+        );
+      await open('publishLate');
+      if (sidebar) {
+        const side = screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+        fireEvent.click(within(side).getByRole('link', { name: /^Messages/ }));
+      } else fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull(),
+      );
+
+      fireEvent.click(autoRow());
+      fireEvent.click(await screen.findByRole('button', { name: 'Make live' }));
+      expect(screen.getByText('Next on Tuesday 8 Dec, to 3 guests as things stand.')).toBeTruthy();
+    },
+  );
+
+  it('opens a guest’s conversation from the card of a draft left and come back to (sc-190495)', async () => {
+    const router = await at(`${MESSAGES}?state=closedDraftAnswer`);
+    const side = screen.getByRole('navigation', { name: /Wedding|Ire|Ada/ });
+    const rows = () =>
+      document.querySelectorAll<HTMLElement>('.mg-list-body a:not([data-auto-row])');
+    fireEvent.click(within(side).getByRole('link', { name: /^Messages/ }));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    expect(rows().length).toBeGreaterThan(0);
+
+    fireEvent.click(autoRow());
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${MESSAGES}/automatic`));
+    fireEvent.click(rows()[0] as HTMLElement);
+    await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES));
+    await waitFor(() => expect(rows()[0]?.getAttribute('aria-current')).toBe('true'));
+    expect(autoRow().textContent).toContain(DRAFT);
+  });
+
+  it('skips the 7-day reminder when made live 4 days before replies close', async () => {
     await open('publishLate');
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
     expect(screen.getByText('Next on Tuesday 8 Dec, to 3 guests as things stand.')).toBeTruthy();
   });
 
@@ -212,6 +361,11 @@ describe('The way in from the Messages list (sc-3974, #107681)', () => {
     expect(autoRow()).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Messages' }),
+      ),
+    );
   });
 
   it('shows the card that did not load, and Try again brings its switches back', async () => {
@@ -491,10 +645,10 @@ describe('Before you come’s Also by SMS and WhatsApp (sc-4329)', () => {
     expect(paid().getAttribute('aria-checked')).toBe('false');
   });
 
-  it('is not shown in a draft, and appears off once published', async () => {
+  it('is not shown in a draft, and appears off once live', async () => {
     await open('draft');
     expect(screen.queryByRole('switch', { name: 'Also by SMS and WhatsApp' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Publish the event' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
     expect(paid().getAttribute('aria-checked')).toBe('false');
   });
 });
@@ -511,7 +665,7 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
   const HELD = 'No credits left. It goes once you add credits, if that is before the event starts.';
   const LATE = 'No credits left when the event started. It was not charged.';
   const WHEN =
-    'To guests who are coming, the day before the event. Anyone who says they are coming after that gets it too, before the event starts.';
+    /^The scheduled send is the day before the event at 10:00, in the event’s time zone\..+it expires\.$/u;
 
   async function sent(state: string): Promise<void> {
     await at(`${MESSAGES}?state=${state}`);

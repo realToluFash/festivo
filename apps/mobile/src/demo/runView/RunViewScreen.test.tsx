@@ -7,6 +7,8 @@ import type { Behind } from '../events/EventFrame.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { openedFrom } from '../openedFrom.ts';
+import { TOLD, shownSample } from '../overviewStages/overviewStagesSample.ts';
+import { arrive } from '../overviewStages/overviewStagesVisit.ts';
 import { homeRunHref } from '../todayHome/homeRun.ts';
 import { STATES, type StateName } from '../todayHome/todayHomeStates.ts';
 import { RUN_STATES } from './runViewModel.ts';
@@ -21,6 +23,7 @@ interface Frame {
   event: Shown;
   now: Date;
   behind?: Behind;
+  without?: AreaKey;
   phoneBack?: { label: string };
   onArea: (area: AreaKey) => void;
 }
@@ -32,9 +35,12 @@ const page = vi.hoisted(() => ({
   frame: null as unknown,
   toArea: vi.fn(),
   goBack: vi.fn(),
+  toMenu: vi.fn(),
+  toGuests: vi.fn(),
 }));
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: vi.fn() },
   useLocalSearchParams: () => page.link,
 }));
@@ -80,12 +86,18 @@ vi.mock('../../steps/Lines.tsx', () => ({ DemoOnly: () => null }));
 vi.mock('../DemoScreen.tsx', () => ({ goBack: page.goBack }));
 vi.mock('../events/EventFrame.tsx', () => ({
   BellRow: ({ children }: Drawn) => children,
+  EventBellAt: { Provider: ({ children }: Drawn) => children },
   EventFrame: ({ children, ...frame }: Frame & Drawn) => {
     page.frame = frame;
 
     return <main>{children}</main>;
   },
   useFrameWord: () => (key: string) => key,
+}));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({ useStageBell: () => null }));
+vi.mock('../overviewStages/useEventWays.ts', () => ({
+  useEventWays: () => ({ Menu: page.toMenu }),
+  useToGuests: () => page.toGuests,
 }));
 vi.mock('../events/Route.tsx', () => ({ EventsShell: ({ children }: Drawn) => children }));
 vi.mock('../night/NightScreen.tsx', () => ({
@@ -185,6 +197,50 @@ describe('the Run view opened from Today (sc-203809)', () => {
 
     expect(words()).toContain('Nothing is on');
     expect(box.querySelector('[data-testid^="run.track."]')).toBeNull();
+  });
+});
+
+describe('the Run view opened from the event’s Schedule (sc-190507)', () => {
+  const openFromSchedule = (kind?: string) => draw({ event: 'evt-wed-4' }, kind);
+  beforeEach(() => void arrive('planning', null));
+
+  it.each(['phone', 'tabletPortrait', 'tabletLandscape'])(
+    'keeps the event as its Schedule has it and its opener beside Back to event, on a %s',
+    (kind) => {
+      openFromSchedule(kind);
+
+      expect(frame().now).toEqual(new Date(TOLD.planning.now));
+      expect(frame().event).toEqual(shownSample(TOLD.planning));
+      expect(frame().behind).toMatchObject({ name: 'today', heard: 'backTo:today' });
+      expect(frame().phoneBack).toMatchObject({ label: 'Back to event' });
+    },
+  );
+
+  it.each([
+    ['dayThreeKinds', 'seating'],
+    ['planning', undefined],
+  ] as const)('leaves out the area its reader has no part in, in %s', (state, without) => {
+    arrive(state, null);
+    draw({ event: TOLD[state].event.id });
+
+    expect(frame().without).toBe(without);
+  });
+
+  it('has started nothing yet, at the event’s own hour', () => {
+    openFromSchedule();
+
+    expect(words()).toContain('Nothing is on');
+    expect(words()).not.toContain('Now 19:10');
+  });
+
+  it('goes back for Schedule, and to the event’s own pages for its other areas', () => {
+    openFromSchedule();
+    frame().onArea('schedule');
+    expect(page.goBack).toHaveBeenCalledOnce();
+    frame().onArea('menu');
+    frame().onArea('guests');
+    expect([page.toMenu, page.toGuests].map((way) => way.mock.calls.length)).toEqual([1, 1]);
+    expect(page.toArea).not.toHaveBeenCalled();
   });
 });
 

@@ -18,6 +18,7 @@ import pt from '../../i18n/locales/pt.json';
 import { contactNumberLabel } from '../../contactNumberLabel.ts';
 import { FORM_WORDS, formSays, sentLine, sentSaid } from '../addGuest/guestFormWords.ts';
 import { writtenTime } from '../clock.ts';
+import { EDIT_WORDS } from '../editGuest/editGuestWords.ts';
 import type { ListEntry, Match, Problems, RemoveSaid, Row, Summary } from './addingGuestsRules.ts';
 import { type Part, type Rest, nextIn, spanOf, waitingIn } from './addingGuestsRest.ts';
 import { ORG_COUNTRY } from './addingGuestsRules.ts';
@@ -500,6 +501,7 @@ function wordsOf(language: Language) {
     plan: { ...app.plan, name: PLAN_NAMES[language] },
     adding: STORY[language],
     form: FORM_WORDS[language],
+    edit: EDIT_WORDS[language],
   };
 }
 

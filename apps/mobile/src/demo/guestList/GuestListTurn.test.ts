@@ -12,8 +12,8 @@ describe('an iPad turned on the guest list keeps its place (sc-190518)', () => {
   const shared = read('useTabletList.ts');
 
   it('draws both ways up through the one frame, and only a phone without it', () => {
-    expect(frame).toContain('if (phone) return page;');
-    expect(frame.match(/return page;/gu)).toHaveLength(1);
+    expect(frame).toMatch(/if \(phone\)\s*return \(\s*<>\s*\{page\}\s*\{rootBack\}\s*<\/>\s*\);/u);
+    expect(frame.match(/\{page\}/gu)).toHaveLength(2);
     expect(frame.match(/<Landscape\b/gu)).toHaveLength(1);
     expect(frame).toMatch(/uprightTop=\{\s*landscape \? undefined : </u);
   });

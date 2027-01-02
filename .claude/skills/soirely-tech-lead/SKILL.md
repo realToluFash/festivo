@@ -101,6 +101,9 @@ reference; use `--again` only if you truly need its full text again.
   `react-native-best-practices`, `screen-from-design`. Review against what they say rather
   than against your own taste, and cite the rule when you use it.
 
+**New app UI on a screen the uplift replaces**, built on the old version, is blocking:
+[`docs/design/uplift.md`](../../../docs/design/uplift.md).
+
 ## 4. What you are looking for, in order
 
 Stop at the first tier that fails badly. There is no point styling a function the story

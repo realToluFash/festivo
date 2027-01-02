@@ -885,7 +885,6 @@ function CurrencyEdit(edit: EditProps) {
       <CurrencySearch
         code={code}
         rows={currencyRows(edit.event.currency)}
-        typedFirst={edit.start === 'currencyNoMatch' ? 'zzz' : ''}
         onPick={setCode}
         testID="event.edit.currency"
       />
@@ -897,17 +896,15 @@ function CurrencyEdit(edit: EditProps) {
 export function CurrencySearch({
   code,
   rows,
-  typedFirst = '',
   onPick,
   testID,
 }: {
   code: string;
   rows: readonly { code: string; name: string }[];
-  typedFirst?: string;
   onPick: (code: string) => void;
   testID: string;
 }) {
-  const [typed, setTyped] = useState(typedFirst);
+  const [typed, setTyped] = useState('');
   const { shown, unmatched } = currencyMatches(rows, typed);
 
   useReadOut(unmatched == null ? null : say.noCurrency(unmatched));

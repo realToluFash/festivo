@@ -8,7 +8,15 @@ import { type Kept, type TabStart, clockWords, tabStartOf, useKept } from './tab
 import { calledOff, currencyLabel, eventPhase, formatEventRange, hostsLine } from '@soirely/domain';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 
 import {
   type Area,
@@ -96,7 +104,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { BUDGET_EVENT } from './budget.ts';
 import { BudgetEntry } from './BudgetRoutes.tsx';
 import { LongCosts } from './LongAmounts.tsx';
-import { LONG_COSTS } from './longAmounts.ts';
+import { LONG_COSTS, LONG_TABLE } from './longAmounts.ts';
 import { WhatItCosts } from './WhatItCosts.tsx';
 import { costsViewOf, showsCard } from './whatItCosts.ts';
 import {
@@ -120,6 +128,7 @@ import {
   TELL,
   keepInbox,
   keptInbox,
+  madeLiveHere,
   messagesStateOf,
   resetInbox,
   toldOf,
@@ -149,6 +158,15 @@ import {
 } from './automaticMessages.ts';
 import { isHeldState } from './messagesHeld.ts';
 import { isCreditsWarningState } from './creditsWarning.ts';
+
+/** Whether a Messages link, or the card's, opens the event as a draft. */
+function opensDraft(asked: string | null): boolean {
+  return (
+    asked === 'closedDraft' ||
+    asked === 'closedDraftAnswer' ||
+    AUTO_DRAFTS.some((draft) => draft === asked)
+  );
+}
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 function autoInboxState(auto: AutoStateName): string | null {
@@ -291,7 +309,10 @@ export function EventPage({
 }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const asked = params.get('state');
+  const cameBack = useNavigationType() === 'POP';
+  const linkedState = params.get('state');
+  const asked =
+    messages && cameBack && madeLiveHere() && opensDraft(linkedState) ? null : linkedState;
   const heldBeside = automatic && (isHeldState(asked) || isCreditsWarningState(asked));
   const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
   const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
@@ -325,7 +346,7 @@ export function EventPage({
 
   const page = (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}|${assistant ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${asked != null && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}|${assistant ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}
@@ -334,6 +355,7 @@ export function EventPage({
       messages={messages}
       auto={auto}
       assistant={assistant}
+      seeded={asked != null}
     />
   );
   const eventLoad = messages ? eventLoadOf(params.get('event')) : null;
@@ -409,6 +431,7 @@ function EventAt({
   auto = null,
   linked = false,
   assistant = null,
+  seeded = false,
 }: {
   id: string | undefined;
   raw: string | null;
@@ -418,6 +441,8 @@ function EventAt({
   messages: boolean;
   auto?: AutoStateName | null;
   assistant?: OverviewState | null;
+  /** Opened by a state's link, so the sample starts as that state draws it. */
+  seeded?: boolean;
   /** Opened from its link (sc-80863): a move is said under the crumb, or across Messages' panes (sc-133431). */
   linked?: boolean;
 }) {
@@ -425,9 +450,9 @@ function EventAt({
   const navigate = useNavigate();
   const [arrival] = useState<Arrival>(() => (location.state as Arrival | null) ?? {});
   const [first] = useState(() => {
-    if (raw != null) resetSample();
+    if (raw != null || seeded) resetSample();
     if (raw != null) seedRunOfShow(raw);
-    if (raw != null && messages) resetInbox();
+    if (seeded && messages) resetInbox();
     seedFromEvent(raw);
 
     const said = messages ? messagesStateOf(raw) : null;
@@ -435,6 +460,7 @@ function EventAt({
     const seed = tellState == null ? null : tellSeedOf(tellState);
     const base = sampleEvent(id);
 
+    if (messages && base != null && opensDraft(raw)) keepChange({ ...base, status: 'draft' });
     if (seed?.untold != null && base != null)
       keepInbox({ ...keptInbox(), untold: seed.untold, toldAs: base });
     if (isTapPaused(said) && base != null) keepChange({ ...base, status: 'paused' });
@@ -495,6 +521,7 @@ function EventAt({
           now={clockOf(null)}
           auto={auto}
           linked={linked}
+          seeded={seeded}
         />
       </KeptProvider>
     );
@@ -581,7 +608,8 @@ function EventView({
 }) {
   useTranslation();
   const [params] = useSearchParams();
-  const longCost = LONG_COSTS[params.get('state') ?? ''];
+  const longTable = LONG_TABLE[params.get('state') ?? ''];
+  const longCost = longTable ?? LONG_COSTS[params.get('state') ?? ''];
   const navigate = useNavigate();
   const now = clock ?? clockOf(state);
   const area = fixedArea ?? areaOf(params.get('area'));
@@ -888,7 +916,7 @@ function EventView({
                       longCost == null ? (
                         <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
                       ) : (
-                        <LongCosts event={event} cost={longCost} />
+                        <LongCosts event={event} cost={longCost} table={longTable != null} />
                       )
                     ) : null
                   }

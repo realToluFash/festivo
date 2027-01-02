@@ -61,7 +61,7 @@ export type Period = 'month' | 'year';
 export interface Org {
   id: string;
   name: string;
-  plan: Plan;
+  plan: Plan | 'solo' | 'agency';
   renews: string;
   currency: 'USD' | 'EUR';
   price: number;
@@ -463,7 +463,10 @@ export const BA_WORDS = {
   en: {
     title: 'On this account',
     thisOrg: 'This organisation',
-    plans: { enterprise: 'Enterprise', free: 'Free' } as Record<Plan, string>,
+    plans: { enterprise: 'Enterprise', agency: 'Agency', solo: 'Solo', free: 'Free' } as Record<
+      Org['plan'],
+      string
+    >,
     share: (n: number, currency: string, l: string) =>
       `${num(n, l)} organisations share this account’s payment method and credits, all in ${currency}.`,
     alone: 'Only this organisation is on this account.',
@@ -555,7 +558,10 @@ export const BA_WORDS = {
   fr: {
     title: 'Sur ce compte',
     thisOrg: 'Cette organisation',
-    plans: { enterprise: 'Entreprise', free: 'Gratuit' } as Record<Plan, string>,
+    plans: { enterprise: 'Entreprise', agency: 'Agency', solo: 'Solo', free: 'Gratuit' } as Record<
+      Org['plan'],
+      string
+    >,
     share: (n: number, currency: string, l: string) =>
       `${num(n, l)} organisations partagent le moyen de paiement et les crédits de ce compte, le tout en ${currency}.`,
     alone: 'Seule cette organisation est sur ce compte.',

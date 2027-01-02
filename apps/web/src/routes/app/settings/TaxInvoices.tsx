@@ -7,6 +7,7 @@ import {
 import { countryName } from '@soirely/domain';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ActionPair } from '../../../components/ActionPair.tsx';
@@ -33,10 +34,13 @@ export function TaxInvoices({
   organisationId,
   manages,
   locale,
+  cardsLoading = false,
 }: {
   organisationId: string;
   manages: boolean;
   locale: string;
+  /** While a card above is still to take its height, so a link to the list waits to scroll there. */
+  cardsLoading?: boolean;
 }) {
   const { t } = useTranslation();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -78,6 +82,7 @@ export function TaxInvoices({
             first={loaded.page}
             locale={locale}
             manages={manages}
+            cardsLoading={cardsLoading}
           />
         </>
       ) : (
@@ -417,13 +422,17 @@ function InvoicesPart({
   first,
   locale,
   manages,
+  cardsLoading,
 }: {
   organisationId: string;
   first: InvoicePage;
   locale: string;
   manages: boolean;
+  cardsLoading: boolean;
 }) {
   const { t } = useTranslation();
+  const { hash, key } = useLocation();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [filter, setFilter] = useState<InvoiceFilter>('all');
   const [page, setPage] = useState(first);
   const [failedOn, setFailedOn] = useState<string | null>(null);
@@ -433,6 +442,13 @@ function InvoicesPart({
   const shown = useRef(first.invoices.length);
   const list = useRef<HTMLDivElement>(null);
   const asked = useRef(0);
+
+  // By `key`, so the banner's link lands here again when pressed on this page (sc-222725).
+  useEffect(() => {
+    if (hash !== '#invoices-and-payments' || cardsLoading) return;
+    heading.current?.scrollIntoView({ block: 'start' });
+    heading.current?.focus({ preventScroll: true });
+  }, [hash, key, cardsLoading]);
 
   const fetchPage = useCallback(
     (which: InvoiceFilter, offset: number, limit: number) => {
@@ -538,7 +554,11 @@ function InvoicesPart({
 
   return (
     <div className="ti-part">
-      <Head level={3} title={t('planAndBilling.taxInvoices.invoices')} />
+      <Head
+        level={3}
+        headingRef={heading}
+        title={<span id="invoices-and-payments">{t('planAndBilling.taxInvoices.invoices')}</span>}
+      />
       {!page.any ? (
         <p className="desk-line">{t('planAndBilling.taxInvoices.empty')}</p>
       ) : (

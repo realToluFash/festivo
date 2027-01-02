@@ -189,7 +189,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
   });
 
   it(
-    'opens on the room fitted at 53%, under the select bar (sc-115089), every item a named button in reading order, nothing chosen',
+    'opens on the room fitted at 51%, under the select bar (sc-115089), every item a named button in reading order, nothing chosen',
     SLOW,
     async () => {
       await seating();
@@ -202,7 +202,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(items[5]?.getAttribute('aria-label')).toBe(
         'Table 4, round, 8 of 10 seats taken, Stage side',
       );
-      expect(screen.getByText('53%')).toBeDefined();
+      expect(screen.getByText('51%')).toBeDefined();
       expect(within(panel()).getByText('Main hall · 24 m × 18 m')).toBeDefined();
       expect(
         within(panel()).getByRole('switch', { name: 'Snap to grid' }).getAttribute('aria-checked'),
@@ -320,7 +320,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       expect(await within(panel()).findByLabelText('Name')).toBeDefined();
       expect(screen.getByText('57%')).toBeDefined();
       fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
-      expect(screen.getByText('53%')).toBeDefined();
+      expect(screen.getByText('51%')).toBeDefined();
       fireEvent.click(within(panel()).getByRole('button', { name: 'Delete table' }));
       fireEvent.click(
         within(screen.getByRole('alertdialog', { name: /^Delete /u })).getByRole('button', {
@@ -330,7 +330,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
       await vi.waitFor(() =>
         expect(within(room()).queryAllByRole('button', { name: /^Table /u })).toHaveLength(0),
       );
-      expect(screen.getByText('53%')).toBeDefined();
+      expect(screen.getByText('51%')).toBeDefined();
     },
   );
 
@@ -431,7 +431,7 @@ describe('the plan and the room (sc-3998, sc-4007)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     expect(screen.getByText('150%')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Fit the room' }));
-    expect(screen.getByText('53%')).toBeDefined();
+    expect(screen.getByText('51%')).toBeDefined();
   });
 
   it(
@@ -1592,7 +1592,7 @@ describe('moving without dragging, and the save line (sc-5028, WCAG 2.2 SC 2.5.7
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 100, clientY: 160 });
     expect(screen.getByText(/^19\.80 m across · 1\d\.\d0 m down$/u)).toBeDefined();
     fireEvent.pointerUp(window, { pointerId: 1, clientX: 100, clientY: 160 });
-    expect(within(panel()).getByLabelText('Down')).toHaveProperty('value', '12.50 m');
+    expect(within(panel()).getByLabelText('Down')).toHaveProperty('value', '12.60 m');
     expect(said()).toContain('Saving…');
   });
 
@@ -1719,6 +1719,22 @@ describe('who else is here (sc-4719)', () => {
     await seating('left');
     expect(await screen.findByText('Priya Shah left the plan.')).toBeDefined();
   });
+
+  it(
+    'shows a colleague who joins, then clears them when they leave (sc-222875)',
+    SLOW,
+    async () => {
+      await seating('presenceComesGoes');
+      expect(
+        await screen.findByText('Priya Shah is on this plan', undefined, { timeout: 4000 }),
+      ).toBeDefined();
+      expect(
+        await screen.findByText('Priya Shah left the plan.', undefined, { timeout: 9000 }),
+      ).toBeDefined();
+      expect(screen.queryByText('Priya Shah is on this plan')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Priya Shah' })).toBeNull();
+    },
+  );
 
   it('refuses the later change when both chose the same table (412)', SLOW, async () => {
     await seating('presenceBoth');
@@ -3041,6 +3057,37 @@ describe('room features (sc-4010)', () => {
       ['6 m × 3 m', '5 m × 5 m', '3 m × 0.8 m', '1.6 m × 0.3 m', '0.5 m', '1.5 m × 1.5 m'],
     );
   });
+
+  it.each(['rfAddMenu', 'rfAreaName'])(
+    'gives focus back to Add to the room on Escape from %s (sc-224520)',
+    SLOW,
+    async (state) => {
+      await seating(state);
+      const pill = screen.getByRole('button', { name: 'Add to the room' });
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+      await waitFor(() => expect(pill.getAttribute('aria-expanded')).toBe('false'));
+      expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull();
+      expect(document.activeElement).toBe(pill);
+    },
+  );
+
+  it(
+    'gives focus back to Add to the room on Cancel from the name step (sc-224520)',
+    SLOW,
+    async () => {
+      await seating('rfAreaName');
+      const naming = screen.getByRole('dialog', { name: 'Name the area' });
+
+      fireEvent.click(within(naming).getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: 'Name the area' })).toBeNull(),
+      );
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add to the room' }));
+    },
+  );
 
   it('ticks a deleted exit and offers no Undo', SLOW, async () => {
     await seating('rfExitDeleted');

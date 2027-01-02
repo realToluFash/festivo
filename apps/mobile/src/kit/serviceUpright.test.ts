@@ -56,6 +56,11 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(room).toMatch(/<View style=\{\[styles\.card, \{ width \}\]\} testID="room\.alerts">/u);
   });
 
+  it('marks a phone’s section row only while its Queue sheet is open (sc-223966)', () => {
+    expect(tab).toMatch(/queue=\{\{\s*selected: queueSheet,/u);
+    expect(tab).toMatch(/open: queueSheet != null,/u);
+  });
+
   it('puts the offline line under the header, above the views', () => {
     expect(columnOrder('plan', { offline: true, hasPlan: true, manage: true })).toEqual([
       'offline',

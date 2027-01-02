@@ -2038,7 +2038,7 @@
     "roleKeptWhileSuspended": "A função é mantida enquanto o acesso estiver suspenso. Pode alterá-la depois de o acesso ser reposto.",
     "ownerNoSuspend": "Não é possível suspender alguém com a função Proprietário. Para suspender {{name}}, altere primeiro a função desta pessoa.",
     "accessConflict": "Outra pessoa alterou o acesso de {{name}} enquanto esta página estava aberta, por isso a sua alteração não foi aplicada. Esta é a situação atual.",
-    "alreadyRemoved": "Esta pessoa já não faz parte desta organização.",
+    "alreadyRemoved": "Esta pessoa já foi removida da organização.",
     "removeTitle": "Remover {{name}}",
     "removeNameOpen": "Remover {{name}}…",
     "removeBody": "Esta pessoa perde o acesso assim que voltar a usar a Soirely. Os eventos desta pessoa continuam associados a {{organisation}}.",
@@ -4290,7 +4290,6 @@
     "shortLine_one": "A proposta requer {{needed}}. Tem {{count, number}} crédito disponível. Pode continuar a fazer perguntas.",
     "shortLine_other": "A proposta requer {{needed}}. Tem {{count, number}} créditos disponíveis. Pode continuar a fazer perguntas.",
     "shortLine_many": "A proposta requer {{needed}}. Tem {{count, number}} de créditos disponíveis. Pode continuar a fazer perguntas.",
-    "out": "Créditos insuficientes",
     "outLine_one": "A planta não foi lida. Para a ler, precisa de {{needed}}. Tem {{count, number}} crédito disponível. Nada foi debitado.",
     "outLine_other": "A planta não foi lida. Para a ler, precisa de {{needed}}. Tem {{count, number}} créditos disponíveis. Nada foi debitado.",
     "outLine_many": "A planta não foi lida. Para a ler, precisa de {{needed}}. Tem {{count, number}} de créditos disponíveis. Nada foi debitado.",
@@ -10603,8 +10602,7 @@
       "guests_per_event": {
         "allowed_one": "O plano {{plan}} permite {{count, number}} pessoa por evento.",
         "allowed_other": "O plano {{plan}} permite {{count, number}} pessoas por evento.",
-        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento.",
-        "unlimited": "O plano {{plan}} não limita o número de pessoas por evento."
+        "allowed_many": "O plano {{plan}} permite {{count, number}} de pessoas por evento."
       },
       "team_seats": {
         "allowed_one": "O plano {{plan}} permite {{count, number}} lugar de equipa.",
@@ -10722,11 +10720,6 @@
     "askSent_other": "A ligação para Comparar planos foi enviada aos proprietários.",
     "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
-    "enterprise": {
-      "live": "O plano Enterprise não tem limite de eventos publicados.",
-      "people": "O plano Enterprise não tem limite de pessoas por evento.",
-      "seats": "O plano Enterprise não tem limite de lugares de equipa."
-    },
     "importOver_one": "Nada foi importado. O ficheiro tem {{count, number}} pessoa e os lugares livres neste evento são {{room, number}}.",
     "importOver_other": "Nada foi importado. O ficheiro tem {{count, number}} pessoas e os lugares livres neste evento são {{room, number}}.",
     "importOver_many": "Nada foi importado. O ficheiro tem {{count, number}} de pessoas e os lugares livres neste evento são {{room, number}}."
@@ -11037,9 +11030,9 @@
       "eventsFreed_one": "Tem {{count, number}} evento ativo; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
       "eventsFreed_many": "Tem {{count, number}} eventos ativos; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
       "eventsFreed_other": "Tem {{count, number}} eventos ativos; {{plan}} permite {{allowed, number}}. Este plano não tem limite.",
-      "peopleFreed_one": "{{count, number}} dos seus eventos tem mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
-      "peopleFreed_many": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
-      "peopleFreed_other": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Este plano não tem limite, por isso pode voltar a adicionar convidados.",
+      "peopleFreed_one": "{{count, number}} dos seus eventos tem mais de {{allowed, number}} pessoas. Com este plano, cada evento pode ter até {{most, number}} pessoas, incluindo os lugares para acompanhantes.",
+      "peopleFreed_many": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Com este plano, cada evento pode ter até {{most, number}} pessoas, incluindo os lugares para acompanhantes.",
+      "peopleFreed_other": "{{count, number}} dos seus eventos têm mais de {{allowed, number}} pessoas. Com este plano, cada evento pode ter até {{most, number}} pessoas, incluindo os lugares para acompanhantes.",
       "seatsFreed_one": "Usa {{count, number}} lugar de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
       "seatsFreed_many": "Usa {{count, number}} de lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
       "seatsFreed_other": "Usa {{count, number}} lugares de equipa. O plano {{plan}} permite até {{allowed, number}}. Este plano tem lugares ilimitados.",
@@ -11384,6 +11377,7 @@
     "contractOverdue_one": "A sua fatura de {{amount}} está {{count, number}} dia em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
     "contractOverdue_other": "A sua fatura de {{amount}} está {{count, number}} dias em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
     "contractOverdue_many": "A sua fatura de {{amount}} está {{count, number}} de dias em atraso. Depois de {{readOnlyDate}}, {{organisation}} fica só de leitura. Os eventos publicados continuam a funcionar.",
+    "planGuidance": "O acesso é reposto assim que o pagamento do novo plano for confirmado. A fatura do contrato Enterprise continua por pagar.",
     "update": "Atualizar o método de pagamento",
     "running": "A funcionar normalmente"
   },

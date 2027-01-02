@@ -1,9 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  DEMO_HEADING,
   HEADINGS,
   Refused,
   build,
@@ -14,7 +16,7 @@ import {
   slug,
 } from './ux-review.mjs';
 
-const README = HEADINGS.map((heading) => `## ${heading}\n\nWords.\n`).join('\n');
+const README = [...HEADINGS, DEMO_HEADING].map((heading) => `## ${heading}\n\nWords.\n`).join('\n');
 const hasChrome = (() => {
   try {
     return Boolean(chrome());
@@ -62,6 +64,9 @@ describe('ux-review', () => {
   it('says which headings a README lacks', () => {
     expect(missingHeadings(README)).toEqual([]);
     expect(missingHeadings('# Scope\n### decide\n')).toEqual(HEADINGS.slice(2));
+    const drawing = HEADINGS.map((heading) => `# ${heading}`).join('\n');
+    expect(missingHeadings(drawing, 'demo')).toEqual([]);
+    expect(missingHeadings(drawing, 'implementation')).toEqual([DEMO_HEADING]);
   });
 
   it('tells a changed file from one that stayed the same', () => {
@@ -101,6 +106,22 @@ describe('ux-review', () => {
       ['README.md', 'same'],
       ['demo/phone-sent.png', 'same'],
       ['demo/web-sent.png', 'new'],
+    ]);
+  });
+
+  it('packs a demo round with the newest boards and without its captures', async () => {
+    const first = await round({ captures: join(at, 'shots') });
+    expect(first.pack).toBeNull();
+    mkdirSync(join(first.folder, 'screens', 'Pill'), { recursive: true });
+    writeFileSync(join(first.folder, 'screens', 'Pill', '01-phone.png'), 'a board');
+    const { pack } = await round({ captures: join(at, 'shots'), stage: 'implementation' });
+    expect(pack).toBe(join(at, 'reviews', 'sc-7', 'sc-7-R2.tgz'));
+    const held = execFileSync('tar', ['-tzf', pack], { encoding: 'utf8' }).trim().split('\n');
+    expect(held.filter((name) => !name.endsWith('/')).sort()).toEqual([
+      'R1/manifest.json',
+      'R1/screens/Pill/01-phone.png',
+      'R2/README.md',
+      'R2/manifest.json',
     ]);
   });
 

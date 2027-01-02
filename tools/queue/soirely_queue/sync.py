@@ -25,6 +25,8 @@ EPICS_EVERY_SECONDS = 60
 BUDGET_SECONDS = 25
 # Shortcut stops this long before the budget ends, so GitHub always gets a turn.
 GITHUB_SECONDS = 5
+# How many of main's runs ops is shown; the self-update looks further back for a pass.
+LATEST_RUNS = 5
 # A demo-only story's demo that merged before the sync's window of 15 merges is found by
 # search, and searched for again this often while the story waits on it.
 DEMO_SEARCH_SECONDS = 24 * 60 * 60
@@ -364,7 +366,8 @@ def sync_github(db):
     hold_red(prs, store.get_meta(db, "reran_red") or {}, time.time())
     store.put_prs(db, prs)
     runs = github.main_runs()
-    store.set_meta(db, "main_runs", runs)
+    store.set_meta(db, "main_history", runs)
+    store.set_meta(db, "main_runs", runs[:LATEST_RUNS])
     store.set_meta(db, "main_run", runs[0] if runs else None)
 
 

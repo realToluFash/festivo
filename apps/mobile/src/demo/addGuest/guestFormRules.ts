@@ -52,6 +52,8 @@ import type { Summary } from '../requiredFields/requiredFieldsRules.ts';
 import { formSays, problemLine, toFixWords } from './guestFormWords.ts';
 
 export interface CompanionDraft extends Keyed {
+  /** One the guest has already, as the guest holds them; none for one added in the form. */
+  id?: string;
   name: string;
   needs: NeedsTyped;
 }
@@ -197,7 +199,7 @@ export function companionKept(
   if (key != null)
     return {
       ...list,
-      items: list.items.map((one) => (one.key === key ? { key, name, needs } : one)),
+      items: list.items.map((one) => (one.key === key ? { ...one, name, needs } : one)),
     };
   if (!mayAddCompanion(list)) return list;
 

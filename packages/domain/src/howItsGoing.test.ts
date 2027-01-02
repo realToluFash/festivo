@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   alertTeamPlace,
+  countsSection,
   type HowItsGoingRead,
   alertButton,
   giveCandidates,
@@ -93,6 +94,11 @@ describe('How it’s going (sc-34107)', () => {
         since,
       }),
     ).toBe('goToTable');
+  });
+
+  it('counts a section only while somebody is due there, all of them served included (sc-223966)', () => {
+    expect(countsSection({ due: 0 })).toBe(false);
+    expect(countsSection({ due: 8 })).toBe(true);
   });
 
   it('opens on How it’s going with service.manage, then on the view last chosen', () => {

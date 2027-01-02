@@ -30,7 +30,6 @@ import {
 import { useShell } from '../../components/settingsShell.ts';
 import { type TextHandle, TitleCap } from '../../components/Text.tsx';
 import { titleSize } from '../../layout/textSize.ts';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { fieldOfWire, fieldWire, inserted } from '../../kit/messageField.ts';
 import { laterFirst } from '../../kit/scheduledMessages.ts';
 import { useSideListWidth } from '../../layout/useLayout.ts';
@@ -110,6 +109,8 @@ export interface About {
   facts: EventFacts;
   ways: Readonly<Record<string, () => void>>;
   leave: () => void;
+  /** Opened as the event's Messages, whose way back is out of the event. */
+  root?: boolean;
   toGuests: () => void;
   onFlow: (flow: Flow) => void;
 }
@@ -302,10 +303,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     else go({ do: 'list' });
   };
 
-  useSystemBack(
-    area === 'messages' && who == null && (page.kind !== 'list' || sheet != null),
-    back,
-  );
+  const closing = area === 'messages' && who == null && (page.kind !== 'list' || sheet != null);
   useEffect(() => {
     if (!counting) return undefined;
     const beat = setInterval(() => act({ do: 'tick' }), SECOND);
@@ -439,10 +437,14 @@ function Page({ start, about }: { start: Start; about: About | null }) {
                 ? () => go({ do: 'list' })
                 : null
           }
+          closes={closing ? back : automatic.closes}
+          closesFirst={
+            closing && (sheet != null || (phone && composing)) ? back : automatic.closesFirst
+          }
           backWords={who == null ? undefined : { name: t('frame.back'), said: t('frame.back') }}
           alone={who != null}
           over={standing}
-          leave={about?.leave}
+          leave={about?.root === true ? undefined : about?.leave}
           ways={about?.ways}
           offlineAsOf={asOf}
           onRetry={retry.again}

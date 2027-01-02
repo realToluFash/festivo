@@ -73,7 +73,7 @@ describe('the shared time zone row', () => {
     expect(cities.slice(0, 3)).toEqual([
       'Accra (UTC+00:00)',
       'Achgabat (UTC+05:00)',
-      'Aktaou (UTC+05:00)',
+      'Aden (UTC+03:00)',
     ]);
   });
 

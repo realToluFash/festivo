@@ -1,11 +1,10 @@
-import { type ReactNode, useContext, useState } from 'react';
+import { type ReactNode, createContext, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -21,7 +20,9 @@ import {
   useMarkSize,
   useTextScale,
 } from '../overviewStages/StageMarks.tsx';
+import { RootBack } from '../overviewStages/RootBack.tsx';
 import { useBehind } from '../overviewStages/useBehind.ts';
+import { type StageBell, useStageBell } from '../overviewStages/useStageBell.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { EventNamed } from '../overviewStages/EventNamed.tsx';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
@@ -47,6 +48,8 @@ interface FrameProps {
   onNamed: (event: LayoutChangeEvent) => void;
   /** A prompt stays over the tabs. The list ends over that, under a shorter fade of its own. */
   stays: boolean;
+  /** What is open or picked in the room, which the swipe and Android's Back put away before they leave the event. */
+  closes?: (() => void) | null;
   onElse: (what: string) => void;
   children: ReactNode;
 }
@@ -64,6 +67,9 @@ export function SeatingRoomFrame(props: FrameProps) {
   );
 }
 
+/** The frame's bell, which the page's bar opens. */
+export const SeatingBell = createContext<StageBell | null>(null);
+
 /** The way back, the assistant, the page's actions and the bell. On an iPad on its side the sidebar has the way back. */
 export function PageBar({
   goesBack = true,
@@ -75,7 +81,7 @@ export function PageBar({
   const { t } = useSpeech();
   const { worded, widthOf } = useAssistantWord();
   const behind = useBehind();
-  useSystemBack(true, behind.onPress);
+  const bell = useContext(SeatingBell);
 
   return (
     <View style={styles.bar} onLayout={widthOf('bar')}>
@@ -122,7 +128,8 @@ export function PageBar({
           <Dots />
         </Pressable>
         <Pressable
-          onPress={() => onElse(t('notifications.heading'))}
+          ref={bell?.bellRef}
+          onPress={bell?.onBell}
           style={({ pressed }) => [styles.round, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={t('notifications.heading')}
@@ -135,12 +142,14 @@ export function PageBar({
   );
 }
 
-function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
+function Framed({ offline, named, onNamed, closes = null, onElse, children }: FrameProps) {
   const insets = useSafeAreaInsets();
   const [more, setMore] = useState(false);
   const reader = useContext(SeatingInEvent)?.told.reader;
   const toArea = useToArea(onElse);
   const { event } = useTold();
+  const bell = useStageBell(event.id);
+  const behind = useBehind();
   const speech = useSpeech();
   const { heard } = offlineWords(speech);
   useReadOut(offline ? heard : null);
@@ -148,7 +157,9 @@ function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
   return (
     <View style={styles.page}>
       <View style={{ paddingTop: insets.top, paddingHorizontal: tokens.spaceXxl }}>
-        <PageBar onElse={onElse} />
+        <SeatingBell.Provider value={bell}>
+          <PageBar onElse={onElse} />
+        </SeatingBell.Provider>
       </View>
       <UnderBand band={offline ? <OfflineBand /> : null} covered={false}>
         {named && (
@@ -175,6 +186,8 @@ function Framed({ offline, named, onNamed, onElse, children }: FrameProps) {
         onArea={toArea}
         without={reader?.budget === false ? 'budget' : undefined}
       />
+      {bell.place}
+      <RootBack onBack={bell.covered ?? closes ?? behind.onPress} />
     </View>
   );
 }

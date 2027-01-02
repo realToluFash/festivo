@@ -6,7 +6,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import { useShell, useShellLayout } from '../../components/settingsShell.ts';
-import { useSystemBack } from '../../components/useSystemBack.ts';
 import { snapper, tappedAt } from '../../kit/seatingArrange.ts';
 import type { Point, RoomView, Size } from '../../kit/seatingRoom.ts';
 import { Behind } from '../Behind.tsx';
@@ -124,32 +123,32 @@ export function SeatingPadPage({ state }: { state: string | undefined }) {
   const covered = starting != null || settings != null || asks;
   const saving = busy(pad);
 
-  useSystemBack(
+  const closing =
     covered ||
-      open != null ||
-      pad.placing != null ||
-      short != null ||
-      picked != null ||
-      reviewing ||
-      tray,
-    () => {
-      if (swap != null) act({ act: 'keep' });
-      else if (ask != null) act({ pad: 'ask', ask: null });
-      else if (starting != null) act({ act: 'close' });
-      else if (settings?.section != null) act({ pad: 'section', form: null });
-      else if (settings != null) act({ pad: 'settings', draft: null });
-      else if (open != null) act({ pad: 'shut' });
-      else if (pad.placing != null) act({ pad: 'stopPlacing' });
-      else if (short != null || picked != null || chair != null) act({ act: 'cancel' });
-      else if (reviewing) act({ act: 'close' });
-      else act({ act: 'tray', open: false });
-    },
-  );
+    open != null ||
+    pad.placing != null ||
+    short != null ||
+    picked != null ||
+    chair != null ||
+    reviewing ||
+    tray;
+  const back = () => {
+    if (swap != null) act({ act: 'keep' });
+    else if (ask != null) act({ pad: 'ask', ask: null });
+    else if (starting != null) act({ act: 'close' });
+    else if (settings?.section != null) act({ pad: 'section', form: null });
+    else if (settings != null) act({ pad: 'settings', draft: null });
+    else if (open != null) act({ pad: 'shut' });
+    else if (pad.placing != null) act({ pad: 'stopPlacing' });
+    else if (short != null || picked != null || chair != null) act({ act: 'cancel' });
+    else if (reviewing) act({ act: 'close' });
+    else act({ act: 'tray', open: false });
+  };
 
   return (
     <View style={styles.fill}>
       <Behind covered={covered} style={styles.fill}>
-        <SeatingPadFrame onElse={onElse}>
+        <SeatingPadFrame closes={closing ? back : null} onElse={onElse}>
           <Canvas start={start} pad={pad} sizes={sizes} act={act} />
         </SeatingPadFrame>
       </Behind>

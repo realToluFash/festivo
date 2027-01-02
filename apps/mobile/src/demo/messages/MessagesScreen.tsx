@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { blurNatively, putKeysDownThen, useKeysUp } from '../../components/keyboardWatch.ts';
+import { HEAD_SCROLLS_FROM } from '../../layout/titleFit.ts';
 import { checkScrollsWhole, messageFootScrollTop, scrollTopAt } from '../../kit/checkSettle.ts';
 import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { sideInsets } from '../../components/bodyEdges.ts';
@@ -56,6 +57,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
+import type { StageBell } from '../overviewStages/useStageBell.tsx';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -225,6 +227,7 @@ export function MessagesScreen({
   onMore,
   onArea,
   onChanged,
+  bell: given,
   start,
   extra,
   auto = null,
@@ -239,8 +242,10 @@ export function MessagesScreen({
   more: boolean;
   onMore: (open: boolean) => void;
   onArea: (area: AreaKey) => void;
-  /** sc-4331: the bell's Guest replies item opens the guest list on Changed since you looked. */
+  /** sc-4331: the bell's Guest replies item opens the guest list on Changed since you looked. On a phone it opens over the bell's list, which ‹ goes back to (sc-190507). */
   onChanged?: () => void;
+  /** The bell every tab of the event has, in place of this page's own (sc-190507). */
+  bell?: Pick<StageBell, 'onBell' | 'bellRef'>;
   start: { fix: boolean; push: boolean; keys: boolean; bell: BellState };
   extra?: ReactNode;
   /** Automatic messages open at this state (sc-3974, #107681): in the pane in landscape, else on its own screen. */
@@ -297,7 +302,9 @@ export function MessagesScreen({
   const bodyRef = useRef<TextInputInstance>(null);
   const answerRef = useRef<TextInputInstance>(null);
   const ownerAsks = useRef(new Map<GuestKey, KeptAsk>());
-  const bellRef = useRef<ViewInstance>(null);
+  const ownBellRef = useRef<ViewInstance>(null);
+  const bellRef = given?.bellRef ?? ownBellRef;
+  const onBell = given?.onBell ?? (() => dispatch({ type: 'bell', open: true }));
   const moreRef = useRef<ViewInstance>(null);
   const insetRef = useRef<TextHandle>(null);
   const afterAsk = useRef<'more' | 'inset'>('more');
@@ -526,10 +533,16 @@ export function MessagesScreen({
 
   // sc-203546: an unconfirmed send opened from its row says its status, then moves to Check status itself.
   const opensUnsure = useEffectEvent(() => draft != null && sendUnsure(draft));
+  const opensOffline = useEffectEvent(
+    () => draft?.going === 'offline' && (m.thread?.earlier.length ?? 0) > 0,
+  );
   useEffect(() => {
     if (opensUnsure()) return undefined;
     const later = setTimeout(() => {
-      if (step === 'check') moveScreenReaderFocus(checkRef.current);
+      if (step === 'check')
+        moveScreenReaderFocus(
+          opensOffline() ? (refs.current.go ?? checkRef.current) : checkRef.current,
+        );
       else if (step === 'countdown') moveScreenReaderFocus(refs.current.cancel ?? null);
       else if (step === 'failed') moveScreenReaderFocus(refs.current.retry ?? null);
     }, 350);
@@ -641,7 +654,7 @@ export function MessagesScreen({
   useEffect(() => {
     if (!m.bell || phone) return undefined;
     return openOnceSettled(measuredUnder(bellRef), setBellAt, MENU_AFTER_MS);
-  }, [m.bell, phone]);
+  }, [m.bell, phone, bellRef]);
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
   const focusAwayBody = (sameKey: boolean) => {
@@ -911,11 +924,7 @@ export function MessagesScreen({
       locale={locale}
       head={
         shell.layout === 'landscape' ? (
-          <Bell
-            tell={shell.tell}
-            ref={bellRef}
-            onPress={() => dispatch({ type: 'bell', open: true })}
-          />
+          <Bell tell={shell.tell} ref={bellRef} onPress={onBell} />
         ) : null
       }
       refFor={refFor}
@@ -1183,33 +1192,36 @@ export function MessagesScreen({
           setTimeout(() => moveScreenReaderFocus(refs.current[`${fix.key}.again`] ?? null), 500);
         }}
       />
-      <BellPlace
-        open={m.bell}
-        phone={phone}
-        at={m.bell ? bellAt : null}
-        opener={bellRef}
-        push={start.push}
-        state={start.bell}
-        allRead={m.allRead}
-        onAllRead={() => {
-          dispatch({ type: 'allRead' });
-          markLooked(now);
-        }}
-        onClose={() => dispatch({ type: 'bell', open: false })}
-        onSettings={() => shell.openSection('notifications')}
-        warned={credits?.warned ?? []}
-        onItem={(key) => {
-          dispatch({ type: 'bell', open: false });
-          if (key.startsWith('credits.')) {
-            if (phone) dispatch({ type: 'open', open: null });
-          } else if (key === 'missed')
-            dispatch({ type: 'open', open: { kind: 'reached', of: 'parking' } });
-          else if (key === 'security') shell.openSection('security');
-          else if (key !== 'replies') onArea('overview');
-          else if (onChanged != null) onChanged();
-          else if (phone) dispatch({ type: 'open', open: null });
-        }}
-      />
+      {given == null && (
+        <BellPlace
+          open={m.bell}
+          phone={phone}
+          at={m.bell ? bellAt : null}
+          opener={bellRef}
+          push={start.push}
+          state={start.bell}
+          allRead={m.allRead}
+          onAllRead={() => {
+            dispatch({ type: 'allRead' });
+            markLooked(now);
+          }}
+          onClose={() => dispatch({ type: 'bell', open: false })}
+          onSettings={() => shell.openSection('notifications')}
+          warned={credits?.warned ?? []}
+          onItem={(key) => {
+            const overList = phone && key === 'replies' && onChanged != null;
+            if (!overList) dispatch({ type: 'bell', open: false });
+            if (key.startsWith('credits.')) {
+              if (phone) dispatch({ type: 'open', open: null });
+            } else if (key === 'missed')
+              dispatch({ type: 'open', open: { kind: 'reached', of: 'parking' } });
+            else if (key === 'security') shell.openSection('security');
+            else if (key !== 'replies') onArea('overview');
+            else if (onChanged != null) onChanged();
+            else if (phone) dispatch({ type: 'open', open: null });
+          }}
+        />
+      )}
       <MatchPicker
         key={`match:${String(m.matching)}`}
         open={m.matching}
@@ -1294,7 +1306,14 @@ export function MessagesScreen({
         fill={phonePage === false}
         back={phonePage === false ? null : messagesBack}
         badge={badgeFor(m)}
-        onBell={() => dispatch({ type: 'bell', open: true })}
+        covered={
+          m.bell
+            ? () => dispatch({ type: 'bell', open: false })
+            : m.open == null || phonePage !== false
+              ? null
+              : (leave ?? (() => dispatch({ type: 'back' })))
+        }
+        onBell={given == null ? onBell : undefined}
         overlay={
           <>
             {m.open != null && !autoSentOpen && !heldOpen && (
@@ -1443,7 +1462,7 @@ export function MessagesScreen({
       }
       badge={badgeFor(m)}
       bellRef={bellRef}
-      onBell={() => dispatch({ type: 'bell', open: true })}
+      onBell={given == null ? onBell : undefined}
       toast={
         m.told == null
           ? null
@@ -1628,7 +1647,11 @@ function PhoneConversation({
   const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
   const locked = parts.headPinned === true;
   const checking = locked && talk.m.draft?.step === 'check';
-  const checkOnPage = checking && phoneOnItsSide({ phone: true, width, height });
+  // From 1.35 the check, the bar over it and the box scroll as one page, so an unconfirmed follow-up's status and
+  // Check status fit together (sc-221370).
+  const checkAtLargeText = checking && fontScale >= HEAD_SCROLLS_FROM;
+  const checkOnPage =
+    checkAtLargeText || (checking && phoneOnItsSide({ phone: true, width, height }));
   const composerOnPage = sideways || (Platform.OS === 'android' && locked && keysUp && !checking);
   // A guest's conversation is the product's one scroll from 1.35, or on a phone under 660 tall: the bar, transcript,
   // notice and Write your answer scroll together, chosen from the window before the keys came up (sc-191235, #195740).
@@ -1647,7 +1670,7 @@ function PhoneConversation({
   const onePage = composerOnPage || whole || checkOnPage || sendOnPage || miniOnPage;
   // A short phone on its side keeps under 90 above the keys, less than the bar and one row, so the bar scrolls with the
   // page and Send stands beside it, whole whichever field has the focus (sc-199878, dev2 #200590).
-  const barScrolls = whole || sideways;
+  const barScrolls = whole || sideways || checkAtLargeText;
   const sendBeside = sideways && parts.send != null;
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370), except
@@ -1716,7 +1739,8 @@ function PhoneConversation({
     [sendBeside, sendOnPage, onUnder, onSubjectFocus],
   );
   const held = useHeldStream(stream, toEnd, pageView);
-  const heldPage = useHeldStream(page, checkOnPage);
+  const subjectFocused = useCallback(() => subjectRef.current?.isFocused() === true, [subjectRef]);
+  const heldPage = useHeldStream(page, checkOnPage, undefined, pageView, subjectFocused);
   const { settle: settleHeldPage, resume: resumeHeldPage } = heldPage;
   useLayoutEffect(() => {
     if (checkOnPage) {
@@ -1883,6 +1907,7 @@ function PhoneConversation({
           onLayout={(event) => {
             pageView.current.streamAt = event.nativeEvent.layout.y;
             held.onLayout(event);
+            settleHeldPage();
             if (pageView.current.atTo) settlePage();
           }}
           onContentSizeChange={held.onContentSizeChange}
@@ -1916,8 +1941,11 @@ function PhoneConversation({
             ]}
             onLayout={(event) => {
               pageView.current.footAt = event.nativeEvent.layout.y;
+              settleHeldPage();
               settlePage();
             }}
+            onFocus={heldPage.onFootFocus}
+            onBlur={heldPage.onFootBlur}
           >
             <AnswerLinesInStream.Provider value={linesInStream}>
               <SendBeside.Provider value={besideSend}>{parts.foot}</SendBeside.Provider>

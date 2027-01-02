@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -219,7 +220,9 @@ describe('the demo', () => {
     fireEvent.click(spanish);
     expect(screen.queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Language: Español' }));
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeDefined();
+    expect(
+      screen.getByRole('heading', { name: i18next.getFixedT('es')('signIn.title') }),
+    ).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Language: Español' }));
     fireEvent.keyDown(screen.getByRole('menuitemradio', { name: /Español/ }), { key: 'Escape' });

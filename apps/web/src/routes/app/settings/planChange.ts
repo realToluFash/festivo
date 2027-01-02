@@ -211,6 +211,7 @@ export function changeLines(
       t('planAndBilling.compare.peopleFreed', {
         count: peopleFreed.events,
         allowed: peopleFreed.allowed,
+        most: peopleFreed.most,
       }),
     );
   }

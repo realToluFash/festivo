@@ -2,7 +2,6 @@ import { type ReactNode, type RefObject, useRef } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -12,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { sidePadding } from '../../components/bodyEdges.ts';
 import { Back } from '../../components/SettingsParts.tsx';
-import { demoAnchorsUnderBand } from '../../components/heldOffset.ts';
+import { anchorsUnderBand } from '../../components/heldOffset.ts';
 import { kindOf, useShell } from '../../components/settingsShell.ts';
 import { RefreshingTitle } from '../../components/Refreshing.tsx';
 import { PageToast, type PageToastProps } from '../../components/Summary.tsx';
@@ -79,7 +78,7 @@ export function SummaryPage({
   const landscape = shell.layout === 'landscape';
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const banded = band != null || reach?.band != null;
-  const anchored = reaching && demoAnchorsUnderBand(Platform.OS, kindOf(shell.layout), anchorsBand);
+  const anchored = reaching && anchorsUnderBand(kindOf(shell.layout), anchorsBand);
   const fixedTop = phone && (anchored || banded);
   const hold = useBandHold(scroll, false, banded);
   const scrollInset = useOfflineScrollInset(anchored && banded);
@@ -171,7 +170,7 @@ export function SummaryPage({
       }
       onScroll={(event) => {
         if (anchored) anchor.onScroll(event);
-        else hold.onScroll(event);
+        hold.onScroll(event);
         onScroll?.(event);
       }}
       scrollEventThrottle={anchored ? 16 : 64}

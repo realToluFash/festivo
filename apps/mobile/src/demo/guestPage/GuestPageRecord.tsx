@@ -56,10 +56,10 @@ import { placeWords, placesHelp, savedWords, sectionWords, summaryWords } from '
 type Opener = RefObject<ScreenReaderTarget | null>;
 
 /** A question is brought into sight on its own, with no summary over it. */
-const NOTHING: Refusal['keep'] = { current: null };
+const NOTHING: Refusal['summary'] = { current: null };
 
 function refusedAt(shown: RefObject<ViewInstance | null>, first: Opener): Refusal {
-  return { shown, keep: NOTHING, settled: () => moveScreenReaderFocus(first.current) };
+  return { shown, summary: NOTHING, settled: () => moveScreenReaderFocus(first.current) };
 }
 
 const NOWHERE = () => {};
@@ -146,7 +146,7 @@ function RecordForm({
     tried && needed.some((one) => keyOf(one) === keyOf(question));
   const shows = (question: Question, settled = NOWHERE): Refusal => ({
     shown: viewAt(views, keyOf(question)),
-    keep: NOTHING,
+    summary: NOTHING,
     settled,
   });
   const refusalAt = (question: Question): Refusal =>
@@ -161,11 +161,11 @@ function RecordForm({
     if (asking && !stood.asking)
       setWanted({
         shown: ask,
-        keep: NOTHING,
+        summary: NOTHING,
         settled: () => moveScreenReaderFocus(replace.current),
       });
     else if (refused && !stood.refused)
-      setWanted({ shown: failure, keep: NOTHING, settled: NOWHERE });
+      setWanted({ shown: failure, summary: NOTHING, settled: NOWHERE });
   }
   const { coming, pending, places } = attendanceOf(guest, answers);
 

@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(import.meta.dirname, '..');
-const COPIES = ['apps/mobile/assets/fonts/instrument-sans', 'apps/web/src/fonts/instrument-sans'];
+const COPIES = [
+  'apps/mobile/assets/fonts/instrument-sans',
+  'apps/web/src/fonts/instrument-sans',
+  'apps/guest/assets/fonts/instrument-sans',
+];
 const WEIGHTS = ['Regular', 'Medium', 'SemiBold', 'Bold'];
 const NARROW_NO_BREAK_SPACE = 0x202f;
 
@@ -62,12 +66,13 @@ const advanceOf = (font, tables, glyph) => {
 const unitsPerEm = (font, tables) => font.readUInt16BE(tables.get('head') + 18);
 
 describe.each(WEIGHTS)('Instrument Sans %s', (weight) => {
-  const [app, web] = COPIES.map((dir) =>
+  const [app, web, guest] = COPIES.map((dir) =>
     readFileSync(join(ROOT, dir, `InstrumentSans-${weight}.ttf`)),
   );
 
-  it('is the same file in the app and the web', () => {
+  it('is the same file in both apps and the web', () => {
     expect(app.equals(web)).toBe(true);
+    expect(app.equals(guest)).toBe(true);
   });
 
   it('draws French thousands with its own narrow no-break space, a sixth of an em', () => {

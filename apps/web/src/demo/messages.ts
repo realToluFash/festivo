@@ -26,11 +26,13 @@ import { MESSAGES_WORD, MW } from './messagesWords.ts';
 import { textCredits } from './smsCredits.ts';
 import {
   AUTO_STATE_WHAT,
+  type AutoState,
   type AutoStateName,
   AW,
   type Phone as BeforePhone,
   SENT_WORDS,
   beforeCredits,
+  publish,
   seed as autoSeed,
 } from './automaticMessages.ts';
 import {
@@ -7914,8 +7916,32 @@ export function keptInbox(): Inbox {
   return kept ?? seedOf(null);
 }
 
+/** The Automatic messages card as it was left, so a draft stays a draft, and a live event live, on a return to Messages. */
+let keptAuto: AutoState | null = null;
+let wasDraft = false;
+
+export function keepAutomatic(automatic: AutoState): void {
+  keptAuto = { ...automatic, loading: false, notLoaded: false, confirm: null, said: '' };
+  wasDraft ||= !automatic.plan.published;
+}
+
+/** What a return to Messages opens on: the card as left, following an event made live or taken back to draft on another page. */
+export function keptAutomatic(draft: boolean): AutoState {
+  if (keptAuto == null) return autoSeed(draft ? 'draft' : 'live');
+  if (keptAuto.plan.published !== draft) return keptAuto;
+
+  return draft ? autoSeed('draft') : { ...publish(keptAuto), said: '' };
+}
+
+/** Whether a draft was made live here: Back to that draft's link then keeps it live. */
+export function madeLiveHere(): boolean {
+  return wasDraft && keptAuto?.plan.published === true;
+}
+
 export function resetInbox(): void {
   kept = null;
+  keptAuto = null;
+  wasDraft = false;
   shortcutsOn = true;
 }
 

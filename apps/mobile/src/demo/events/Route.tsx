@@ -1,4 +1,4 @@
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, Redirect, router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
@@ -45,6 +45,7 @@ import { isStaffErased, rosterStateOf } from '../staffLink/StaffRosterModel.ts';
 import { cardStateOf } from '../people/PeopleCardModel.ts';
 import { areaOf, sampleEvent } from './EventsSample.ts';
 import { say } from './EventsWords.ts';
+import { movedEvent, movedNewEvent } from './movedLabels.ts';
 import { originStateOf } from '../enquiries/EnquiryToEventModel.ts';
 import { staffTopStart } from './staffTop.ts';
 import { everyAreaStart } from './everyAreaAssistant.ts';
@@ -139,6 +140,8 @@ export function EventsShell({
 /** /demo/events: the list, with ?state= for each of its states and ?deleted= after a delete. */
 export function EventsRoute() {
   const params = useLocalSearchParams<EventsLink>();
+  const moved = movedNewEvent(params.state);
+  if (moved != null) return <Redirect href={moved as Href} />;
   const state = eventsStateOf(params);
   if (state != null) return <EventsHomeRoute state={state} link={params} />;
   const wayIn = wayInStateOf(params.state);
@@ -226,6 +229,8 @@ export function EventRoute() {
     auto?: string;
     copy?: string;
   }>();
+  const moved = movedEvent(params.state, params.area);
+  if (moved != null) return <Redirect href={moved as Href} />;
   const linksTo = params.area === 'messages' ? 'messages' : null;
   const link = linksTo == null ? linkStateOf(params.link) : areaLinkStateOf(params.link);
   const opened: Opened = {

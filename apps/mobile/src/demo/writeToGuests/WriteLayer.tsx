@@ -327,6 +327,7 @@ function useStand(
   most: number,
   tall: boolean,
   dialog: number,
+  docks: number | null,
 ): (ViewStyle | false)[] {
   const layout = useShellLayout();
   const insets = useSafeAreaInsets();
@@ -341,14 +342,14 @@ function useStand(
     return [styles.sheet, { maxHeight: room }, tall && { height: high }];
   }
   if (form === 'panel' || form === 'middle')
-    return layout === 'landscape' && form === 'panel'
-      ? [styles.dock, { width: DOCK, paddingTop: insets.top }]
+    return form === 'panel' && (layout === 'landscape' || docks != null)
+      ? [styles.dock, { width: docks ?? DOCK, paddingTop: insets.top }]
       : [
           styles.dialog,
           {
             width: dialog,
             marginHorizontal: (width - dialog) / 2,
-            maxHeight: height - keys - insets.top - insets.bottom - 2 * EDGE,
+            maxHeight: Math.min(most, height - keys - insets.top - insets.bottom - 2 * EDGE),
           },
         ];
   if (at == null) return [styles.gone];
@@ -392,9 +393,11 @@ export function Over({
   most = Infinity,
   tall = false,
   dialog = DIALOG,
+  docks = null,
   white = false,
   grabbed = true,
   covered = false,
+  beside = 'dimmed',
   onClose,
   head,
   children,
@@ -407,23 +410,29 @@ export function Over({
   tall?: boolean;
   /** How wide a panel is on an upright iPad. */
   dialog?: number;
+  /** How wide a panel is that docks at the side of an upright iPad too. */
+  docks?: number | null;
   white?: boolean;
   /** False where a phone's sheet is drawn with no handle over its title. */
   grabbed?: boolean;
   covered?: boolean;
+  /** How the page looks beside a panel docked on an iPad on its side. */
+  beside?: 'dimmed' | 'clear';
   onClose: () => void;
   head?: ReactNode;
   children: ReactNode;
   testID: string;
 }) {
   const layout = useShellLayout();
+  const clear = beside === 'clear' && form === 'panel' && layout === 'landscape';
   const phone = layout === 'phone';
   const { height } = useWholeWindow();
   const keys = useKeysAtFoot();
-  const box = useStand(form, at, drop, keys, most, tall, dialog);
+  const box = useStand(form, at, drop, keys, most, tall, dialog, docks);
   const rise = useRise(phone ? height / 2 : tokens.motionRise);
   const pull = usePullToClose(rise, phone, onClose);
-  const inMiddle = !phone && (form === 'middle' || (form === 'panel' && layout === 'portrait'));
+  const inMiddle =
+    !phone && (form === 'middle' || (form === 'panel' && layout === 'portrait' && docks == null));
   const lifted = form !== 'page' && (phone || inMiddle);
 
   return (
@@ -431,7 +440,7 @@ export function Over({
       covered={covered}
       style={[
         StyleSheet.absoluteFill,
-        (phone || form === 'panel' || form === 'middle') && styles.scrim,
+        (phone || form === 'panel' || form === 'middle') && !clear && styles.scrim,
       ]}
       testID={testID}
     >

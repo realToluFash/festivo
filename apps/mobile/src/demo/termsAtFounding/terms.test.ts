@@ -126,7 +126,7 @@ describe('the Terms line at founding (sc-150522)', () => {
       step.indexOf('function WaitingToJoin('),
     );
 
-    expect(swap.match(/<DemoScreen\b/gu)).toHaveLength(1);
+    expect(swap.match(/<OrganisationStep\b/gu)).toHaveLength(1);
   });
 
   it('lays the fields out as the product does after a withdrawn request: labels over them, the line over Save and continue under Country, landing on Today', () => {

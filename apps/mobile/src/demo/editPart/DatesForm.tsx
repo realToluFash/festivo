@@ -18,7 +18,15 @@ import type { Wall } from '../events/startOffsets.ts';
 import { PickBox } from '../replyBy/PickBox.tsx';
 import type { Speech } from '../replyBy/replyByWords.ts';
 import { ErrorLine, HelpLine } from '../writeToGuests/WriteParts.tsx';
-import { Group, LabelRow, MomentBoxes, MovedLine, PartCard } from './PartFields.tsx';
+import {
+  Group,
+  LabelRow,
+  MomentBoxes,
+  MovedLine,
+  PartCard,
+  sentTo,
+  useSentToBox,
+} from './PartFields.tsx';
 import type { FormProps } from './partForm.ts';
 import { fieldCity, timesIn, zoneShown } from './partLines.ts';
 import { type Draft, type Moment, type Moved, settledIn, startsAt, wallAt } from './partRules.ts';
@@ -28,8 +36,6 @@ const ID = 'demo.editPart.dates';
 
 export interface ZoneAsked {
   value: string;
-  /** Searched for already. */
-  typed?: string | undefined;
   start: Wall;
   onPick: (zone: string) => void;
 }
@@ -67,7 +73,7 @@ export function DatesForm({
   show,
   speech,
   left = NOTHING_LEFT,
-  zoneTyped,
+  opensAt,
   replyMoves,
   ended,
   onMoment,
@@ -75,8 +81,8 @@ export function DatesForm({
   among,
 }: FormProps & {
   left?: DatesLeft | undefined;
-  /** The list of zones opens with the form, with this searched for. */
-  zoneTyped?: string | undefined;
+  /** What opens with the form. */
+  opensAt?: 'zone' | 'startTime' | undefined;
   /** Reply by is not before this start, and saving moves it. */
   replyMoves: string | null;
   ended: boolean;
@@ -136,7 +142,8 @@ export function DatesForm({
                 locale,
                 none: t(moment === 'starts' ? 'eventForm.starts' : 'eventForm.ends'),
               })
-            : timesIn(speech, draft.zone),
+            : (timesIn(speech, draft.zone) ??
+              t(moment === 'starts' ? 'eventForm.starts' : 'eventForm.ends')),
         mode,
         field: moment === 'starts' ? starts : ends,
         opensOn: opensOn(mode),
@@ -145,11 +152,10 @@ export function DatesForm({
       from,
     );
   useLinkedPress(() => pick('starts', 'date', startDate));
-  const askZone = (typed?: string) =>
+  const askZone = () =>
     onZone(
       {
         value: draft.zone,
-        typed,
         start: starts,
         onPick: (zone) => {
           const moved = settledIn({ ...draft, zone }, ['starts', 'ends'], locale);
@@ -160,7 +166,8 @@ export function DatesForm({
       zoneBox,
     );
   useEffect(() => {
-    if (zoneTyped != null) askZone(zoneTyped);
+    if (opensAt === 'zone') askZone();
+    if (opensAt === 'startTime') pick('starts', 'time', startTime);
     // Only as the form opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -219,8 +226,11 @@ export function DatesForm({
         <ZoneGroup
           ref={zoneBox}
           draft={draft}
+          errorAt={errorAt}
           hold={hold}
-          onPress={() => askZone()}
+          onPress={askZone}
+          sent={sent}
+          show={show}
           speech={speech}
           testID={ID}
         />
@@ -232,33 +242,44 @@ export function DatesForm({
 export function ZoneGroup({
   ref,
   draft,
+  errorAt,
   hold,
   onPress,
+  sent,
+  show,
   speech,
   testID,
-}: Pick<FormProps, 'draft' | 'hold' | 'speech'> & {
+}: Pick<FormProps, 'draft' | 'errorAt' | 'hold' | 'sent' | 'show' | 'speech'> & {
   ref: Opener;
   onPress: () => void;
   testID: string;
 }) {
   const label = speech.t('eventForm.timeZone');
   const zone = zoneShown(speech, draft);
+  const times = timesIn(speech, draft.zone);
+  const error = errorAt('timeZone');
+  useSentToBox(sentTo(sent, 'timeZone'), ref, show);
 
   return (
     <Group>
       <LabelRow label={label} speech={speech} />
       <PickBox
         ref={ref}
-        says={`${label}, ${zone}`}
-        shown={zone}
+        says={`${label}, ${zone || speech.t('eventForm.notChosen')}`}
+        shown={zone || null}
         hint={label}
         glyph="down"
+        error={error}
         off={hold !== 'none'}
         greys={hold === 'held'}
         onPress={onPress}
         testID={`${testID}.zone`}
       />
-      <HelpLine words={timesIn(speech, draft.zone)} testID={`${testID}.timesIn`} />
+      {error != null ? (
+        <ErrorLine words={error} testID={`${testID}.zone.error`} />
+      ) : (
+        times != null && <HelpLine words={times} testID={`${testID}.timesIn`} />
+      )}
     </Group>
   );
 }

@@ -366,7 +366,7 @@ describe('the file', () => {
   it.each([
     [picked({ size: { width: 840, height: 630 } }), 'Too small to read', /long edge is 840 px/],
     [picked({ file: heavier(14_889_780) }), 'Over 10 MB', /This file is 14.3 MB/],
-    [picked({ kind: null, size: null }), 'This type can’t be read', /Use a JPEG/],
+    [picked({ kind: null, size: null }), 'This format cannot be read', /Use a JPEG/],
     [picked({ kind: 'PDF', size: null, pages: 3 }), 'More than one page', /has 3 pages/],
   ])('is refused before sending: %#', async (as, title, line) => {
     const { sign } = made();
@@ -413,7 +413,7 @@ describe('the file', () => {
     await choose();
     press('Send the floor plan');
 
-    expect(await screen.findByText('The floor plan didn’t upload')).toBeTruthy();
+    expect(await screen.findByText('The floor plan did not upload')).toBeTruthy();
     expect(chat).not.toHaveBeenCalled();
     press('Try again');
     await waitFor(() => expect(chat).toHaveBeenCalledTimes(1));
@@ -445,7 +445,7 @@ describe('the file', () => {
     await choose(damaged);
     press('Send the floor plan');
 
-    const title = await screen.findByText('This file can’t be read');
+    const title = await screen.findByText('This file cannot be read');
     const alert = title.closest('[role="alert"]') as HTMLElement;
     expect(within(alert).getByText(`${words} Nothing was charged.`)).toBeTruthy();
     expect(button('Choose another file')).toBeTruthy();
@@ -461,21 +461,29 @@ describe('the file', () => {
     expect(sign).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['the upload', 'the question'])(
-    'says %s was refused once another draft took the last credits, with the balance as it is now',
-    async (refused) => {
+  it.each([
+    ['the upload', 12],
+    ['the question', 12],
+    ['the upload', 0],
+  ])(
+    'says %s was refused once another draft took the credits, with the %i left now',
+    async (refused, left) => {
       const { sign, chat, propose, tools } = made();
       const off = refusal({ type: `${ERROR_TYPE_PREFIX}drafting_off`, status: 403 });
       if (refused === 'the upload') sign.mockRejectedValue(off);
       else chat.mockRejectedValue(off);
       await open();
       await choose();
-      tools.mockResolvedValue({ tools: [], drafting: draftingOf(12) });
+      tools.mockResolvedValue({ tools: [], drafting: draftingOf(left) });
       press('Send the floor plan');
 
-      expect(await screen.findByText('Out of credits')).toBeTruthy();
-      expect(screen.getByText('A draft costs 13 credits · 12 credits left')).toBeTruthy();
-      expect(screen.getByText(/It needs 13 credits and 12 are left\./)).toBeTruthy();
+      expect(await screen.findByText('Not enough credits for a floor plan')).toBeTruthy();
+      expect(screen.getByText(`A draft costs 13 credits · ${left} credits left`)).toBeTruthy();
+      expect(
+        screen.getByText(
+          `The floor plan was not read. It needs 13 credits and ${left} are left. Nothing was charged.`,
+        ),
+      ).toBeTruthy();
       expect(button('Try again')).toBeNull();
       expect(propose).not.toHaveBeenCalled();
     },

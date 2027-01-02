@@ -9,6 +9,15 @@ import {
 
 import { W } from '../events/EventsWords.ts';
 import { BLANK, FILLED, type NewTyped, draftOf } from '../events/NewEventModel.ts';
+import {
+  NEEDS_FIELDS,
+  NO_NEEDS,
+  NW,
+  type Needs,
+  type NeedsField,
+  needsLines,
+} from '../guests/GuestNeeds.ts';
+import { type ShownError, type ShownErrors, afterChange, shownCheck } from './formErrorRules.ts';
 
 export type RequiredForm = 'newEvent' | 'addGuest';
 
@@ -178,7 +187,7 @@ export interface GuestDraft {
   companions: string[];
 }
 
-export const GUEST_LABELS: Record<string, string> = {
+const GUEST_LABELS: Record<string, string> = {
   fullName: 'Full name',
   greetAs: 'Greet as',
   email: 'Email address',
@@ -237,26 +246,77 @@ export function serverRefusesMobile(mobile: string): boolean {
   return digits !== '' && !(national.length === 10 && national.startsWith('7'));
 }
 
-export function guestCheck(draft: GuestDraft): Check {
-  const problems = guestProblems(draft);
-  const order = [
+const GUEST_LINES: Record<string, string> = {
+  blank: 'Enter their full name.',
+  tooLong: 'Shorten the name to 200 characters or fewer.',
+  greetAsTooLong: 'Shorten the greeting to 40 characters or fewer.',
+  emailShape: 'That does not look like an email address. Check it has an @ and a domain.',
+  phoneTooShort: 'That number is too short for the United Kingdom.',
+  phoneTooLong: 'That number is too long for the United Kingdom.',
+  noCountry: 'Choose the country this number is from.',
+};
+
+/** A box in Needs is named in the summary by where it sits; its own label is a question (sc-190516). */
+const NEEDS_LABELS: Record<NeedsField, string> = {
+  otherAllergy: `${NW.allergies} › ${NW.allergen('other')}`,
+  otherDiet: `${NW.diet} › ${NW.dietName('other')}`,
+  otherAccess: `${NW.access} › ${NW.accessName('other')}`,
+  note: NW.privateNote,
+};
+
+export function isNeed(key: string): key is NeedsField {
+  return (NEEDS_FIELDS as readonly string[]).includes(key);
+}
+
+export function guestOrder(draft: GuestDraft): string[] {
+  return [
     ...Object.keys(GUEST_LABELS),
+    ...NEEDS_FIELDS,
     ...draft.companions.map((_, at) => `companion-${at}`),
   ];
+}
 
-  return split(
-    order.flatMap((key) => {
-      const problem = problems[key];
-      if (problem == null) return [];
+export function guestLabelOf(key: string): string {
+  if (isNeed(key)) return NEEDS_LABELS[key];
 
-      return [
-        {
-          label: GUEST_LABELS[key] ?? `Companion ${Number(key.slice('companion-'.length)) + 1}`,
-          missing: typeof problem === 'string' && EMPTY_PROBLEMS.has(problem),
-        },
-      ];
-    }),
+  return GUEST_LABELS[key] ?? `Companion ${Number(key.slice('companion-'.length)) + 1}`;
+}
+
+export function guestLineOf(problem: unknown): string {
+  if (typeof problem === 'string') return GUEST_LINES[problem] ?? problem;
+
+  return (problem as { refused: string }).refused;
+}
+
+/** What Add guest refuses now, each as a required error or one about the value (sc-190501). */
+export function guestErrors(draft: GuestDraft, needs: Needs): ShownErrors {
+  const found: Record<string, ShownError> = {};
+  for (const [key, problem] of Object.entries(guestProblems(draft)))
+    found[key] = {
+      kind: emptyProblem(problem) ? 'required' : 'format',
+      line: guestLineOf(problem),
+    };
+  for (const [key, line] of Object.entries(needsLines(needs)))
+    found[key] = { kind: needs[key as NeedsField].trim() === '' ? 'required' : 'format', line };
+
+  return found;
+}
+
+/** A need's error goes as its words pass the rules or Other is unticked, and a required one as soon as anything is typed. */
+export function afterNeeds(errors: ShownErrors, needs: Needs): ShownErrors {
+  const lines = needsLines(needs);
+  const standing: ShownErrors = Object.fromEntries(
+    Object.entries(errors).filter(([key]) => !isNeed(key) || lines[key] != null),
   );
+
+  return NEEDS_FIELDS.reduce(
+    (left, key) => afterChange(left, key, needs[key].trim() !== ''),
+    standing,
+  );
+}
+
+export function guestCheck(draft: GuestDraft, needs: Needs = NO_NEEDS): Check {
+  return shownCheck(guestOrder(draft), guestErrors(draft, needs), guestLabelOf);
 }
 
 const TYPED_GUEST: GuestDraft = { ...BLANK_GUEST, email: 'bimpe.adeyemi@gmail.com' };

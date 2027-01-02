@@ -13,8 +13,8 @@ const SHARED: readonly Family[] = [
   { prefix: 'is', sheets: 'all', part: 'a state on any part (is-open, is-side)' },
   {
     prefix: 'ap',
-    sheets: ['assistantPanel.css', 'messages.css'],
-    part: 'the Assistant button (AssistantButton), which New message’s To row lets give way at 1024 px',
+    sheets: ['assistantPanel.css', 'messages.css', 'seating.css'],
+    part: 'the Assistant button (AssistantButton), which New message’s To row lets give way at 1024 px and Seating’s header at 641 to 720',
   },
   {
     prefix: 'bud',
@@ -32,7 +32,7 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'button',
-    sheets: ['demo.css', 'unsubscribe.css'],
+    sheets: ['demo.css', 'readOnly.css', 'unsubscribe.css'],
     part: 'the web Button as the demo sizes it',
   },
   {
@@ -85,6 +85,7 @@ const SHARED: readonly Family[] = [
       'messagesStop.css',
       'messagesWaits.css',
       NARROW,
+      'outstandingPurchase.css',
       'overviewReflow.css',
       'payers.css',
       'payments.css',

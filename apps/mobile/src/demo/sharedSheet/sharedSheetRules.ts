@@ -1,3 +1,11 @@
+import {
+  CONTROL_TEXT_SIZE,
+  LABEL_LINE,
+  atAccessibilitySizes,
+  titleSize,
+} from '../../layout/textSize.ts';
+import { tokens } from '../../theme/tokens.ts';
+
 export type SheetState =
   | 'below'
   | 'none'
@@ -7,6 +15,7 @@ export type SheetState =
   | 'keysNoBox'
   | 'keysBox'
   | 'keysType'
+  | 'keysCurrency'
   | 'keysDown'
   | 'closing';
 
@@ -21,6 +30,7 @@ export const STATES: readonly SheetState[] = [
   'keysNoBox',
   'keysBox',
   'keysType',
+  'keysCurrency',
   'keysDown',
   'closing',
 ];
@@ -111,6 +121,8 @@ export function openingOf(state: SheetState, picker: PickerKey | null): Opening 
       return { ...start, values: { ...DRAFT, group: FAR_DOWN.group }, focused: 'guest' };
     case 'keysType':
       return { ...start, values: { ...DRAFT, type: FAR_DOWN.type }, focused: 'name' };
+    case 'keysCurrency':
+      return { ...start, values: { ...DRAFT, currency: FAR_DOWN.currency }, focused: 'name' };
     case 'keysDown':
       return { ...start, open: picker == null || picker === 'zone' ? 'type' : picker };
     case 'closing':
@@ -124,6 +136,21 @@ export function chosenAt<Key>(keys: readonly Key[], current: Key | null): number
   const at = keys.indexOf(current);
 
   return at < 0 ? null : at;
+}
+
+export const TITLE = 20;
+
+/** The size nothing in the sheet is drawn larger than at the accessibility sizes, its title's own; null below them. */
+export function sheetCap(fontScale: number): number | null {
+  return atAccessibilitySizes(fontScale) ? titleSize(TITLE, fontScale) : null;
+}
+
+/** A search box as tall as the words typed in it are drawn, never under the kit's 48. */
+export function searchHeight(fontScale: number): number {
+  const drawn = Math.min(CONTROL_TEXT_SIZE * fontScale, sheetCap(fontScale) ?? Infinity);
+  const words = Math.ceil(drawn * LABEL_LINE);
+
+  return Math.max(tokens.sizeHitPhonePrimary, words + 2 * tokens.spaceXs);
 }
 
 /** How far to scroll so the chosen row shows whole just under the pinned head, a gap above it; none when it already shows whole from the top. */
