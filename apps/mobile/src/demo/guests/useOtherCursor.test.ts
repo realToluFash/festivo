@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewInstance } from 'react-native';
 
-const focus = vi.hoisted(() => ({ count: 0 }));
-vi.mock('../../components/Field.tsx', () => ({ focusChecked: () => (focus.count += 1) }));
+const focus = vi.hoisted(() => ({ count: 0, cancelled: 0 }));
+vi.mock('../../components/Field.tsx', () => ({
+  focusNewField: () => {
+    focus.count += 1;
+    return () => (focus.cancelled += 1);
+  },
+}));
 
 const brought = vi.hoisted(() => vi.fn());
 const answers = vi.hoisted(() => ({ on: 0 }));
@@ -76,6 +81,14 @@ describe('ticking Other puts the cursor in its box (sc-190502)', () => {
     render();
     tap('peanuts');
     expect(focus.count).toBe(0);
+  });
+
+  it('calls off Android’s late raise of the keys as the box goes', () => {
+    leaving = [];
+    focus.cancelled = 0;
+    tap('other');
+    leaving.forEach((leave) => leave?.());
+    expect(focus.cancelled).toBe(1);
   });
 
   it('owes nothing on the untick, and the cursor again on the retick', () => {

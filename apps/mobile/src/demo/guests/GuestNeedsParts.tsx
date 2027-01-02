@@ -15,6 +15,7 @@ import { useShellLayout } from '../../components/settingsShell.ts';
 import { Row } from '../../components/Summary.tsx';
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { Text } from '../../components/Text.tsx';
+import { useWindowDimensions } from '../../layout/useWindowDimensions.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Shown, TypedBox } from '../requiredFields/RequiredParts.tsx';
 import {
@@ -46,6 +47,7 @@ import {
 } from './GuestNeeds.ts';
 import { type GroupNeedsStart, shownProblem } from './GuestNeedsStart.ts';
 import { W } from './GuestsWords.ts';
+import { otherBoxPadding } from './otherBox.ts';
 import { useFollowTyping } from './useFollowTyping.ts';
 import { useOtherCursor } from './useOtherCursor.ts';
 
@@ -544,6 +546,8 @@ function NeedsGroup<T extends string>({
   const ownField = useRef<TextInputInstance>(null);
   const field = otherRef ?? ownField;
   const tick = useOtherCursor(otherOn, field, onTick);
+  const { fontScale } = useWindowDimensions();
+  const [typing, setTyping] = useState(false);
 
   return (
     <View style={styles.group}>
@@ -583,6 +587,9 @@ function NeedsGroup<T extends string>({
                 ref={field}
                 value={other.value}
                 wrong={other.error != null}
+                style={otherBoxPadding(fontScale, typing)}
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
                 onChangeText={other.onChange}
                 accessibilityLabel={other.label}
                 aria-invalid={other.error != null}
