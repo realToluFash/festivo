@@ -124,16 +124,25 @@ describe('Use an answer at a desk (sc-224271)', () => {
     expect(field().value).toBe('Hello Kwame');
   });
 
+  it.each(['useAnswerNone', 'useAnswerChecking', 'useAnswerSending', 'readOnly', 'notMatched'])(
+    'has no action at %s',
+    SLOW,
+    async (state) => {
+      await messages(state);
+      await later(500);
+      expect(screen.queryByRole('button', USE)).toBeNull();
+    },
+  );
+
   it.each([
-    'useAnswerNone',
-    'useAnswerChecking',
-    'useAnswerSending',
-    'readOnly',
-    'notMatched',
-    'closedDraftAnswer',
-  ])('has no action at %s', SLOW, async (state) => {
+    ['closedDraftAnswer', 'Valentina Restrepo'],
+    ['closedEnded', 'Lucía Ortega'],
+  ])('has no action in a conversation at %s', SLOW, async (state, guest) => {
     await messages(state);
+    fireEvent.click(within(screen.getByRole('region', { name: 'Messages' })).getByText(guest));
+    await screen.findByRole('log', { name: guest }, WAIT);
     await later(500);
+    expect(field().disabled).toBe(true);
     expect(screen.queryByRole('button', USE)).toBeNull();
   });
 
