@@ -60,7 +60,7 @@ export function AutoSentPage({
   headRef: RefObject<TextHandle | null>;
 }) {
   const page = (
-    <View style={styles.page}>
+    <View style={[styles.page, phone && styles.underBar]}>
       <View style={styles.head}>
         <AutoTile side={44} />
         <View style={styles.grow}>
@@ -264,6 +264,7 @@ const styles = StyleSheet.create({
   },
   insetTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   page: { gap: tokens.spaceLg },
+  underBar: { paddingTop: tokens.spaceXl },
   beforeHead: { gap: tokens.spaceMd, paddingBottom: tokens.spaceMd },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
