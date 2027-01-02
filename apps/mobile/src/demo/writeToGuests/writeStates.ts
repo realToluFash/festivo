@@ -118,6 +118,7 @@ export const BOARD_OF = {
   'schedule-waiting': null,
   'schedule-waiting-check': null,
   'schedule-unsure': null,
+  'schedule-unsure-slow': null,
   'schedule-unsure-paid': null,
   'schedule-unsure-sent': null,
   'schedule-unsure-cancelled': null,
@@ -203,6 +204,8 @@ export interface Start {
   offlineAsOf?: string;
   /** The reply to Schedule never comes, nor does the wait for it end. */
   replyHeld?: boolean;
+  /** How long Check status takes to find a schedule, where it is not the usual two seconds. */
+  checkMs?: number;
   /** How many times Try again finds none before it does. */
   fails?: number;
 }
@@ -340,6 +343,8 @@ const slowCheck = (finds: SendFinds): Start => ({
   flow: checking({}, { attempt: { ...UNCONFIRMED, ...slow(finds) } }),
 });
 
+/** Time to leave the check, and open it again while it looks. */
+export const SLOW_CHECK_MS = 12_000;
 /** A schedule whose reply was lost, in its check (sc-219202). */
 const unsure = (
   finds: Finds,
@@ -576,6 +581,7 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     replyHeld: true,
   }),
   'schedule-unsure': () => unsure('nothing'),
+  'schedule-unsure-slow': () => ({ ...unsure('nothing'), checkMs: SLOW_CHECK_MS }),
   'schedule-unsure-paid': () => unsure('nothing', {}, ['email', 'sms', 'whatsapp']),
   'schedule-unsure-sent': () => unsure('sent', { goesAt: DUE_TODAY }),
   'schedule-unsure-cancelled': () => unsure('cancelled'),
