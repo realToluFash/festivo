@@ -2,7 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useRef,
   type ReactNode,
@@ -26,16 +25,17 @@ export function Held({ children, atFoot = false }: { children: ReactNode; atFoot
   const holdBox = useContext(HoldBox);
   const at = useRef<HeldBox | null>(null);
 
+  // Its place is laid out once, so a new `hold` is told it here: no layout follows when the keys go down (sc-199878).
   useLayoutEffect(() => {
     if (atFoot) hold?.(null);
+    else if (at.current != null) hold?.(at.current.top);
+    return () => hold?.(null);
   }, [atFoot, hold]);
 
   useLayoutEffect(() => {
     if (at.current != null) holdBox?.(at.current);
     return () => holdBox?.(null);
   }, [holdBox]);
-
-  useEffect(() => () => hold?.(null), [hold]);
 
   return (
     <View
@@ -80,6 +80,11 @@ export function useHeldStream(
     writing.current = false;
     kept.current = false;
   }, []);
+  /** Send ends typing before the field reports its blur, and the page shortens as the check opens: not the keys returning. */
+  const endTyping = useCallback(() => {
+    focused.current = false;
+    resume();
+  }, [resume]);
   const write = useCallback(() => {
     writing.current = true;
     kept.current = true;
@@ -152,6 +157,7 @@ export function useHeldStream(
     settle,
     keep,
     resume,
+    endTyping,
   };
 }
 

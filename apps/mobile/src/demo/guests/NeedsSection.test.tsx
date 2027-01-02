@@ -45,7 +45,10 @@ vi.mock('../../components/Screen.tsx', async () => ({
     ref?.(view);
   },
 }));
-vi.mock('../../components/keyboardWatch.ts', () => ({ keyboardTopNow: () => keys.top }));
+vi.mock('../../components/keyboardWatch.ts', () => ({
+  keyboardTopNow: () => keys.top,
+  useOnScreenKeysUp: () => false,
+}));
 vi.mock('../../components/EventEdits.tsx', () => ({ SelectBox: () => null }));
 vi.mock('../../components/EventNotice.tsx', () => ({ EventNotice: () => null }));
 vi.mock('../../components/EventField.tsx', () => ({ EventField: () => null }));
