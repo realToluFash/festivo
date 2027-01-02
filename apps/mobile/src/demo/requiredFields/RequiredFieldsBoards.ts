@@ -16,7 +16,7 @@ export const REQUIRED_FIELDS_BOARDS: readonly RequiredFieldsBoard[] = [
   },
   {
     title: 'New event · before a save',
-    what: 'Required on Event name, Type, Starts, Ends and Currency; no summary',
+    what: 'Required on Event name, Type, Starts, Ends, Time zone and Currency; no summary',
     href: NEW_EVENT_LINK,
   },
   {
@@ -33,6 +33,11 @@ export const REQUIRED_FIELDS_BOARDS: readonly RequiredFieldsBoard[] = [
     title: 'New event · Ends and Host 2 missing',
     what: 'Ends first, as the page has them',
     href: `${NEW_EVENT_LINK}?state=refused-end-host`,
+  },
+  {
+    title: 'New event · only Time zone missing',
+    what: 'Press Create event: 1 required field is missing, Time zone, and “Choose a time zone from the list.” under it; choosing one clears both, and Required stays',
+    href: `${NEW_EVENT_LINK}?state=zone-missing`,
   },
   {
     title: 'New event · filled in',

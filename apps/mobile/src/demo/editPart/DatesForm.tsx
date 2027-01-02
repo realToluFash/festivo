@@ -24,6 +24,7 @@ import {
   MomentBoxes,
   MovedLine,
   PartCard,
+  requiredWord,
   sentTo,
   useSentToBox,
 } from './PartFields.tsx';
@@ -241,6 +242,7 @@ export function DatesForm({
 
 export function ZoneGroup({
   ref,
+  required = false,
   draft,
   errorAt,
   hold,
@@ -251,10 +253,12 @@ export function ZoneGroup({
   testID,
 }: Pick<FormProps, 'draft' | 'errorAt' | 'hold' | 'sent' | 'show' | 'speech'> & {
   ref: Opener;
+  required?: boolean;
   onPress: () => void;
   testID: string;
 }) {
   const label = speech.t('eventForm.timeZone');
+  const named = required ? `${label}, ${requiredWord(speech)}` : label;
   const zone = zoneShown(speech, draft);
   const times = timesIn(speech, draft.zone);
   const error = errorAt('timeZone');
@@ -262,10 +266,10 @@ export function ZoneGroup({
 
   return (
     <Group field="timeZone">
-      <LabelRow label={label} speech={speech} />
+      <LabelRow label={label} required={required} speech={speech} />
       <PickBox
         ref={ref}
-        says={`${label}, ${zone || speech.t('eventForm.notChosen')}`}
+        says={`${named}, ${zone || speech.t('eventForm.notChosen')}`}
         shown={zone || null}
         hint={label}
         glyph="down"

@@ -42,6 +42,10 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Rio Gallegos, and ZWL (no longer in use)',
   ],
   'zone-none': ['No time zone, no currency', 'Each box asks for one, and no line names a city'],
+  'zone-missing': [
+    'Only the time zone missing',
+    'Press Create event: it is the one named, until one is chosen',
+  ],
   'new-york': ['New York in March', 'UTC-04:00 on 20 March 2027; choose 20 January for UTC-05:00'],
   'new-york-zone': ['New York in March · Time zone', 'Every row as it is at that start'],
   'new-york-clocks': ['New York as its clocks change', '01:30 to 03:30, at the start’s UTC-05:00'],

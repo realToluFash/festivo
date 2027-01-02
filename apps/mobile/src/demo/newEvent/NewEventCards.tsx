@@ -111,7 +111,7 @@ export function ZoneCard({
       heading={<Heading glyph="globe" title={t('eventForm.zoneHeading')} />}
       testID={testID}
     >
-      <ZoneGroup {...form} ref={zone} onPress={() => onZone(zone)} testID={testID} />
+      <ZoneGroup {...form} ref={zone} required onPress={() => onZone(zone)} testID={testID} />
       <ListField
         {...form}
         field="currency"

@@ -106,6 +106,7 @@ const STARTS = {
   'aden-start': filled({ zone: 'Asia/Aden' }, { at: 'when', shows: 'startTime' }),
   'zone-unlisted': filled({ zone: UNLISTED_ZONE, currency: UNNAMED_CURRENCY }, { at: 'zone' }),
   'zone-none': filled({ ...NO_START, zone: '', currency: '' }, { at: 'zone' }),
+  'zone-missing': filled({ zone: '' }, { at: 'zone' }),
   'new-york': filled(MARCH, { at: 'zone' }),
   'new-york-zone': filled(MARCH, { at: 'zone', shows: 'timeZone' }),
   'new-york-clocks': filled(CLOCKS_CHANGE, { at: 'zone' }),

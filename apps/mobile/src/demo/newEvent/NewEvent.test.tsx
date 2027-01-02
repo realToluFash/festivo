@@ -829,19 +829,34 @@ describe('the time zone and currency it names (sc-190508)', () => {
 
   it('follows the start as it changes, before anything is saved', () => {
     draw('new-york');
-    expect(box('zone')).toBe('Time zone, New York (UTC-04:00)');
+    expect(box('zone')).toBe('Time zone, Required, New York (UTC-04:00)');
     pick('starts.date', { date: '2027-01-20' });
 
-    expect(box('zone')).toBe('Time zone, New York (UTC-05:00)');
+    expect(box('zone')).toBe('Time zone, Required, New York (UTC-05:00)');
   });
 
   it('asks for each where there is none, and names no city', () => {
     draw('zone-none');
 
-    expect(box('zone')).toBe('Time zone, Not chosen');
+    expect(box('zone')).toBe('Time zone, Required, Not chosen');
     expect(box('currency')).toBe('Currency, Required, Not chosen');
     expect(says()).toContain('Choose a currency');
     expect(says()).not.toContain('Times in');
+  });
+
+  it('counts a blank time zone alone, and keeps its mark once one is chosen (sc-190500)', () => {
+    draw('zone-missing');
+    create();
+
+    expect(at('summary')?.textContent).toBe('1 required field is missingTime zone.');
+    expect(at('zone.zone.error')?.textContent).toBe('Choose a time zone from the list.');
+
+    press('zone.zone');
+    click(at('demo.editPart.zone.of.Africa/Lagos'));
+
+    expect(at('summary')).toBeNull();
+    expect(at('zone.zone.error')).toBeNull();
+    expect(box('zone')).toMatch(/^Time zone, Required, Lagos/);
   });
 
   it('is not created with no time zone, all else filled in, until one is chosen', () => {
@@ -887,7 +902,7 @@ describe('the time zone and currency it names (sc-190508)', () => {
   it('shows a zone and a code with no name once each', () => {
     draw('zone-unlisted');
 
-    expect(box('zone')).toBe('Time zone, Rio Gallegos');
+    expect(box('zone')).toBe('Time zone, Required, Rio Gallegos');
     expect(box('currency')).toBe('Currency, Required, ZWL (no longer in use)');
     expect(says()).toContain('When Times in Rio Gallegos');
   });
