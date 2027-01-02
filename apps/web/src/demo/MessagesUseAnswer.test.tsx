@@ -167,6 +167,15 @@ describe('Use an answer at a desk (sc-224271)', () => {
       await later(1700);
       expect(thread.textContent?.split('É')).toHaveLength(2);
       expect(field().value).toBe('');
+
+      const row = within(screen.getByRole('region', { name: 'Messages' })).getByRole('link', {
+        name: /^Lucía Ortega/u,
+      });
+
+      expect(row.getAttribute('aria-label')?.length).toBeLessThan(140);
+      expect(row.querySelector('.desk-row-line')?.textContent).toMatch(
+        /^On the guest’s page · .+…$/u,
+      );
     },
   );
 
