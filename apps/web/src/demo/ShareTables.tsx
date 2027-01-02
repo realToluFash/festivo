@@ -98,6 +98,7 @@ export function ShareTables() {
       )}
       {telling != null && (
         <TellDialog
+          event={WEDDING?.name ?? ''}
           tell={tell}
           changes={TABLES_TOLD}
           figures={tablesFigures(telling)}

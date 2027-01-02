@@ -92,7 +92,7 @@ function Page({ page, state, event = null, forms: from, language = 'en' }: PageP
   const told = toldFor(useVisit(), state, event);
   const { id } = told.event;
   const [start] = useState(() => switchesOf(visitNow(), id, told.reader));
-  const { openForm, forms, covered, dated, fromTop, datesRef } = useEventForms(
+  const { openForm, forms, covered, dated, fromTop, savedRow, datesRef } = useEventForms(
     told,
     (change) =>
       keepVisit(kept(visitNow(), id, { told: change(toldFor(visitNow(), state, event)) })),
@@ -115,6 +115,7 @@ function Page({ page, state, event = null, forms: from, language = 'en' }: PageP
           }}
           notice={dated}
           fromTop={fromTop}
+          savedRow={savedRow}
           datesRef={datesRef}
           language={language}
         />

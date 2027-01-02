@@ -4,6 +4,7 @@ import { useShell } from '../../components/settingsShell.ts';
 import { AddingTo } from '../addingGuests/AddingGuestsScreen.tsx';
 import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { GuestsShell } from '../guestPage/GuestPageScreen.tsx';
+import { newDatesAt, newDatesGuests } from '../newDates/newDatesSample.ts';
 import { VIEWER } from '../overviewStages/overviewStagesSample.ts';
 import {
   type Seen,
@@ -16,6 +17,7 @@ import {
   type Choice,
   type Guest,
   type Start,
+  STARTS,
   type StateKey,
   startFor,
   startOf,
@@ -38,7 +40,10 @@ export function GuestListRoute({
   const [seen] = useState(() => (event == null ? null : openEvent(event)));
 
   return (
-    <GuestsShell language={language} views={state === 'view' || seen?.told.reader === VIEWER}>
+    <GuestsShell
+      language={language}
+      views={STARTS[state].member === 'viewer' || seen?.told.reader === VIEWER}
+    >
       {seen == null ? (
         <LongList state={state} language={language} />
       ) : (
@@ -61,6 +66,7 @@ function AddedTo({ seen, list, ...rest }: Opens) {
   const again = () => ({
     ...startFor((visitNow().events[seen.told.event.id] ?? seen).told),
     largerText: list.largerText,
+    ...(list.dates != null && { dates: list.dates }),
   });
 
   return <AddingTo seen={seen} list={list} {...rest} again={again} />;
@@ -77,6 +83,7 @@ function EventsGuests({ seen, ...rest }: Omit<Opens, 'list' | 'afresh'>) {
 const NOBODY: readonly Guest[] = [];
 
 function guestsOf(start: Start): readonly Guest[] {
+  if (start.dates != null) return newDatesGuests(start.dates);
   if (start.empty) return NOBODY;
   if (start.stage === 'draft') return SORTED_DRAFT;
 
@@ -84,8 +91,12 @@ function guestsOf(start: Start): readonly Guest[] {
 }
 
 function begin(list: Start): Seen {
+  const { stage, member, offlineAsOf, dates } = list;
+
   return startVisit(
-    longListAt(list.stage, list.member, list.offlineAsOf, list.returns),
+    dates == null
+      ? longListAt(stage, member, offlineAsOf, list.returns)
+      : newDatesAt(dates, stage, member, offlineAsOf),
     guestsOf(list),
   );
 }

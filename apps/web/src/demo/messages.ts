@@ -4353,9 +4353,13 @@ export type Pane =
   | { kind: 'compose' }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId; at?: MarksAt | undefined };
 
+/** sc-219127: the moved date or dates a Coming guest is asked about. */
+export type AskedDates = 'date' | 'dates';
+
 export interface Told {
   item: string;
   line: string;
+  asked?: AskedDates;
   venue?: boolean;
   kind?: TellKind;
   field?: Field;
@@ -4744,6 +4748,7 @@ export function toldOf(was: SampleEvent, now: SampleEvent): Told[] {
     told.push({
       field: 'date',
       item: daysAre.several ? MW.newDates : MW.newDate,
+      asked: daysAre.several ? 'dates' : 'date',
       line: filled(daysAre.several ? MW.datesMoved : MW.dateMoved, {
         new: daysAre.words,
         old: daysWere.words,
@@ -4790,6 +4795,7 @@ export const MIXED_GUESTS = ['Lucía Ortega', 'Kwame Mensah', 'Inês Duarte'] as
 export const DAY_LATER: Told = {
   field: 'date',
   item: MW.newDates,
+  asked: 'dates',
   line: filled(MW.datesMoved, { new: 'Fri, Nov 6 – Sun, Nov 8', old: 'Thu, Nov 5 – Sat, Nov 7' }),
 };
 
@@ -4897,6 +4903,14 @@ export function changeSubjectOf(changes: readonly Told[]): string {
   });
 }
 
+/** sc-219127: the message as the guest gets it, the question last when a date in it moved. */
+export function messageLines(changes: readonly Told[]): string[] {
+  return [
+    ...changes.map((told) => told.line),
+    ...(changes.some((told) => told.asked != null) ? [MW.stillCome] : []),
+  ];
+}
+
 /** What Send on Tell guests leaves in Messages (sc-4330): one row for the message, its reach and the hosts' note. */
 export function changeOutOf(
   changes: readonly Told[],
@@ -4927,7 +4941,10 @@ export function changeOutOf(
       ...(gone ? { to: MW.changeToGone, chip: MW.chipGone } : changeAudienceOf(changes)),
       subject: changeSubjectOf(changes),
       ...(gone ? { gone } : {}),
-      lines: changes.map((told) => told.line),
+      lines:
+        reach.audiences == null
+          ? messageLines(changes)
+          : changes.map((told) => messageLines([told]).join(' ')),
       count: reach.count,
       reached: reach.reached,
       channels: reach.channels,

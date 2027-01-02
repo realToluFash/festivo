@@ -1,0 +1,28 @@
+.gs-dates-head {
+  min-height: 0;
+}
+
+.gs-dates-head .gs-group-count {
+  white-space: normal;
+}
+
+.gs-dates-nobody {
+  padding-top: var(--spaceSm);
+  font: 500 15px/1.45 var(--fontFamily);
+}
+
+.gs-dates-asked {
+  color: var(--colorAttentionText);
+}
+
+.gs-dates-ring {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px dashed var(--colorInkSecondary);
+  border-radius: 50%;
+}
+
+.gs-agreed {
+  font: 600 16px/1.35 var(--fontFamily);
+}

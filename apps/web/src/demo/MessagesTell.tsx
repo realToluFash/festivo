@@ -20,6 +20,7 @@ import {
   guestsAffected,
   heldWords,
   lineWords,
+  longerWords,
   pressSend,
   quietWords,
   sentWords,
@@ -40,6 +41,7 @@ export interface Sent {
 
 /** Tell guests (sc-4330): Soirely's prepared line goes by every channel; the hosts' note goes on their page only. */
 export function TellDialog({
+  event,
   tell,
   changes,
   figures = null,
@@ -49,6 +51,8 @@ export function TellDialog({
   onSent,
   before = null,
 }: {
+  /** The event's name, in view while the sheet scrolls: two events can share their dates (sc-219127). */
+  event: string;
   tell: Tell;
   changes: readonly Told[];
   figures?: Figures | null;
@@ -85,6 +89,7 @@ export function TellDialog({
   const after = of.balance - of.credits;
   const waits = quietWords(of);
   const held = heldWords(of, t);
+  const longer = longerWords(of);
 
   const clearRefusal = useRef(stop.clear);
 
@@ -124,6 +129,7 @@ export function TellDialog({
       }}
     >
       <div ref={body} className="mg-tell">
+        <p className="mg-tell-event">{event}</p>
         <StoppedAbove stop={stop} />
         <StoppedSlot stop={stop} />
         {sheet.who != null && <p className="mg-tell-who">{sheet.who}</p>}
@@ -214,6 +220,12 @@ export function TellDialog({
             of.credits > 0 && (
               <p className="mg-tell-credits">
                 {creditsWords(of)}
+                {longer != null && (
+                  <>
+                    <br />
+                    {longer}
+                  </>
+                )}
                 {held == null && (
                   <>
                     <br />
@@ -288,7 +300,7 @@ export function UntoldCard({
 }
 
 export function UntoldBanner() {
-  const { act, focus, tell, inbox } = useInbox();
+  const { act, eventName, focus, tell, inbox } = useInbox();
   const [telling, setTelling] = useState(false);
 
   return (
@@ -304,6 +316,7 @@ export function UntoldBanner() {
       />
       {telling && (
         <TellDialog
+          event={eventName}
           tell={tell}
           changes={inbox.untold}
           onNotNow={() => setTelling(false)}

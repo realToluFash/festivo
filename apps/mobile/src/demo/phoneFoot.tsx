@@ -114,10 +114,18 @@ interface Page {
   covered?: () => number;
   /** Takes the rest of a repeated tap too. */
   tapGoesOn?: () => boolean;
+  /** What the fade cuts is not pressed at all, however much of it stands over that. */
+  whole?: boolean;
 }
 
 /** From its fade down a phone's page scrolls, and nothing in it is pressed; a row that crosses the fade's edge is pressed once enough of it stands over that, or once its label can be read, down to the label's end. `takesPress` goes on what the page scrolls: on a view around the scroll it stops the scrolling too. A screen reader presses the middle of what it is on, wherever that is. */
-export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = never }: Page) {
+export function usePressEnds({
+  frame,
+  scrollsBy,
+  covered = none,
+  tapGoesOn = never,
+  whole = false,
+}: Page) {
   const foot = useContext(FootKept);
   const reader = useScreenReaderOn();
   const origin = useWindowOrigin();
@@ -130,22 +138,24 @@ export function usePressEnds({ frame, scrollsBy, covered = none, tapGoesOn = nev
     if (inWindowOver(target, currentTarget)) return false;
     const at = nativeEvent.pageY + origin;
     const pressed = [...outFrom(target, currentTarget)].find((view) => isPressedRow(view));
-    const label = bandOf(pressed == null ? null : labelOf(pressed));
+    const label = bandOf(whole || pressed == null ? null : labelOf(pressed));
     if (label != null && label.bottom <= edge + READ_THROUGH)
       return at >= Math.max(edge, label.bottom);
     if (at >= edge) return true;
     const row = bandOf(pressed ?? null);
 
-    return row != null && row.bottom > edge + LAYOUT_HAIR && edge - row.top < LEAST - LAYOUT_HAIR;
+    if (row == null || row.bottom <= edge + LAYOUT_HAIR) return false;
+
+    return whole || edge - row.top < LEAST - LAYOUT_HAIR;
   };
   const bring = (view: ViewInstance) => {
     const [edge, page] = [edgeNow(), bandOf(frame.current)];
     const around = [...outFrom(view)];
-    const [row, whole] = [bandOf(view), bandOf(around.find((one) => isWholeRow(one)) ?? null)];
+    const [row, all] = [bandOf(view), bandOf(around.find((one) => isWholeRow(one)) ?? null)];
     if (edge == null || page == null || row == null) return;
     const from = page.top + covered() + CLEAR;
     const until = edge - CLEAR;
-    const seen = whole != null && whole.bottom - whole.top <= until - from ? whole : row;
+    const seen = all != null && all.bottom - all.top <= until - from ? all : row;
     const by = Math.min(seen.bottom - until, seen.top - from);
     if (by > 0) scrollsBy(by);
   };
@@ -176,6 +186,7 @@ export function FootScroll({
   foot,
   covered = none,
   tapGoesOn = never,
+  whole = false,
   style,
   contentContainerStyle,
   onScroll,
@@ -186,6 +197,7 @@ export function FootScroll({
   foot: number;
   covered?: () => number;
   tapGoesOn?: () => boolean;
+  whole?: boolean;
 }) {
   const over = useContext(FootKept) != null;
   const own = useRef<ScrollViewInstance>(null);
@@ -195,6 +207,7 @@ export function FootScroll({
     frame: own as unknown as RefObject<ViewInstance | null>,
     covered,
     tapGoesOn,
+    whole,
     scrollsBy: (down) => own.current?.scrollTo({ y: offset.current + down, animated: false }),
   });
   if (!over)

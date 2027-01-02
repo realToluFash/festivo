@@ -189,6 +189,7 @@ const draw = (
   tall: number | null = TALL,
   covered = 0,
   tapGoesOn?: () => boolean,
+  whole = false,
 ) =>
   act(() =>
     root.render(
@@ -197,6 +198,7 @@ const draw = (
           foot={130}
           covered={() => covered}
           {...(tapGoesOn != null && { tapGoesOn })}
+          whole={whole}
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingTop: 4, gap: 12 }}
           testID="page"
@@ -293,6 +295,28 @@ describe('a touch at the foot of a phone’s page (sc-190505)', () => {
     stands('label', FADE_AT - 5, 20);
 
     expect([tap('labelled', FADE_AT - 1), tap('labelled', FADE_AT + 10)]).toEqual([[], []]);
+  });
+
+  it('presses no row by its words on a page that takes only whole rows', () => {
+    draw(<Labelled />, TALL, 0, undefined, true);
+    stands('labelled', FADE_AT - 41, 44);
+    stands('label', FADE_AT - 29, 20);
+
+    expect(tap('labelled', FADE_AT - 20)).toEqual([]);
+  });
+
+  it('presses nothing the fade cuts on a page that takes only whole rows, but for a screen reader', () => {
+    draw(<Row name="row" />, TALL, 0, undefined, true);
+    stands('row', FADE_AT - 60, 66);
+    expect(tap('row', FADE_AT - 59)).toEqual([]);
+    phone.reader = true;
+    draw(<Row name="row" />, TALL, 0, undefined, true);
+    expect(tap('row', FADE_AT - 59)).toEqual(['row']);
+    phone.reader = false;
+    draw(<Row name="row" />, TALL, 0, undefined, true);
+    stands('row', FADE_AT - 66, 66);
+
+    expect(tap('row', FADE_AT - 1)).toEqual(['row']);
   });
 
   it('finds the edge where it is as the finger comes down, drawn again or not', () => {

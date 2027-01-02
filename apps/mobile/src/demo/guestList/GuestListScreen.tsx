@@ -24,6 +24,7 @@ import type { Language } from '../addingGuests/addingGuestsWords.ts';
 import { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
 import { CLOSED, opensAt } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
 import { useMakeLiveQuestion } from '../makeLiveQuestion/useMakeLiveQuestion.ts';
+import { DatesFigures, YetToConfirm, useAnswerArrives } from '../newDates/YetToConfirm.tsx';
 import { Grown } from '../overviewStages/StageMarks.tsx';
 import { largerTextGrowth } from '../overviewStages/overviewStagesRules.ts';
 import { SMALL_WINDOW, shownSample, wentLive } from '../overviewStages/overviewStagesSample.ts';
@@ -199,6 +200,10 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   const [refreshing, setRefreshing] = useState(start.refreshing);
   const [changed, setChanged] = useState({ fails: start.changedFails, reading: false });
   const [returned, setReturned] = useState<Returned | null>(null);
+  const [allDates, setAllDates] = useState(false);
+  const [datesReturned, setDatesReturned] = useState<{ guest: string } | null>(null);
+  const [fromDates, setFromDates] = useState(false);
+  useAnswerArrives(start.dates, id, read === 'read');
   const title = useRef<TextHandle>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const changedAnswer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -315,9 +320,13 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     guests.find((guest) => guest.id === inHand?.guest) ??
     (inHand != null && ownPage?.gone?.id === inHand.guest ? ownPage.gone : null);
   const close = useCallback(() => {
-    if (inHand != null) setReturned({ guest: inHand.guest });
+    if (inHand != null) {
+      const back = { guest: inHand.guest };
+      if (fromDates) setDatesReturned(back);
+      else setReturned(back);
+    }
     setInHand(null);
-  }, [inHand]);
+  }, [inHand, fromDates]);
   const choose = (next: Choice) => {
     if (changedAnswer.current != null) clearTimeout(changedAnswer.current);
     setChanged({ fails: 0, reading: false });
@@ -346,6 +355,35 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
   };
   const { notices } = within;
 
+  const openGuest = (guest: Guest, companion: Companion | null) => {
+    Keyboard.dismiss();
+    setFromDates(false);
+    if (inHand == null) setBesideStart(null);
+    setInHand({ guest: guest.id, companion: companion?.id ?? null });
+  };
+  const datesFor = (beside: boolean): ListProps['dates'] => {
+    const { dates } = start;
+    if (dates == null) return null;
+    const about = { dates, event: told.event, guests, language: within.language };
+
+    return {
+      figures: <DatesFigures {...about} spoken={!beside} />,
+      card: dates !== 'notAsked' && (
+        <YetToConfirm
+          {...about}
+          all={allDates}
+          onAll={() => setAllDates(true)}
+          onOpen={(guest) => {
+            openGuest(guest, null);
+            setFromDates(true);
+          }}
+          returned={beside ? null : datesReturned}
+          lit={beside ? (open?.id ?? null) : null}
+        />
+      ),
+    };
+  };
+
   const phone = layout === 'phone';
   const event = layout === 'landscape' ? null : told.event;
   const props: ListProps = {
@@ -372,6 +410,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     pull,
     titleRef: title,
     returned,
+    dates: datesFor(false),
     notices:
       notices == null
         ? null
@@ -394,11 +433,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
     onChoice: choose,
     onFold: (row: Found, opened: boolean) =>
       setPressed((was) => new Map(was).set(row.guest.id, opened)),
-    onOpen: (guest: Guest, companion: Companion | null) => {
-      Keyboard.dismiss();
-      if (inHand == null) setBesideStart(null);
-      setInHand({ guest: guest.id, companion: companion?.id ?? null });
-    },
+    onOpen: openGuest,
     onReminder: (opener: RefObject<ViewInstance | null>) =>
       opensOver(writeHref(id, NOT_REPLIED, within.language), opener.current),
     onMakeLive: (opener: RefObject<ViewInstance | null>) => {
@@ -487,6 +522,7 @@ function ListPage({ within, seen = null, filter = null, covered = false }: PageP
                     notReplied: null,
                     titleRef: undefined,
                     returned: null,
+                    dates: datesFor(true),
                     notices: null,
                   }}
                   beside

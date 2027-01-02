@@ -1,5 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import { TellNewDatesScreen } from '../../src/demo/newDates/TellNewDates.tsx';
+import { tellStateOf } from '../../src/demo/newDates/tellStates.ts';
 import { WriteForEvent } from '../../src/demo/writeToGuests/Route.tsx';
 import { WriteScreen } from '../../src/demo/writeToGuests/WriteScreen.tsx';
 import { stateKeyOf } from '../../src/demo/writeToGuests/writeStates.ts';
@@ -15,6 +17,15 @@ export default function DemoWriteToGuests() {
   }>();
   const key = stateKeyOf(typeof state === 'string' ? state : undefined);
   const language = languageOf(typeof words === 'string' ? words : undefined);
+  const tells = tellStateOf(typeof state === 'string' ? state : undefined);
+  if (tells != null)
+    return (
+      <TellNewDatesScreen
+        key={`${tells}.${language}.${n ?? ''}`}
+        state={tells}
+        language={language}
+      />
+    );
   if (typeof event === 'string')
     return (
       <WriteForEvent

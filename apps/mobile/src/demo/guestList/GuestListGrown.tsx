@@ -443,6 +443,8 @@ export function GuestRows({ props, upright }: { props: ListProps; upright: boole
         expanded={false}
         onPress={() => setAsked((times) => times + 1)}
       />
+      {props.dates?.figures}
+      {props.dates?.card}
       {stage === 'draft' && (
         <View style={styles.draft}>
           <DraftCard

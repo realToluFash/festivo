@@ -21,6 +21,7 @@ import { EditReplyBy } from '../editPart/EditReplyBy.tsx';
 import { type Server, serverOf } from '../editPart/partFlow.ts';
 import type { Part } from '../editPart/partRules.ts';
 import type { Opens } from '../editPart/partStates.ts';
+import type { SavedRow } from '../pagePattern/useClearOfToast.ts';
 import { savedLine, savedNotice } from '../replyBy/replyByLines.ts';
 import { type Language, speechIn } from '../replyBy/replyByWords.ts';
 import { EVENTS_HREF } from './overviewStagesRules.ts';
@@ -45,6 +46,8 @@ export interface EventForms {
   /** Reply by, just saved. The page says it until it is left or another form opens. */
   dated: ReactNode;
   fromTop: number;
+  /** The row that opened the form just saved, where a toast says so. */
+  savedRow: SavedRow | null;
   /** The Dates row, where it has locked behind its own form. */
   datesRef: RefObject<ViewInstance | null>;
 }
@@ -68,15 +71,19 @@ export function useEventForms(
     start?.dated === true ? datedWords(told, language) : null,
   );
   const [fromTop, setFromTop] = useState(0);
+  const [savedRow, setSavedRow] = useState<SavedRow | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const datesRef = useRef<ViewInstance>(null);
   const settling = useRef(() => {});
   useEffect(() => () => settling.current(), []);
   useFocusEffect(useCallback(() => () => setDated(null), []));
 
+  const openedFrom = () =>
+    opener.current?.isConnected === true ? opener.current : datesRef.current;
   const openForm: OpenForm = (part, from) => {
     settling.current();
     setDated(null);
+    setSavedRow(null);
     tell('');
     opener.current = from;
     setForm({ part });
@@ -85,10 +92,7 @@ export function useEventForms(
     putKeysAway();
     setForm(null);
     settling.current();
-    const back = () => {
-      const from = opener.current;
-      moveKeysBack(from?.isConnected === true ? from : datesRef.current);
-    };
+    const back = () => moveKeysBack(openedFrom());
     let unsaid = () => {};
     const settled = setTimeout(() => {
       if (words == null) back();
@@ -104,6 +108,7 @@ export function useEventForms(
     setTold(change);
     if (form?.part !== 'replyBy' && next.replyBy === told.replyBy) {
       close();
+      setSavedRow({ row: openedFrom });
       tell(speechIn(language).t('eventEdit.saved'));
       return;
     }
@@ -134,6 +139,7 @@ export function useEventForms(
     covered: form != null,
     dated: dated != null && <Dated words={dated} />,
     fromTop,
+    savedRow,
     datesRef,
   };
 }

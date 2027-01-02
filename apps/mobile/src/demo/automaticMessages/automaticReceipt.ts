@@ -2,7 +2,7 @@ import type { GuestMessageDelivery } from '@soirely/api-client';
 import { type AddressUpdate, type WhoItReached, whoItReached } from '@soirely/domain';
 
 import { notReached } from '../../kit/whoReached.ts';
-import { type Channel, CHANNELS, coverageOf } from '../writeToGuests/writeRules.ts';
+import { CREDITS_EACH, type Channel, CHANNELS, coverageOf } from '../writeToGuests/writeRules.ts';
 import { byName } from '../writeToGuests/writeSample.ts';
 import {
   type Guest,
@@ -66,9 +66,8 @@ export function againBy({ templates }: Setup, guest: Guest, ticked: readonly Cha
   ];
 }
 
-function linesTo(setup: Setup, sent: Sent, guest: Guest): GuestMessageDelivery[] {
+function linesTo(setup: Setup, sent: Sent, at: string, guest: Guest): GuestMessageDelivery[] {
   const then = asOf(sent, guest);
-  const at = new Date(sentAt(setup, sent)).toISOString();
   const line = (channel: Channel, more: Partial<GuestMessageDelivery>): GuestMessageDelivery => ({
     guestId: guest.id,
     name: guest.name,
@@ -121,8 +120,10 @@ function whyNot(channels: readonly Channel[], { email, mobile }: Guest): Why[] {
 
 /** Every line of what a message came to, guest by guest. All the counts of who it reached are counts of this. */
 export function deliveriesOf(setup: Setup, sent: Sent): GuestMessageDelivery[] {
+  const at = new Date(sentAt(setup, sent)).toISOString();
+
   return byName(setup.guests.filter(({ id }) => sent.to.includes(id))).flatMap((guest) =>
-    linesTo(setup, sent, guest),
+    linesTo(setup, sent, at, guest),
   );
 }
 
@@ -217,6 +218,9 @@ export interface Audience {
   waits: readonly { id: string; channel: Channel }[];
 }
 
+const moreOf = ({ more }: Sent) =>
+  Array.from({ length: more?.group === 'notConfirmed' ? more.count : 0 }, (_, at) => `more.${at}`);
+
 /** Whom a resend by the channels ticked tells now, whom it still cannot, and what it takes. */
 export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[]): Audience {
   const all = leftBy(setup, sent).map(({ guest, unsure }) => ({
@@ -240,18 +244,62 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
     setup.credits,
     setup.guests,
   );
+  const more = moreOf(sent);
+  const texted = ticked.includes('sms') ? more : [];
+  const uses = used + texted.length * CREDITS_EACH;
 
   return {
     ticked,
-    people: people.map(({ id, name, by, unsure }) => ({ id, name, by, unsure })),
+    people: [
+      ...people.map(({ id, name, by, unsure }) => ({ id, name, by, unsure })),
+      ...texted.map((id) => ({ id, name: '', by: ['sms'] as const, unsure: true })),
+    ],
     // Whom another channel would tell stands before whom none can.
     left: [
       ...left.filter((one) => one.why !== 'neither'),
+      ...(texted.length > 0 ? [] : more).map((id) => ({ id, name: '', why: 'noEmail' as const })),
       ...left.filter((one) => one.why === 'neither'),
     ],
-    uses: used,
-    after: setup.credits - used,
+    uses,
+    after: setup.credits - uses,
     waits: waits.map(({ person, channel }) => ({ id: person.id, channel })),
+  };
+}
+
+const reach = (setup: Setup, sent: Sent, ticked: readonly Channel[]): number =>
+  audienceOf(setup, sent, ticked).people.length;
+
+/** Whether the resend tells somebody now and nobody without this channel. */
+export const holds = (
+  setup: Setup,
+  sent: Sent,
+  ticked: readonly Channel[],
+  channel: Channel,
+): boolean =>
+  ticked.includes(channel) &&
+  reach(setup, sent, ticked) > 0 &&
+  reach(
+    setup,
+    sent,
+    ticked.filter((one) => one !== channel),
+  ) === 0;
+
+export interface Held {
+  channel: Channel;
+  guests: number;
+  /** Each of the others that could tell somebody, by itself. */
+  others: readonly Channel[];
+}
+
+/** The channel that has to stay by what the card says, so that its line, the names and the cost change together. */
+export function heldIn(setup: Setup, sent: Sent, { ticked, people }: Audience): Held | null {
+  const channel = ticked.find((one) => holds(setup, sent, ticked, one));
+  if (channel == null) return null;
+
+  return {
+    channel,
+    guests: people.length,
+    others: CHANNELS.filter((one) => one !== channel && reach(setup, sent, [one]) > 0),
   };
 }
 

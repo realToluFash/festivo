@@ -21,6 +21,7 @@ import {
 import { PatternPage } from '../pagePattern/PagePatternScreen.tsx';
 import { SwitchRow } from '../pagePattern/PagePatternSwitch.tsx';
 import type { Language } from '../replyBy/replyByWords.ts';
+import type { SavedRow } from '../pagePattern/useClearOfToast.ts';
 import { andList } from '../whosHere/WhosHereModel.ts';
 import { CoverBanner, LinkCard, ManageRow, Prose } from './OverviewHomeParts.tsx';
 import {
@@ -235,6 +236,7 @@ export function OverviewPageScreen({
   ways = NO_WAYS,
   notice = null,
   fromTop = 0,
+  savedRow = null,
   datesRef,
   language = 'en',
 }: {
@@ -245,6 +247,7 @@ export function OverviewPageScreen({
   /** What was just saved, under the page's name. */
   notice?: ReactNode;
   fromTop?: number;
+  savedRow?: SavedRow | null;
   /** The Dates row, once it no longer opens. */
   datesRef?: Ref<ViewInstance>;
   /** Event settings' own. The other two pages are drawn in English. */
@@ -265,6 +268,7 @@ export function OverviewPageScreen({
       back={words?.back ?? 'Overview'}
       said={words == null ? undefined : { back: words.backSaid, bell: words.bell }}
       fromTop={fromTop}
+      savedRow={savedRow}
     >
       {(_side, tablet) => (
         <View style={styles.stack}>

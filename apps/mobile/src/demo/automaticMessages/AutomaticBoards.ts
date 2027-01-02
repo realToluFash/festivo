@@ -197,6 +197,19 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'A review of five guests',
     'Press Send: three leave, one comes, and Send stays where it was',
   ],
+  'resend-one-guest': [
+    'A resend to one guest, SMS held',
+    'Only SMS reaches them, so it stays, and the card says why',
+  ],
+  'resend-email-alone': ['Email held, one guest', 'SMS is named as the way to switch'],
+  'resend-sms-alone': ['SMS held, one guest', 'Email is named as the way to switch'],
+  'resend-email-two': ['Email held, two guests', 'SMS is named, and nothing is charged'],
+  'resend-1250': ['1,250 texts', 'At the largest text the amount and its unit share a line'],
+  'resend-12500': [
+    '12,500 texts',
+    'At the largest text on a 320 wide phone, the unit has a third line',
+  ],
+  'resend-no-credits': ['SMS ticked and nobody to text', 'No credits will be used'],
   'who-refuses': ['A send again that does not go', 'Press it; the next press goes (not drawn)'],
   'resend-people-change': [
     'The people change during the last check',
@@ -222,6 +235,11 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
     'Nobody left by email alone',
     'The channels stay: tick SMS and Send is back (not drawn)',
   ],
+  'resend-same-count': [
+    'One guest in place of another',
+    'Press Send: still one person, and nothing goes (not drawn)',
+  ],
+  'resend-unbroken-name': ['A name with nowhere to break', '47 letters on the To line (not drawn)'],
 };
 
 export interface AutomaticBoard {

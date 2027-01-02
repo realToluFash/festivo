@@ -240,7 +240,9 @@ describe('the review of a resend', () => {
     expect(resend?.found?.removed).toHaveLength(2);
     expect([goneAgain(flow), flow.whoLanded]).toEqual([[], null]);
     expect(send(flow)).toEqual(flow);
-    expect(CHANNELS.some((channel) => isHeld(flow.live.setup, resendIn(flow), channel))).toBe(true);
+    expect(CHANNELS.some((channel) => isHeld(flow.live.setup, resendIn(flow), channel))).toBe(
+      false,
+    );
     expect(canBeChosen(flow.live.setup, resendIn(flow))).toBe(false);
   });
 
