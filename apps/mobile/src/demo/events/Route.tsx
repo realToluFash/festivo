@@ -12,6 +12,7 @@ import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
 import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { useCoverStatusBar } from '../Welcome.tsx';
 import { layoutOf } from '../../components/settingsShell.ts';
 import { settingsHref } from '../settings/Route.tsx';
@@ -68,12 +69,15 @@ export function EventsShell({
   switcher,
   looking = OWNER,
   place = null,
+  uplifted = false,
   children,
 }: {
   told?: string | undefined;
   switcher?: string | undefined;
   place?: Place | null;
   looking?: Looking;
+  /** Its page has the uplift's tab bar, so what it is told stands over that one (sc-190505). */
+  uplifted?: boolean;
   children: ReactNode;
 }) {
   const layout = layoutOf(useLayout().kind);
@@ -113,7 +117,9 @@ export function EventsShell({
     }),
     [layout, looking, openSection, toSettings, tell, onTab],
   );
-  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
+  const foot = uplifted
+    ? tabFoot(insets.bottom)
+    : Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
 
   return (
     <ShellContext.Provider value={shell}>

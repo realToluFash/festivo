@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AREA_GLYPH } from '../../components/areaGlyph.ts';
 import { TAB_BAR_BORDER, tabBarFit } from '../../components/bodyEdges.ts';
-import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { Glyph } from '../../components/Glyph.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR, TABS, type Tab } from '../../components/TodayCover.tsx';
@@ -24,6 +24,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { NavBar, goBack } from '../DemoScreen.tsx';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
+import { BackPill, BarButton } from '../pagePattern/PagePatternParts.tsx';
 import { tabFoot } from '../tabFoot.ts';
 import {
   type BarsLanguage,
@@ -184,10 +185,9 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
           testID="demo.bars.backdrop"
         />
         <View style={styles.topRow}>
-          <BarButton
-            glyph="back"
+          <BackPill
+            word={t('todayScreen.tab.today')}
             label={t('frame.backTo', { place: t('todayScreen.tab.today') })}
-            words={t('todayScreen.tab.today')}
             onPress={() => setOpened('Today, as Back does today')}
             testID="demo.bars.today"
           />
@@ -213,42 +213,6 @@ function PhoneStage({ state, controls }: { state: BarsState; controls: ReactNode
 
       <ProposedTabBar at={at} onTab={setAt} width={width} foot={foot} />
     </View>
-  );
-}
-
-/** White on the uplift's tinted page, as the page pattern's own buttons are. */
-function BarButton({
-  glyph,
-  label,
-  words,
-  onPress,
-  testID,
-}: {
-  glyph: GlyphName;
-  label: string;
-  words?: string;
-  onPress: () => void;
-  testID: string;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.barButton,
-        words != null && styles.barWords,
-        pressed && styles.pressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID={testID}
-    >
-      <Glyph name={glyph} size={19} ink={tokens.colorInk} />
-      {words != null && (
-        <Text size={tokens.typeBodyPhone.size} weight="semibold" numberOfLines={1}>
-          {words}
-        </Text>
-      )}
-    </Pressable>
   );
 }
 
@@ -503,17 +467,6 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     paddingHorizontal: tokens.spaceXxl,
   },
-  barButton: {
-    minWidth: tokens.sizeHit,
-    minHeight: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: tokens.spaceXxs,
-    borderRadius: tokens.radiusPill,
-    backgroundColor: tokens.colorCard,
-  },
-  barWords: { flexShrink: 1, paddingLeft: tokens.spaceMd, paddingRight: tokens.spaceXl },
   tabBar: {
     position: 'absolute',
     height: PHONE_TAB_BAR,

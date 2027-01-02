@@ -36,7 +36,7 @@ export function AutomaticScreen({ state, language }: { state: StateKey; language
 
   return (
     <AutomaticSpeech language={language} event={start.event}>
-      <EventsShell {...looking}>
+      <EventsShell uplifted {...looking}>
         <TitleCap.Provider value={titleSize(TITLE, fontScale)}>
           <Page start={start} />
         </TitleCap.Provider>

@@ -92,7 +92,7 @@ export function CoverEditorScreen(props: CoverEditorProps) {
   const { state, atEnd, hands, fails, language } = props;
 
   return (
-    <EventsShell key={`${state}|${atEnd}|${hands}|${JSON.stringify(fails)}`}>
+    <EventsShell uplifted key={`${state}|${atEnd}|${hands}|${JSON.stringify(fails)}`}>
       <CoverSpeech language={language}>
         <Demo {...props} />
       </CoverSpeech>

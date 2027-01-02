@@ -29,6 +29,7 @@ const device = vi.hoisted(() => ({
   pageTall: 5000,
   seen: 742,
   offset: 0,
+  inset: 0,
   said: [] as string[],
   saysFor: 400,
   focus: [] as string[],
@@ -106,6 +107,7 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
         data-least={flat(style).minHeight as number}
         data-clear={flat(style).paddingRight as number}
         data-left={flat(style).left as number}
+        data-bottom={flat(style).bottom as number}
         data-unheard={rest.accessibilityElementsHidden}
         role={rest.accessibilityRole}
         aria-label={accessibilityLabel}
@@ -190,7 +192,7 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('react-native-svg', () => ({ default: () => null, Circle: () => null, Path: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+  useSafeAreaInsets: () => ({ top: 0, bottom: device.inset }),
 }));
 vi.mock('../focusSettled.ts', () => ({ useFocusSettled: () => () => undefined }));
 vi.mock('../../components/Screen.tsx', async () => ({
@@ -226,6 +228,7 @@ vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: device.layout, tell: (words: string) => device.told.push(words) }),
   useShellLayout: () => device.layout,
 }));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64 }));
 vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(1),
 }));
@@ -403,6 +406,7 @@ beforeEach(() => {
     pageTall: 5000,
     seen: 742,
     offset: 0,
+    inset: 0,
     said: [],
     focus: [],
     told: [],
@@ -623,6 +627,24 @@ describe('who a sent message reached', () => {
       const foot = there('demo.automatic.who.resend').closest<HTMLElement>('[data-left]');
 
       expect(foot?.dataset.left).toBe(there('demo.automatic.who').dataset.inset);
+    },
+  );
+
+  it.each([
+    [0, 12],
+    [34, 20],
+  ])(
+    'stands what is over the tabs 16 clear of them, over an inset of %s (sc-190505)',
+    (inset, bar) => {
+      device.inset = inset;
+      const standsAt = (testID: string) =>
+        there(testID).closest<HTMLElement>('[data-bottom]')?.dataset.bottom;
+      const clear = String(bar + 64 + 16);
+
+      open('who-several');
+      expect(standsAt('demo.automatic.who.resend')).toBe(clear);
+      open('who-view-only');
+      expect(standsAt(`${RECEIPT}.readOnly`)).toBe(clear);
     },
   );
 

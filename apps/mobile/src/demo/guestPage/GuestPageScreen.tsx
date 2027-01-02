@@ -111,9 +111,11 @@ export function GuestsShell({
   const page = <SpeechProvider language={language}>{children}</SpeechProvider>;
 
   return views ? (
-    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+    <EventsShell uplifted looking={VIEWER_LOOKING}>
+      {page}
+    </EventsShell>
   ) : (
-    <EventsShell>{page}</EventsShell>
+    <EventsShell uplifted>{page}</EventsShell>
   );
 }
 

@@ -59,9 +59,11 @@ export function SeatingRoomScreen({
       {event != null ? (
         <SeatingOfEvent id={event}>{page}</SeatingOfEvent>
       ) : looksOnly(stateKeyOf(state)) || padLooksOnly(state) ? (
-        <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+        <EventsShell uplifted looking={VIEWER_LOOKING}>
+          {page}
+        </EventsShell>
       ) : (
-        <EventsShell>{page}</EventsShell>
+        <EventsShell uplifted>{page}</EventsShell>
       )}
     </SpeechProvider>
   );

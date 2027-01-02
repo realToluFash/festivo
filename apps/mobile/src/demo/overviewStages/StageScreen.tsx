@@ -114,9 +114,11 @@ function Arrived({
   );
 
   return seen.told.reader === VIEWER ? (
-    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+    <EventsShell uplifted looking={VIEWER_LOOKING}>
+      {page}
+    </EventsShell>
   ) : (
-    <EventsShell>{page}</EventsShell>
+    <EventsShell uplifted>{page}</EventsShell>
   );
 }
 
