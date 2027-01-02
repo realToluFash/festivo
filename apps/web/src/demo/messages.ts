@@ -197,6 +197,7 @@ import {
   type ShortWindowState,
   isShortWindowState,
 } from './messagesShortWindow.ts';
+import { USE_ANSWER_GROUP, USE_ANSWER_STATES, isUseAnswerState } from './messagesUseAnswer.ts';
 import {
   type Settles,
   UNCONFIRMED_GROUP,
@@ -536,6 +537,7 @@ export const MESSAGE_STATES = [
   ...SHORT_WINDOW_STATES,
   ...MEAL_STATES,
   ...SEAT_STATES,
+  ...USE_ANSWER_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -593,6 +595,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isUnconfirmedState(one.key) &&
         !isReceiptState(one.key) &&
         !isShortWindowState(one.key) &&
+        !isUseAnswerState(one.key) &&
         sendCheckSeedOf(one.key) == null &&
         !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
@@ -877,6 +880,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: SEAT_GROUP,
     states: SEAT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: USE_ANSWER_GROUP,
+    states: USE_ANSWER_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
   },
 ];
 
@@ -4363,6 +4373,8 @@ export interface Inbox {
   done: readonly ConvoId[];
   doneAt: Partial<Record<ConvoId, string>>;
   answers: Partial<Record<GuestId | 'unknown', readonly Answer[]>>;
+  /** What is typed and not sent in each guest's reply box, kept while the host is elsewhere. */
+  replies?: Readonly<Record<string, string>>;
   /** sc-3976 (Decided, 17 Dec): guests whose latest message is answered; they sit in Done with neither Mark as done nor Mark as waiting until they write again. */
   answered?: readonly GuestId[];
   /** Answered guests who have written again since: how many answers their new message comes after. */
@@ -5736,6 +5748,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       if (isUnconfirmedState(state)) return unconfirmedSeed(base, state);
       if (isReceiptState(state)) return twoReceiptsSeed(base, state);
       if (isShortWindowState(state)) return shortWindowSeed(base, state);
+      if (isUseAnswerState(state)) return { ...base, pane: open('lucia') };
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -5850,6 +5863,11 @@ const GUEST_IDS: readonly GuestId[] = ['ines', 'lucia', 'kwame', 'marta', 'valen
 
 export function isGuest(id: ConvoId): id is GuestId {
   return (GUEST_IDS as readonly string[]).includes(id);
+}
+
+/** The key of a reply box's unsent words: an unknown sender's are the matched guest's, so matching another never shows them. */
+export function replyAt(inbox: Pick<Inbox, 'matched'>, id: GuestId | 'unknown'): string {
+  return id === 'unknown' ? `unknown:${inbox.matched ?? ''}` : id;
 }
 
 /** A guest whose latest message the hosts answered: in Done, offering neither Mark as done nor Mark as waiting (sc-3976, Decided, 17 Dec). */
@@ -6505,6 +6523,16 @@ export function waitingLine(inbox: Inbox): { line: string; name: string } | null
     : { line: parts.join(' · '), name: [MESSAGES_WORD, ...parts].join(', ') };
 }
 
+export interface AnswerChange {
+  kind: 'answer';
+  id: GuestId | 'unknown';
+  text: string;
+  by?: Channel;
+  refused?: Answer['refused'];
+  waits?: string;
+  untold?: boolean;
+}
+
 export type Change =
   | { kind: 'open'; id: ConvoId }
   | { kind: 'idle' }
@@ -6512,15 +6540,8 @@ export type Change =
   | { kind: 'settle' }
   | { kind: 'done'; id: ConvoId; at: string }
   | { kind: 'waiting'; id: ConvoId }
-  | {
-      kind: 'answer';
-      id: GuestId | 'unknown';
-      text: string;
-      by?: Channel;
-      refused?: Answer['refused'];
-      waits?: string;
-      untold?: boolean;
-    }
+  | AnswerChange
+  | { kind: 'reply'; id: GuestId | 'unknown'; text: string }
   | { kind: 'told'; id: GuestId | 'unknown' }
   | { kind: 'compose'; draft: Draft }
   | { kind: 'draft'; draft: Partial<Draft> }
@@ -7587,9 +7608,15 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         balance: held ? inbox.balance : inbox.balance - credits,
         answers: { ...inbox.answers, [change.id]: [...(inbox.answers[change.id] ?? []), answer] },
+        replies: { ...inbox.replies, [replyAt(inbox, change.id)]: '' },
         ...(answered == null ? {} : { answered }),
       };
     }
+    case 'reply':
+      return {
+        ...inbox,
+        replies: { ...inbox.replies, [replyAt(inbox, change.id)]: change.text },
+      };
     case 'told':
       return {
         ...inbox,
@@ -7970,12 +7997,29 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 /** The inbox as it was left, so the sidebar's count and a return to Messages keep it. */
 let kept: Inbox | null = null;
 
+/** Replies still on their way. Messages opened again reads the kept inbox before the page it replaces has landed them. */
+const onTheirWay = new Map<AnswerChange['id'], AnswerChange>();
+
 export function keepInbox(inbox: Inbox): void {
   kept = inbox;
 }
 
 export function keptInbox(): Inbox {
-  return kept ?? seedOf(null);
+  return [...onTheirWay.values()].reduce(changed, kept ?? seedOf(null));
+}
+
+export function startAnswer(answer: AnswerChange): void {
+  onTheirWay.set(answer.id, answer);
+}
+
+export function endAnswer(id: AnswerChange['id']): void {
+  onTheirWay.delete(id);
+}
+
+/** Lands every reply still on its way in the kept inbox, as the host leaves Messages. */
+export function landAnswers(): void {
+  kept = keptInbox();
+  onTheirWay.clear();
 }
 
 /** The Automatic messages card as it was left, so a draft stays a draft, and a live event live, on a return to Messages. */
@@ -8002,6 +8046,7 @@ export function madeLiveHere(): boolean {
 
 export function resetInbox(): void {
   kept = null;
+  onTheirWay.clear();
   keptAuto = null;
   wasDraft = false;
   shortcutsOn = true;

@@ -24,11 +24,12 @@ import { useFocusedFieldInSight } from '../../components/focusedFieldInSight.ts'
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { ScaledWords } from '../../components/Title.tsx';
 import { titleWithInkRoom } from '../../components/titleWidth.ts';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell, useBellInPane } from '../events/EventFrame.tsx';
 import { AtFirstLine, BarWords, Words, useStacked } from '../overviewStages/StageMarks.tsx';
 import { DrawnField } from '../DrawnField.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { CoverThumb } from './CoverArt.tsx';
 import { FieldBox, Helper, type KitGlyph, KitMark, LOOK, PillButton } from './CoverEditorKit.tsx';
 import { type CropOpeners, NewEventCover, type PartActions } from './CoverPart.tsx';
@@ -355,7 +356,7 @@ export function AboutPage({
           styles.phonePage,
           {
             paddingBottom:
-              tabBarFoot(insets.bottom) +
+              tabFoot(insets.bottom) +
               PHONE_TAB_BAR +
               Math.max(76, foot + tokens.spaceLg + tokens.spaceSm),
           },

@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { TAB_BAR_BORDER, tabBarFit } from '../../components/bodyEdges.ts';
 
 import { BARS_AND_TABS_BOARDS } from './BarsAndTabsBoards.ts';
+import { tabFoot } from '../tabFoot.ts';
 import {
   CUE,
+  CUE_NAMES,
+  LANGUAGES,
   type Strip,
   STATES,
   TAB_BAR_INSET,
@@ -20,7 +23,6 @@ import {
   restNear,
   restOffsets,
   stateOf,
-  tabBarFootProposed,
 } from './barsAndTabsRules.ts';
 
 const strip = (widths: readonly number[], shown: number): Strip => {
@@ -62,9 +64,15 @@ describe('bars and tabs demo (sc-190505)', () => {
         2 * highlightRadius(64, 1, 4),
       );
     }
-    expect(tabBarFootProposed(34)).toBe(20);
-    expect(tabBarFootProposed(0)).toBe(12);
-    expect(clearsHomeIndicator(tabBarFootProposed(34))).toBe(true);
+    expect(tabFoot(34)).toBe(20);
+    expect(tabFoot(0)).toBe(12);
+    expect(clearsHomeIndicator(tabFoot(34))).toBe(true);
+  });
+
+  it('names both cues in the row’s own language', () => {
+    const names = LANGUAGES.flatMap(({ key }) => Object.values(CUE_NAMES[key]));
+    expect(new Set(names).size).toBe(2 * LANGUAGES.length);
+    expect(CUE_NAMES.fr.end).toBe('Afficher les onglets suivants');
   });
 
   it('shows no cue when the row fits', () => {

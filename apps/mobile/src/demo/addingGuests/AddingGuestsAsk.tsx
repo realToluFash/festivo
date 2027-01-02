@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
 import type { TextHandle } from '../../components/Text.tsx';
@@ -15,6 +15,7 @@ import { PillWords, useMarkSize, useStacked } from '../overviewStages/StageMarks
 import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { WholeLine, Wording } from '../WholeLine.tsx';
 import { useArrival } from '../layerHooks.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { Measured } from '../../components/Measured.tsx';
 import { WideButton } from './AddingGuestsParts.tsx';
 import { type Leaving, askWidth, askWidths } from './addingGuestsRules.ts';
@@ -255,7 +256,7 @@ export function AddedToast({
         phone ? styles.toastPhone : styles.toastPad,
         {
           bottom: phone
-            ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
+            ? tabFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceMd
             : Math.max(insets.bottom, tokens.space6xl),
           opacity: shown,
         },

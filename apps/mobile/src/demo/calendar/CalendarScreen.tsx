@@ -20,7 +20,7 @@ import {
   useAnchorFollowsTurn,
 } from '../../components/Summary.tsx';
 import { TitleCap } from '../../components/Text.tsx';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { monthKey } from '../../kit/calendar.ts';
 import { titleSize } from '../../layout/textSize.ts';
@@ -37,6 +37,7 @@ import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
 import { PhoneTabs, PhoneTop, TopBell, UprightTop } from '../TopBars.tsx';
 import { useLeftAt } from '../useLeftAt.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { landingOn, monthOfBlock } from './agendaRules.ts';
 import { CalendarBody } from './CalendarBody.tsx';
 import { DayLayer } from './CalendarDay.tsx';
@@ -109,7 +110,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
 
   const side = phone ? tokens.spaceXxl : tokens.space5xl;
   const gap = phone ? tokens.spaceLg : tokens.spaceXl;
-  const bar = tabBarFoot(insets.bottom) + PHONE_TAB_BAR;
+  const bar = tabFoot(insets.bottom) + PHONE_TAB_BAR;
   const least = (big ? LEAST_BIG : LEAST)[view];
   const under = view === 'month' ? (phone ? bar : insets.bottom) + KEY_ROOM : 0;
   const whole = body != null && head != null && body - head - gap - under < least;
@@ -303,7 +304,7 @@ export function CalendarScreen({ state, language }: { state: StateName; language
               </View>
               {shown}
               <TabFade testID="calendar.fade" />
-              <PhoneTabs at="Calendar" bottom={tabBarFoot(insets.bottom)} />
+              <PhoneTabs at="Calendar" bottom={tabFoot(insets.bottom)} />
             </PhoneFoot>
           ) : (
             <Landscape

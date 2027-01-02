@@ -16,7 +16,7 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveKeysBack } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Behind } from '../Behind.tsx';
 import type { FrameIn } from '../assistant/assistantModel.ts';
@@ -25,6 +25,7 @@ import { EventsShell } from '../events/Route.tsx';
 import { MakeLiveQuestion } from '../makeLiveQuestion/MakeLiveQuestion.tsx';
 import { CLOSED, opensAt } from '../makeLiveQuestion/makeLiveQuestionRules.ts';
 import { useMakeLiveQuestion } from '../makeLiveQuestion/useMakeLiveQuestion.ts';
+import { tabFoot } from '../tabFoot.ts';
 import {
   ComingUpCard,
   FiguresCard,
@@ -121,9 +122,11 @@ function Arrived({
   );
 
   return seen.told.reader === VIEWER ? (
-    <EventsShell looking={VIEWER_LOOKING}>{page}</EventsShell>
+    <EventsShell uplifted looking={VIEWER_LOOKING}>
+      {page}
+    </EventsShell>
   ) : (
-    <EventsShell>{page}</EventsShell>
+    <EventsShell uplifted>{page}</EventsShell>
   );
 }
 
@@ -226,7 +229,7 @@ function Page({ seen, fresh, atEnd }: { seen: Seen; fresh: boolean; atEnd: boole
   };
 
   const barBottom = phone
-    ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
+    ? tabFoot(insets.bottom) + PHONE_TAB_BAR + tokens.spaceLg
     : Math.max(insets.bottom, tokens.space3xl);
 
   return (

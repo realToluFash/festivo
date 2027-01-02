@@ -145,6 +145,7 @@ vi.mock('../../components/settingsShell.ts', () => ({
   useShell: () => ({ layout: device.layout, tell: () => undefined }),
   useShellLayout: () => device.layout,
 }));
+vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 64 }));
 vi.mock('../../components/Text.tsx', async () => ({
   TitleCap: (await import('react')).createContext(1),
 }));

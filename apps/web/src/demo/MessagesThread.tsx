@@ -5,6 +5,8 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
 } from 'react';
 
@@ -47,6 +49,7 @@ import {
   isFixedThread,
   answeredOf,
   isGuest,
+  replyAt,
   isSched,
   listed,
   many,
@@ -132,6 +135,9 @@ import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { ConversationHeader } from '../routes/app/events/ConversationHeader.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
+import { AnswerNote, UseAnswer } from './MessagesUseAnswer.tsx';
+import { useAnswerPicker } from './useAnswerPicker.ts';
+import { isUseAnswerState, draftOfUseAnswer } from './messagesUseAnswer.ts';
 import { newestInView } from '../newestInView.ts';
 
 const SHARERS = [
@@ -722,6 +728,8 @@ function typedOf(state: MessagesState | null, id: GuestId | 'unknown'): string {
   if ((state === 'noticeCost' || state === 'noticeWaits') && id === 'lucia')
     return ANSWERS.lucia ?? '';
 
+  if (isUseAnswerState(state) && id === 'lucia') return draftOfUseAnswer(state);
+
   return '';
 }
 
@@ -750,15 +758,62 @@ function AnswerBox({
   kase: NoticeCase | null;
   state: MessagesState | null;
 }) {
-  const { inbox, act, keys, tell, say, focus, to } = useInbox();
+  const { inbox, act, going, sendAnswer, keys, tell, say, focus, to } = useInbox();
+  const onItsWay = going[id];
   const reasonId = useId();
   const reason = closedOf(state);
   const whyOff = reason == null ? undefined : reasonId;
-  const [text, setText] = useState(typed);
-  const [by, setBy] = useState<Channel>(toldBy);
+  const text = onItsWay?.text ?? inbox.replies?.[replyAt(inbox, id)] ?? typed;
+  const setText = (next: string) => act({ kind: 'reply', id, text: next });
+  const [by, setBy] = useState<Channel>(onItsWay?.by ?? toldBy);
   const [closed, setClosed] = useState(kase?.windowClosed === true);
   const stop = useSendingStopped('composer', `answer:${id}`);
   const fail = useFailOnce(state, 'answer');
+  const field = useRef<HTMLTextAreaElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const sent = inbox.answers[id] ?? [];
+  const lastSent = `${sent.length} ${sent.at(-1)?.stage}`;
+  const [landing, setLanding] = useState<{ toEnd: boolean } | null>(null);
+  const use = useAnswerPicker({
+    state,
+    starts: id === 'lucia',
+    text,
+    onText: setText,
+    onBox: (toEnd) => setLanding({ toEnd }),
+    say,
+  });
+  const sending = onItsWay != null || (state === 'useAnswerSending' && id === 'lucia');
+  const [wasGoing, setWasGoing] = useState(onItsWay != null);
+
+  if (wasGoing !== (onItsWay != null)) {
+    setWasGoing(onItsWay != null);
+    if (onItsWay == null) emptied();
+  }
+
+  useLayoutEffect(() => {
+    const box = field.current;
+
+    if (landing == null || box == null) return;
+    box.focus();
+    box.closest('.mg-answer-row')?.scrollIntoView?.({ block: 'nearest' });
+    if (!landing.toEnd) return;
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.scrollTop = box.scrollHeight;
+  }, [landing]);
+
+  useEffect(() => {
+    if (form.current?.contains(document.activeElement) !== true) return;
+    form.current.scrollIntoView?.({ block: 'nearest' });
+  }, [lastSent, use.note]);
+
+  useLayoutEffect(() => {
+    const box = field.current;
+
+    if (box == null || !isUseAnswerState(state)) return;
+    box.setSelectionRange(box.value.length, box.value.length);
+    box.scrollTop = box.scrollHeight;
+  }, [state]);
+
   const [checking, setChecking] = useState<'all' | 'others' | null>(
     kase?.checking === true ? 'all' : null,
   );
@@ -806,7 +861,7 @@ function AnswerBox({
 
   function send(event?: FormEvent): void {
     event?.preventDefault();
-    if (blank) return;
+    if (blank || sending || use.stopsSend()) return;
     if (stop.confirm()) {
       focus(STOPPED_FOCUS);
       return;
@@ -823,21 +878,30 @@ function AnswerBox({
     };
     const settled = outcome.refused != null || outcome.waits != null || outcome.untold === true;
 
-    act({
-      kind: 'answer',
+    const answer = {
+      kind: 'answer' as const,
       id,
       text: text.trim(),
       ...(by === toldBy ? {} : { by }),
       ...outcome,
-    });
-    say(
-      answerSaid(
-        { text: text.trim(), at: NOW, stage: settled ? 'told' : 'sending', by, ...outcome },
-        name,
-        toldBy,
-      ),
+    };
+    const said = answerSaid(
+      { text: text.trim(), at: NOW, stage: settled ? 'told' : 'sending', by, ...outcome },
+      name,
+      toldBy,
     );
-    setText('');
+
+    if (isUseAnswerState(state)) {
+      sendAnswer(answer, said);
+      return;
+    }
+    act(answer);
+    say(said);
+    emptied();
+  }
+
+  function emptied(): void {
+    use.typed();
     setClosed(false);
   }
 
@@ -848,7 +912,7 @@ function AnswerBox({
   }
 
   return (
-    <form className="mg-answer" onSubmit={send}>
+    <form ref={form} className="mg-answer" onSubmit={send}>
       <StoppedAbove stop={stop} />
       {closed && reason == null && <WindowClosed again={refusal == null} />}
       {reason != null ? (
@@ -930,8 +994,11 @@ function AnswerBox({
           {failLine('answer', fail.failed)}
         </p>
       )}
+      <AnswerNote picker={use} />
+      {use.offered && whyOff == null && !sending && <UseAnswer picker={use} name={name} />}
       <div className="mg-answer-row">
         <textarea
+          ref={field}
           className="mg-answer-field"
           rows={1}
           aria-label={MW.yourAnswer}
@@ -940,19 +1007,23 @@ function AnswerBox({
           aria-describedby={whyOff}
           data-focus="answer"
           disabled={whyOff != null}
+          readOnly={sending}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            use.typed();
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send();
           }}
         />
         <button
           type="submit"
-          className={blank ? 'mg-send is-off' : 'mg-send'}
+          className={blank || sending ? 'mg-send is-off' : 'mg-send'}
           aria-label={MW.send}
           aria-keyshortcuts={whyOff == null ? 'Meta+Enter Control+Enter' : undefined}
           aria-describedby={whyOff}
-          {...offButton(blank, { dim: false })}
+          {...offButton(blank || sending, { dim: false })}
         >
           <Glyph name="send" size={20} weight={2.4} />
         </button>

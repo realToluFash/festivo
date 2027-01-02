@@ -11,7 +11,7 @@ import {
   useShell,
   useShellLayout,
 } from '../../components/settingsShell.ts';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { startOf } from '../assistant/assistantModel.ts';
 import { AssistantProvider } from '../assistant/AssistantState.tsx';
@@ -34,6 +34,7 @@ import { BOARD } from '../overviewStages/overviewStagesTokens.ts';
 import { useAssistantWord } from '../overviewStages/useAssistantWord.ts';
 import { PhoneFoot, TabFade } from '../phoneFoot.tsx';
 import { Landscape } from '../settings/Frame.tsx';
+import { overFade, tabFoot } from '../tabFoot.ts';
 import { useSpeech } from './WriteSpeech.tsx';
 import { FIELD_MOST, smallBand } from './composerFit.ts';
 import type { Watched } from './useTriesAgain.ts';
@@ -50,7 +51,7 @@ export function useFoot(): number {
   const { bottom } = useSafeAreaInsets();
 
   return useShellLayout() === 'phone'
-    ? tabBarFoot(bottom) + PHONE_TAB_BAR + tokens.spaceXl
+    ? overFade(tabFoot(bottom) + PHONE_TAB_BAR + tokens.spaceXl)
     : tokens.space6xl;
 }
 
@@ -275,7 +276,7 @@ function Framed({
       {phone && !bare && (
         <>
           <EventBar
-            bottom={tabBarFoot(insets.bottom)}
+            bottom={tabFoot(insets.bottom)}
             at={AREA_WORDS[area]}
             badge={null}
             onTab={(next) => (next == null ? setMore(true) : toArea(next))}

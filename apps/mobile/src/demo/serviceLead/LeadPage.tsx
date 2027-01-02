@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { useShellLayout } from '../../components/settingsShell.ts';
-import { PHONE_TAB_BAR, tabBarFoot } from '../../components/TodayCover.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeCard } from '../guestPage/GuestPageParts.tsx';
 import { Guarded, type HeldHandle, Holds, Part } from '../kitchenStation/HeldList.tsx';
@@ -27,6 +27,7 @@ import { type ListHandle, NextList } from '../serviceNext/NextList.tsx';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { AlertsCard, useAlertsSaid } from './AlertsCard.tsx';
 import {
   Cues,
@@ -122,9 +123,7 @@ export function LeadPage(props: PageProps) {
     side && table != null ? floorTables(reads.floor).find(({ key }) => key === table) : null;
   const gutter = GUTTER[layout];
   const padFoot = Math.max(insets.bottom - BAR_TOP, ABOVE_TABS);
-  const tabs = phone
-    ? tabBarFoot(insets.bottom) + PHONE_TAB_BAR
-    : BAR_TOP + PHONE_TAB_BAR + padFoot;
+  const tabs = phone ? tabFoot(insets.bottom) + PHONE_TAB_BAR : BAR_TOP + PHONE_TAB_BAR + padFoot;
 
   const bar = serviceTabs(reads.manage, acts);
 
@@ -210,7 +209,7 @@ export function LeadPage(props: PageProps) {
           <ServiceTabBar
             {...bar}
             phone
-            style={[styles.tabsPhone, { bottom: tabBarFoot(insets.bottom) }]}
+            style={[styles.tabsPhone, { bottom: tabFoot(insets.bottom) }]}
           />
         )}
       </View>

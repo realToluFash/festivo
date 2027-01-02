@@ -35,10 +35,19 @@ describe('check-in in the browser (sc-28230)', () => {
 
     expect(shown.map((one) => one.id)).toEqual(['adaeze', 'a1', 'a2']);
     expect(shown.map((one) => shownName(one, PEOPLE)).slice(1)).toEqual([
-      'Guest of Chief Mrs Adaeze Okonkwo-Williams · 1',
+      'Guest of Chief Mrs Adaeze Okonkwo-Williams',
       'Guest of Chief Mrs Adaeze Okonkwo-Williams · 2',
     ]);
     expect(shownPeople(PEOPLE, 'kemi').map((one) => one.id)).toEqual(['bisi', 'kemi']);
+  });
+
+  it('numbers unnamed companions from the second and never counts an erased one (sc-188774)', () => {
+    const [first, second] = ['a1', 'a2'].map((id) => PEOPLE.find((one) => one.id === id)!);
+    const erased = PEOPLE.map((one) => (one.id === 'a1' ? { ...one, erased: true } : one));
+
+    expect(shownName(first!, PEOPLE)).toBe('Guest of Chief Mrs Adaeze Okonkwo-Williams');
+    expect(shownName(second!, PEOPLE)).toBe('Guest of Chief Mrs Adaeze Okonkwo-Williams · 2');
+    expect(shownName(second!, erased)).toBe('Guest of Chief Mrs Adaeze Okonkwo-Williams');
   });
 
   it('checks a walk-in’s name before anything is sent', () => {

@@ -3,7 +3,10 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useShellLayout } from '../../components/settingsShell.ts';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
+import { tokens } from '../../theme/tokens.ts';
 import { Words } from '../overviewStages/StageMarks.tsx';
+import { tabFoot } from '../tabFoot.ts';
 import { type FrameFoot, useFoot } from '../writeToGuests/WriteFrame.tsx';
 import { WideButton } from '../writeToGuests/WriteParts.tsx';
 import type { Act } from './automaticFlow.ts';
@@ -34,7 +37,8 @@ export function useWhoFoot(
   const { bottom } = useSafeAreaInsets();
   const [high, setHigh] = useState(BUTTON);
   const alone = phone && who?.receipt === 'written';
-  const under = alone ? Math.max(bottom, CLEAR) : phone ? plain : OVER_EDGE;
+  const overTabs = tabFoot(bottom) + PHONE_TAB_BAR + tokens.spaceXl;
+  const under = alone ? Math.max(bottom, CLEAR) : phone ? overTabs : OVER_EDGE;
   const tall = under + high + FADED;
   if (who == null || page?.foot == null || who.offers != null || who.resend != null)
     return { room: alone ? bottom + CLEAR : plain, foot: null };

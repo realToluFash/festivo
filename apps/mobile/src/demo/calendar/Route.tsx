@@ -15,6 +15,7 @@ import { layoutOf } from '../../components/settingsShell.ts';
 import { settingsHref } from '../settings/Route.tsx';
 import { useKeptUnder } from '../useKeptUnder.ts';
 import { lookingAs } from '../settings/sample.ts';
+import { tabFoot } from '../tabFoot.ts';
 import { placesOf } from './calendarPlaces.ts';
 import { CalendarScreen } from './CalendarScreen.tsx';
 import { languageOf, speechIn } from './calendarSpeech.ts';
@@ -66,7 +67,7 @@ export function CalendarShell({
     }),
     [layout, openSection, toSettings, tell, onTab],
   );
-  const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
+  const foot = tabFoot(insets.bottom);
 
   return (
     <ShellContext.Provider value={shell}>

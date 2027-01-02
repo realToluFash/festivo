@@ -1,13 +1,37 @@
+import { readdirSync } from 'node:fs';
+
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { cssRule, stylesheet } from '../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 const ROSTER_CSS = stylesheet(import.meta.dirname, 'roster.css');
+
+/** Every rule in the demo's sheets, outside `@media (width >= 80rem)`, that takes a cell or column of the Roster's table away. */
+function rulesHidingRosterCells(): string[] {
+  const wide = '(width >= 80rem)';
+
+  return readdirSync(import.meta.dirname)
+    .filter((file) => file.endsWith('.css'))
+    .flatMap((file) => {
+      let sheet = stylesheet(import.meta.dirname, file).replaceAll(/\/\*[\s\S]*?\*\//gu, '');
+      for (let docked = mediaBlock(wide, sheet); docked !== ''; docked = mediaBlock(wide, sheet)) {
+        sheet = sheet.replace(`@media ${wide} {${docked}}`, '');
+      }
+
+      return [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/gu)]
+        .filter(
+          ([, selector = '', body = '']) =>
+            /\.(?:rs-table|bf-table|rs-gives|rs-beside)(?![\w-])/u.test(selector) &&
+            /display: none|visibility: (?:hidden|collapse)/u.test(body),
+        )
+        .map(([, selector = '']) => `${file}: ${selector.trim()}`);
+    });
+}
 
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
@@ -311,6 +335,10 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
       cssRule('.rs-table thead th:nth-child(2),\n  .rs-table thead th:nth-child(3)', narrow),
     ).toContain('min-width: 128px;');
     expect(cssRule('.rs-table thead th:nth-child(5)', narrow)).toContain('min-width: 168px;');
+  });
+
+  it('hides no Roster column below 1280 px, so scrolling the frame reaches them all (sc-222948)', () => {
+    expect(rulesHidingRosterCells()).toEqual([]);
   });
 
   it('keeps whole words in the Roster at every desk width, Link at 168 px (sc-75033)', () => {
