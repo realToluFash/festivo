@@ -1,0 +1,27 @@
+# sc-121073: the oldest billing status entry in the audit log (active to past due, at the foot of the log) reads in words: its What and its Changes row, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation whose log ends, oldest last, with a plan change and above it the active to past due entry (app:billing:contracts on an overdue contract invoice), and no more than a screen of entries below that.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible: '.*audit\.what.*'
+- repeat:
+    times: 6
+    commands:
+      - scroll
+- waitForAnimationToEnd
+- assertVisible: '.*(Changed the plan of|Cambió el plan de|forfait de l’organisation|Alterou o plano de).*'
+- takeScreenshot: log-foot
+- tapOn:
+    text: '.*(billing status of|estado de facturación de|statut de facturation de|estado de faturação de).*'
+    index: -1
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*(Payment overdue|Pago vencido|Paiement en retard|Pagamento em atraso).*'
+    timeout: 15000
+- takeScreenshot: entry-past-due
+- assertNotVisible: '.*(audit\.|past_due|read_only).*'

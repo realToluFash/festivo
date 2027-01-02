@@ -1,0 +1,40 @@
+# sc-138425: the app's iPad design demo, Seating, each List state, in ${ORIENT}. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=list
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-list
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=listOpen
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-listOpen
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=listSwap
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-listSwap
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=listChair
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-listChair
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=listRefused
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-listRefused
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=listReadOnly
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-listReadOnly
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=listShort
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-listShort
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceSeatList
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-presenceSeatList
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=seating&state=presenceTwoList
+- extendedWaitUntil: { visible: '.*Seating.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: demo-presenceTwoList

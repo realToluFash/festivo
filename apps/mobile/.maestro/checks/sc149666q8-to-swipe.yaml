@@ -1,0 +1,47 @@
+# sc-149666: step 2 from the switcher on the iPad upright, keys up, stops before the swipe.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- tapOn:
+    id: 'tab-today|frame.home'
+    optional: true
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.heading'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+- inputText: Swiped
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.primary'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.search'
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: 'createWalk.search'
+- inputText: N
+- waitForAnimationToEnd:
+    timeout: 3000
+- eraseText: 5
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: 'createWalk.countries'
+- takeScreenshot: before-swipe

@@ -1,0 +1,14 @@
+# sc-12923: the app's Staff area for a seeded event (EVENT) at ORIENT: the top, then the Reminder the day before card scrolled into view. STATE labels the screenshots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 10000 }
+- takeScreenshot: top-${STATE}
+- scrollUntilVisible:
+    { element: { id: 'reminder.card' }, direction: DOWN, timeout: 30000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'reminder.card' }, timeout: 10000 }
+- takeScreenshot: card-${STATE}

@@ -1,0 +1,18 @@
+# sc-120356: an iPad on its side: Today's cover ends in the bell alone (Search is the sidebar's row); the bell opens Notifications. Needs ORIENT=LANDSCAPE_LEFT and 3 unread notifications.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible: 'Notifications, 3 unread'
+    timeout: 30000
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- assertNotVisible:
+    id: 'today.search'
+- takeScreenshot: top
+- tapOn: 'Notifications, 3 unread'
+- extendedWaitUntil:
+    visible:
+      id: 'notifications.markAllRead'
+    timeout: 15000
+- takeScreenshot: notifications

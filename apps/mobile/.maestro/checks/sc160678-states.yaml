@@ -1,0 +1,106 @@
+# sc-160678: every state of the assistant in the product; L names the layout (portrait or land); needs ${EV}, an event whose Guests has the assistant, and the scripted assistant (`!long`, `!slow-primary`).
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: _sc160678-fresh.yaml
+- tapOn:
+    id: assistant.input
+- inputText: '!slow-primary'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.working
+    timeout: 8000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: prod-${L}-working
+- tapOn:
+    id: assistant.stop
+- extendedWaitUntil:
+    visible:
+      id: assistant.stopped
+    timeout: 5000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: prod-${L}-stoppedEarly
+- tapOn:
+    id: assistant.startAgain
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.turn
+    timeout: 5000
+- tapOn:
+    id: assistant.input
+- inputText: '!long'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 8000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: prod-${L}-writing
+- tapOn:
+    id: assistant.stop
+- extendedWaitUntil:
+    visible:
+      id: assistant.stopped
+    timeout: 5000
+- takeScreenshot: prod-${L}-stopped
+- tapOn:
+    id: assistant.startAgain
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.turn
+    timeout: 5000
+- tapOn:
+    id: assistant.input
+- inputText: '!long'
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.writing
+    timeout: 8000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff
+    timeout: 30000
+- takeScreenshot: prod-${L}-cutOff
+- tapOn:
+    id: assistant.cutOff.tryAgain
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff.tryAgain
+      enabled: false
+    timeout: 30000
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: prod-${L}-cutOffOffline
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil:
+    visible:
+      id: assistant.cutOff.tryAgain
+      enabled: true
+    timeout: 60000
+- takeScreenshot: prod-${L}-cutOff-backOnline

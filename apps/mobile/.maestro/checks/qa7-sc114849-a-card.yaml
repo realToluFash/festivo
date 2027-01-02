@@ -1,0 +1,41 @@
+# sc-114849: Service upright on ${EV}: open ${T} from its tile, scroll the card, close by Close; from its List row, close by the scrim; Go to table from Alerts. Vars: METRO_URL, EV, T (table key).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.plan' }, timeout: 30000 }
+- tapOn: { id: 'room.view.plan' }
+- scrollUntilVisible: { element: { id: 'room.tile.${T}' }, direction: DOWN }
+- tapOn: { id: 'room.tile.${T}' }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: card-tile
+- scroll
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: card-scrolled
+- tapOn: { id: 'room.close' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertNotVisible: { id: 'room.sheet' }
+- takeScreenshot: card-closed-tile
+- scrollUntilVisible: { element: { id: 'room.view.list' }, direction: UP }
+- tapOn: { id: 'room.view.list' }
+- scrollUntilVisible: { element: { id: 'room.row.${T}' }, direction: DOWN }
+- tapOn: { id: 'room.row.${T}' }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: card-row
+- tapOn: { point: '50%,3%' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: card-scrim-closed
+- scrollUntilVisible: { element: { id: 'room.alerts' }, direction: DOWN }
+- extendedWaitUntil: { visible: { id: 'service.room' }, timeout: 10000 }
+- takeScreenshot: alerts
+- tapOn: { id: 'room\.go\..*', index: 0 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: 'room.sheet' }, timeout: 10000 }
+- takeScreenshot: card-goto

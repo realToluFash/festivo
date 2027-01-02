@@ -1,0 +1,23 @@
+# sc-133063: ${EV}'s Seating on a tablet, on the Floor plan, with a colleague at a desk: their chip shows.
+# The colleague is the harness's (/colleague?event=${EV}&to=here), taken off again when the check ends.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /colleague?to=gone
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating.roomSurface'
+    timeout: 30000
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /colleague?event=${EV}&to=here
+- extendedWaitUntil:
+    visible:
+      id: 'seating.person.${output.helper.userId}'
+    timeout: 20000
+- takeScreenshot: on-plan
