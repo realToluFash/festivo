@@ -65,6 +65,7 @@ export function PlanChange({
   comparing,
   bought = null,
   onPaid,
+  onMoved,
   meter,
   called,
   outstanding = null,
@@ -80,6 +81,8 @@ export function PlanChange({
   /** The plan already paid for when the page opens, in place of the state's own. */
   bought?: Buying | null;
   onPaid?: (plan: Buying) => void;
+  /** The plan now in force, for the cards beside this one. */
+  onMoved?: (plan: PlanKey) => void;
   /** What the page under the comparison counts, where the state's own count is another organisation's. */
   meter?: Meter;
   called?: string;
@@ -242,6 +245,7 @@ export function PlanChange({
       setHosted('plan');
     } else if (kind === 'move_up' && to !== 'free') {
       setPlan(to);
+      onMoved?.(to);
       setDowngraded(false);
       setSaid(
         `${cw.yourPlan}: ${pw.names[to]}. ${(period === 'year' ? w.yearly : w.monthly)(money(tieredCatalogue(listed, country)[to].prices[currency][period], currency, locale), renewsOn(renews, locale, clock))}.`,
@@ -313,6 +317,7 @@ export function PlanChange({
     const on = buying?.period ?? 'month';
     const until = firstRenewal(on);
     setPlan(landed);
+    onMoved?.(landed);
     onPaid?.({ plan: landed, period: on });
     setPeriod(on);
     setRenews(until);
@@ -358,10 +363,12 @@ export function PlanChange({
     setDowngraded(true);
     if (to === 'free') {
       setPlan('free');
+      onMoved?.('free');
       setPeriod('month');
       setSaid(`${cw.yourPlan}: ${cw.free}. ${pw.downgraded}`);
     } else {
       setPlan(to);
+      onMoved?.(to);
       setToday(renews);
       setRenews(renewalAfter(renews, period));
       setSaid(`${cw.yourPlan}: ${pw.names[to]}. ${pw.downgradedPaid(pw.names[to])}`);
