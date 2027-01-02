@@ -477,9 +477,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
             draft={draft}
             tools={draft.step === 'write'}
             refused={
-              lost && lostRefused
-                ? mealWords.refusal
-                : (refused ?? (draft.foundNobody === draft.to ? MW.nobodyLine : null))
+              lost && lostRefused ? (
+                <span lang={mealWords.lang}>{mealWords.refusal}</span>
+              ) : (
+                (refused ?? (draft.foundNobody === draft.to ? MW.nobodyLine : null))
+              )
             }
             wrong={wrong}
             follows={draft.follows}
@@ -796,7 +798,7 @@ export function Composer({
 }: {
   draft: Pick<Draft, 'subject' | 'body' | 'seed' | 'opens' | 'restored'>;
   tools: boolean;
-  refused: string | null;
+  refused: ReactNode;
   wrong?: Refusals;
   onSend: () => void;
   onPreview: () => void;

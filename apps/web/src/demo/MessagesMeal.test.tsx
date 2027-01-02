@@ -102,6 +102,7 @@ describe('the meal condition on To, at a desk (sc-216614)', () => {
     expect(count()).toContain(REFUSAL);
     expect(count()).not.toMatch(/\d/u);
     fireEvent.click(within(popover()).getByRole('button', { name: 'Save this audience' }));
+    expect(within(popover()).queryByRole('textbox', { name: 'Name this audience' })).toBeNull();
     expect(count()).toContain(REFUSAL);
 
     fireEvent.click(removeMeal());
@@ -121,6 +122,27 @@ describe('the meal condition on To, at a desk (sc-216614)', () => {
     expect(screen.queryByText(/nobody to preview it as/u)).toBeNull();
   });
 
+  it('refuses a press of Send once access is lost, before the check', SLOW, async () => {
+    await messages('state=mealLost');
+    expect(document.querySelector('[data-focus="refused"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const refusal = document.querySelector('[data-focus="refused"]');
+
+    expect(refusal?.textContent).toBe(REFUSAL);
+    expect(document.querySelector('.mg-check')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Send to/u })).toBeNull();
+  });
+
+  it('is offered in New message alone, not on an invitation', SLOW, async () => {
+    await messages('state=inviteTo');
+    fireEvent.click(within(popover()).getByRole('radio', { name: 'Guests who…' }));
+    fireEvent.click(within(popover()).getByRole('button', { name: 'Add a condition' }));
+
+    expect(within(popover()).getByRole('button', { name: 'Not sure yet' })).toBeTruthy();
+    expect(within(popover()).queryByRole('button', { name: OPTION })).toBeNull();
+  });
+
   it('sent nothing when nobody matched at its time', SLOW, async () => {
     await messages('state=mealNobodyDue');
 
@@ -134,5 +156,10 @@ describe('the meal condition on To, at a desk (sc-216614)', () => {
     await messages(`state=mealLost&locale=${locale}`);
     expect(removeMeal(words.option)).toBeTruthy();
     expect(screen.getByText(words.refusal).getAttribute('lang')).toBe(locale);
+
+    fireEvent.click(document.querySelector('[data-focus="send"]') as HTMLElement);
+    const beside = document.querySelector(`[data-focus="refused"] [lang="${locale}"]`);
+
+    expect(beside?.textContent).toBe(words.refusal);
   });
 });

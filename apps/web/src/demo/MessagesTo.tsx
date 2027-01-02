@@ -30,6 +30,7 @@ import {
   saveRefusal,
   savedInOrder,
   savedOf,
+  usable,
   withName,
   withSaved,
   without,
@@ -92,7 +93,9 @@ export function ToPopover({
   counted?: Counted;
 }) {
   const { say, to: event } = useInbox();
-  const { book, everySaved, setBook, viewed } = event;
+  const { everySaved, setBook, viewed } = event;
+  const meals = event.meals && !invite;
+  const book = usable(event.book, meals);
   const meal = useMealWords();
   const [first] = useState(event.view);
   const [adding, setAdding] = useState(first.adding);
@@ -133,7 +136,7 @@ export function ToPopover({
   const left = ADDABLE.filter((kind) =>
     kind === 'group'
       ? options.length > 0
-      : who?.includes(kind) !== true && (kind !== 'mealPending' || event.meals),
+      : who?.includes(kind) !== true && (kind !== 'mealPending' || meals),
   );
   const shown = !counting && counted?.unnamed !== true && count != null && count > 0;
 
