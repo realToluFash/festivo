@@ -1,0 +1,24 @@
+# sc-147449 / sc-3983 (qa3): the shared event header with the assistant closed, on Seating and on Guests, as it draws at the current text size (iPhone SE, largest text). Pass EVENT, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: ${SHOT}-seating
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: assistant.button
+- takeScreenshot: ${SHOT}-guests

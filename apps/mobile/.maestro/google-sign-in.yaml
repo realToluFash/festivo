@@ -1,0 +1,60 @@
+# Types the Google testing account into Google's own sign-in page. sc-141595.
+#
+#   node scripts/qa-env.mjs google-sign-in --android
+#
+# The values arrive as MAESTRO_GOOGLE_EMAIL and MAESTRO_GOOGLE_PASSWORD in Maestro's
+# environment, set by the harness from the stack's ignored root .env. Never `-e`: that puts
+# the password in the command line. No screenshot after the password is typed.
+#
+# After each Next the named pages are asserted before the generic check, so a run that stops
+# names the page it stopped on.
+appId: com.android.chrome
+---
+- extendedWaitUntil:
+    visible: 'Email or phone'
+    timeout: 5000
+    label: "Google's sign-in page is not open"
+- tapOn: 'Email or phone'
+- inputText: ${MAESTRO_GOOGLE_EMAIL}
+- tapOn: 'Next'
+- extendedWaitUntil:
+    visible: '.*(Enter your password|Couldn.t find your Google Account|Type the text|not a robot|CAPTCHA|Verify it.s you).*'
+    timeout: 15000
+    label: 'Google showed no known page after the address'
+- assertNotVisible:
+    text: '.*Couldn.t find your Google Account.*'
+    label: "Google stopped on: Couldn't find your Google Account"
+- assertNotVisible:
+    text: '.*(Type the text|not a robot|CAPTCHA).*'
+    label: 'Google stopped on: a CAPTCHA'
+- assertNotVisible:
+    text: '.*Verify it.s you.*'
+    label: "Google stopped on: Verify it's you"
+- assertVisible:
+    text: 'Enter your password'
+    label: 'Google stopped on a page that is not the password step'
+- tapOn:
+    text: 'Enter your password'
+    index: 0
+# The one and only time the password is typed in a run.
+- inputText: ${MAESTRO_GOOGLE_PASSWORD}
+- tapOn: 'Next'
+# Optional: on Wrong password the field stays, and the named check below must be the one that fails.
+- extendedWaitUntil:
+    notVisible: 'Enter your password'
+    timeout: 20000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertNotVisible:
+    text: '.*Wrong password.*'
+    label: 'Google stopped on: Wrong password'
+- assertNotVisible:
+    text: '.*(Type the text|not a robot|CAPTCHA).*'
+    label: 'Google stopped on: a CAPTCHA'
+- assertNotVisible:
+    text: '.*Verify it.s you.*'
+    label: "Google stopped on: Verify it's you"
+- assertNotVisible:
+    text: 'Enter your password'
+    label: 'Google kept the password step open'

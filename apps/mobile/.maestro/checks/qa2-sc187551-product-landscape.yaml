@@ -1,0 +1,20 @@
+# sc-187551 (qa2), tablet on its side: guest details for a reply from the WhatsApp reminder button (${G1}, found by ${F1}) and from its link (${G2}, by ${F2}) on ${EV}. Vars: METRO_URL, EV, F1, G1, F2, G2, LAYOUT, STATE_SUFFIX.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- waitForAnimationToEnd
+- runFlow: { file: sc145124-open-guest.yaml, env: { EV: '${EV}', FIND: '${F1}', ID: '${G1}' } }
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestDetails-${LAYOUT}-replyFromReminderButton${STATE_SUFFIX}-product
+- back
+- waitForAnimationToEnd
+- runFlow: { file: sc145124-open-guest.yaml, env: { EV: '${EV}', FIND: '${F2}', ID: '${G2}' } }
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: guestDetails-${LAYOUT}-replyFromReminderLink${STATE_SUFFIX}-product

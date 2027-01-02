@@ -1,0 +1,33 @@
+# sc-77904 (qa3): Text links to {n} on the Staff list of event ${E} opens sc-3931's check; GO=true presses its confirm.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${E}?area=staff
+- extendedWaitUntil:
+    visible:
+      id: staff.roster
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: staff.bulk
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: staff.bulk
+- extendedWaitUntil:
+    visible:
+      id: staff.check
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${PFX}-check
+- runFlow:
+    when:
+      true: ${GO == 'true'}
+    commands:
+      - tapOn:
+          id: staff.check.go
+      - extendedWaitUntil:
+          notVisible:
+            id: staff.check
+          timeout: 15000
+      - waitForAnimationToEnd
+      - takeScreenshot: ${PFX}-after

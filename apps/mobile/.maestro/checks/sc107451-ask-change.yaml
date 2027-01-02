@@ -1,0 +1,20 @@
+# sc-107451: Change provider asks first.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      text: '{{t:sso.title}}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sso.change
+    direction: DOWN
+- tapOn:
+    id: sso.change
+- extendedWaitUntil:
+    visible:
+      id: sso.change.confirm
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ask-change

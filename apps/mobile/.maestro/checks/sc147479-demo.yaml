@@ -1,0 +1,94 @@
+# sc-147479: the demo's nine Overview states for side-by-side pairs; L names the layout; needs no event.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/assistant?overview=explainsOnly
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-explainsOnly
+- openLink: ${METRO_URL}/--/demo/assistant?overview=questionsOnly
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-questionsOnly
+- openLink: ${METRO_URL}/--/demo/assistant?overview=questionsOnlyAsk
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-questionsOnlyAsk
+- openLink: ${METRO_URL}/--/demo/assistant?overview=offline
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-offline
+- openLink: ${METRO_URL}/--/demo/assistant?overview=summary
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-summary
+- openLink: ${METRO_URL}/--/demo/assistant?overview=noBudget
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-noBudget
+- openLink: ${METRO_URL}/--/demo/assistant?overview=late
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-late
+- openLink: ${METRO_URL}/--/demo/assistant?overview=nothingLate
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-nothingLate
+- openLink: ${METRO_URL}/--/demo/assistant?overview=paused
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 4000
+- assertVisible:
+    id: assistant.input
+- takeScreenshot: demo-${L}-paused

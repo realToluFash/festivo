@@ -1,0 +1,23 @@
+# sc-5033: on ${EV}'s Floor plan in ${ORIENT}, nobody picked, Seat chosen: the add bar shows, and Without a seat as it arrives (heading, empty line, switch). Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${ORIENT != 'PORTRAIT'}
+    commands:
+      - runScript:
+          file: ../batch/helper.js
+          env:
+            ASK: /landscape
+      - waitForAnimationToEnd:
+          timeout: 3000
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.tray' }, timeout: 10000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.addTable' }
+- assertVisible: { id: 'seating\.trayHead' }
+- takeScreenshot: seat-empty
+- assertNotVisible: { id: 'seating\.clearSearch' }

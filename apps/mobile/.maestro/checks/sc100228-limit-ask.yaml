@@ -1,0 +1,22 @@
+# sc-100228: Make live past the live-events limit, as someone without billing.manage: the refusal with Ask an owner, then what pressing it says (the confirmation, or the not-sent line once the hour's asks are spent). Needs ${METRO_URL}, ${EVENT_ID} (a hosted draft in an organisation at its live-events limit). SIDE turns a tablet (PORTRAIT or LANDSCAPE_LEFT).
+appId: host.exp.Exponent
+---
+- setOrientation: ${SIDE}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}
+- extendedWaitUntil: { visible: '{{t:eventLive.makeLive}}.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: '{{t:eventLive.makeLive}}.*'
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.limit.ask' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: limit-ask-refusal
+- tapOn: { id: 'events.makeLive.limit.ask' }
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil:
+    {
+      notVisible: { id: 'events.makeLive.limit.ask', enabled: false },
+      timeout: 3000,
+      optional: true,
+    }
+- takeScreenshot: limit-ask-said

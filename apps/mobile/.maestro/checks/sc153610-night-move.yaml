@@ -1,0 +1,27 @@
+# sc-153610: on EVENT's night, choose ITEM's row, open Move, and screenshot each step: the places, the list of changed times, then '{n} items moved' when CONFIRM=1, otherwise Cancel. PLACE is the place's testID suffix (start, end or after.<id>).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/night
+- extendedWaitUntil: { visible: { id: 'night.next' }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: 'night.later.${ITEM}' }, timeout: 10000 }
+- tapOn: { id: 'night.later.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.chosen.move.${ITEM}' }, timeout: 8000 }
+- tapOn: { id: 'night.chosen.move.${ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.move.place.${PLACE}' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: move-places
+- tapOn: { id: 'night.move.place.${PLACE}' }
+- extendedWaitUntil: { visible: { id: 'night.move.confirm' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: move-changes
+- runFlow:
+    when: { true: "${typeof CONFIRM !== 'undefined' && CONFIRM == '1'}" }
+    commands:
+      - tapOn: { id: 'night.move.confirm' }
+      - extendedWaitUntil: { notVisible: { id: 'night.move.confirm' }, timeout: 8000 }
+      - waitForAnimationToEnd
+      - takeScreenshot: move-moved
+- runFlow:
+    when: { true: "${typeof CONFIRM === 'undefined' || CONFIRM != '1'}" }
+    commands:
+      - tapOn: { id: 'night.move.cancel' }

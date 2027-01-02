@@ -1,0 +1,7 @@
+# sc-164526: record-chief on a tablet on its side (wraps qa7-sc164526-record-chief).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: qa7-sc164526-record-chief.yaml
+- setOrientation: PORTRAIT
