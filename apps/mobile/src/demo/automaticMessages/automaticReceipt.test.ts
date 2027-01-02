@@ -151,20 +151,25 @@ describe('who a message reached', () => {
     expect(first('who-view-only')).toEqual([['Abiodun Salako', neither, 0, []]]);
   });
 
-  it('offers a resend only where somebody could be told', () => {
-    const offers = WHO_STATES.filter((key) => STARTS[key]().who?.resend == null).filter(
-      (key) => pageOf(key).foot === 'resend',
-    );
+  const OFFERS: readonly StateKey[] = [
+    'who-address-added',
+    'who-not-now',
+    'who-not-sent',
+    'who-several',
+    'who-long-name',
+    'who-refuses',
+  ];
 
-    expect(offers).toEqual([
-      'who-address-added',
-      'who-not-now',
-      'who-not-sent',
-      'who-several',
-      'who-long-name',
-      'who-refuses',
-    ]);
-    expect(WHO_STATES.filter((key) => pageOf(key).foot === 'readOnly')).toEqual(['who-view-only']);
+  it('has a page for each state that offers a resend, and for the one only read', () => {
+    expect(WHO_STATES).toEqual(expect.arrayContaining([...OFFERS, 'who-view-only']));
+  });
+
+  it.each(WHO_STATES)('offers a resend in %s only where somebody could be told', (key) => {
+    const { foot } = pageOf(key);
+    const reviewing = STARTS[key]().who?.resend != null;
+
+    expect(!reviewing && foot === 'resend').toBe(OFFERS.includes(key));
+    expect(foot === 'readOnly').toBe(key === 'who-view-only');
   });
 
   it.each(WHO_STATES)('counts %s as the timeline and the Messages tab do', (key) => {

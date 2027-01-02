@@ -654,7 +654,7 @@ describe('a refused press', () => {
     expect(page.landed).toEqual([
       [
         expect.stringMatching(/^Needs/u),
-        expect.stringMatching(/^What else do they need\? Say which/u),
+        expect.stringMatching(/^What else do they need\?Required Say which/u),
         `${FORM}.access.which`,
         false,
       ],
