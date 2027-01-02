@@ -18,10 +18,6 @@ RULES = "soirely.rules"
 REPORT_CHARS = 2000
 # Where an account pays less for input it has sent before, and models.json names no price.
 CACHED_INPUT = 0.1
-# Every call sends the whole conversation again. Replayed over the runs of 1 and 2 Jan 2027, a
-# summary at 80k saves the demo reviewer a quarter and costs no other role; at 60k the design
-# lead pays more in summaries than it saves.
-COMPACT_TOKENS = 80_000
 
 
 def command(values, home, cwd, scratch, writable=()):
@@ -30,7 +26,7 @@ def command(values, home, cwd, scratch, writable=()):
     argv = ["codex", "exec", "--json", "--approve-for-me", "--model", values["model"],
             "-c", f"model_reasoning_effort={json.dumps(values['effort'])}",
             "-c", "sandbox_workspace_write.network_access=true",
-            "-c", f"model_auto_compact_token_limit={COMPACT_TOKENS}",
+            "-c", f"model_auto_compact_token_limit={values['compactTokens']}",
             "--cd", str(cwd), "--output-last-message", str(last_message(scratch))]
     for folder in dict.fromkeys(str(each) for each in (scratch, *writable)):
         argv += ["--add-dir", folder]

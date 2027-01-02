@@ -135,8 +135,8 @@ written since, and the run opens only what changed or what the page leaves out. 
 the last. `sq <role> done` says so when a run leaves no page. A page is the machine's own, like
 the notes, and goes after 60 days without a save.
 
-A Codex worker also has its conversation summarised at 80,000 tokens, since every call sends all
-of it again.
+A Codex worker also has its conversation summarised, at 80,000 tokens unless `compactTokens` says
+otherwise ([machines](machines.md)), since every call sends all of it again.
 
 **Milestone notes.** A worker stopped part way, by its time or memory limit or a crash,
 never writes its closing note. So a worker writes a short `sq <role> note` at each

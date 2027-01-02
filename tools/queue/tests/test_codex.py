@@ -14,7 +14,7 @@ from soirely_queue.runtimes import codex
 from .test_runner import ON_ZERO, FakePlatform, config, work
 
 FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "codex-exec-events.jsonl"
-VALUES = {"model": "gpt-6.2-sol", "effort": "medium"}
+VALUES = {"model": "gpt-6.2-sol", "effort": "medium", "compactTokens": 90_000}
 PRICED = {"gpt-6.2-sol": {"usdPerMillion": {"input": 2, "output": 10}}}
 
 
@@ -29,9 +29,9 @@ class Command(unittest.TestCase):
         self.assertEqual(argv[argv.index("--output-last-message") + 1], "/scratch/last.txt")
         self.assertTrue(env["CODEX_HOME"].endswith(".codex-soirely"))
 
-    def test_a_long_conversation_is_summarised(self):
+    def test_a_long_conversation_is_summarised_at_the_roles_limit(self):
         argv, _ = codex.command(VALUES, "~/.codex", "/work", "/scratch")
-        self.assertIn(f"model_auto_compact_token_limit={codex.COMPACT_TOKENS}", argv)
+        self.assertIn("model_auto_compact_token_limit=90000", argv)
 
     def test_the_run_may_write_to_its_scratch_and_each_folder_named_once(self):
         argv, _ = codex.command(VALUES, "~/.codex", "/work", "/scratch",
