@@ -2,7 +2,7 @@ import type { GuestMessageDelivery } from '@soirely/api-client';
 import { type AddressUpdate, type WhoItReached, whoItReached } from '@soirely/domain';
 
 import { notReached } from '../../kit/whoReached.ts';
-import { type Channel, CHANNELS, coverageOf } from '../writeToGuests/writeRules.ts';
+import { CREDITS_EACH, type Channel, CHANNELS, coverageOf } from '../writeToGuests/writeRules.ts';
 import { byName } from '../writeToGuests/writeSample.ts';
 import {
   type Guest,
@@ -218,6 +218,9 @@ export interface Audience {
   waits: readonly { id: string; channel: Channel }[];
 }
 
+const moreOf = ({ more }: Sent) =>
+  Array.from({ length: more?.group === 'notConfirmed' ? more.count : 0 }, (_, at) => `more.${at}`);
+
 /** Whom a resend by the channels ticked tells now, whom it still cannot, and what it takes. */
 export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[]): Audience {
   const all = leftBy(setup, sent).map(({ guest, unsure }) => ({
@@ -241,17 +244,24 @@ export function audienceOf(setup: Setup, sent: Sent, ticked: readonly Channel[])
     setup.credits,
     setup.guests,
   );
+  const more = moreOf(sent);
+  const texted = ticked.includes('sms') ? more : [];
+  const uses = used + texted.length * CREDITS_EACH;
 
   return {
     ticked,
-    people: people.map(({ id, name, by, unsure }) => ({ id, name, by, unsure })),
+    people: [
+      ...people.map(({ id, name, by, unsure }) => ({ id, name, by, unsure })),
+      ...texted.map((id) => ({ id, name: '', by: ['sms'] as const, unsure: true })),
+    ],
     // Whom another channel would tell stands before whom none can.
     left: [
       ...left.filter((one) => one.why !== 'neither'),
+      ...(texted.length > 0 ? [] : more).map((id) => ({ id, name: '', why: 'noEmail' as const })),
       ...left.filter((one) => one.why === 'neither'),
     ],
-    uses: used,
-    after: setup.credits - used,
+    uses,
+    after: setup.credits - uses,
     waits: waits.map(({ person, channel }) => ({ id: person.id, channel })),
   };
 }

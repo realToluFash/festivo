@@ -142,6 +142,8 @@ export const BOARD_OF = {
   'resend-sms-alone': '375',
   'resend-email-two': '377',
   'resend-no-credits': '378',
+  'resend-1250': '353',
+  'resend-12500': '374',
   'who-refuses': null,
   'resend-people-change': null,
   'resend-cost-changes': null,
@@ -189,6 +191,7 @@ export const ALSO_ON: Readonly<Partial<Record<keyof typeof BOARD_OF, readonly st
   'resend-counted': ['304'],
   'resend-lists': ['330'],
   'resend-one-guest': ['376'],
+  'resend-1250': ['364'],
   'resend-email-alone': ['379', '380', '381', '382'],
   'resend-email-two': ['383', '384', '394', '395', '396'],
 };
@@ -491,6 +494,17 @@ const who = (told: Told, opens: Partial<OpensAt> = {}, open: Partial<Start> = {}
     ...open,
     who: { receipt: 'before', from: 'messages', ...opens },
   });
+/** That many told by SMS, all but one of them beyond the sample's guests. */
+const texts = (count: number): Start => {
+  const start = resend(oneEach({ reached: ADAORA }));
+  const went = start.setup.went.map((one) =>
+    one.message === 'before'
+      ? { ...one, more: { count: count - 1, group: 'notConfirmed' as const } }
+      : one,
+  );
+
+  return { ...start, setup: { ...start.setup, went, credits: 15_000 } };
+};
 const resend = (
   told: Told,
   opens: NonNullable<OpensAt['resend']> = {},
@@ -766,6 +780,8 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
   'resend-sms-alone': () => resend(oneEach(), { by: ['sms'] }),
   'resend-email-two': () => resend(oneEach({ added: ABIODUN }), { by: ['email'] }),
   'resend-no-credits': () => resend(oneEach({ reached: ALHAJI, added: ABIODUN })),
+  'resend-1250': () => texts(1250),
+  'resend-12500': () => texts(12_500),
   'who-refuses': () => who(ADDED_SINCE, { offers: ABIODUN }, { place: 'guest', losesSend: true }),
   'resend-people-change': () => resend(SEVERAL_LEFT, {}, { meanwhile: PEOPLE_CHANGE }),
   'resend-cost-changes': () => resend(SEVERAL_LEFT, {}, { meanwhile: COST_CHANGES }),

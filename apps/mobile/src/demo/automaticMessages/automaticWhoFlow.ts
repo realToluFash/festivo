@@ -292,7 +292,10 @@ function check(flow: Flow, who: Who, resend: Resend): Flow {
       moved: true,
     });
   const at = new Date(setup.now).toISOString();
-  const again = now.people.flatMap(({ id, by }) =>
+  const listed = new Set(setup.guests.map(({ id }) => id));
+  const rows = now.people.filter(({ id }) => listed.has(id));
+  const more = now.people.length - rows.length;
+  const again = rows.flatMap(({ id, by }) =>
     by.map((channel) => ({
       guest: id,
       channel,
@@ -304,7 +307,10 @@ function check(flow: Flow, who: Who, resend: Resend): Flow {
   return withFilterKept({
     ...withWho(
       withSetup(known, {
-        ...withOutcome(setup, who.receipt, (was) => ({ again: [...(was.again ?? []), ...again] })),
+        ...withOutcome(setup, who.receipt, (was) => ({
+          again: [...(was.again ?? []), ...again],
+          ...(more > 0 && { more: { count: more, group: 'inProgress' } }),
+        })),
         credits: now.after,
       }),
       { resend: null, offers: null, refused: null },

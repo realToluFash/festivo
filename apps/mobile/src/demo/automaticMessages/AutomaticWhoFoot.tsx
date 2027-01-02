@@ -17,7 +17,7 @@ import { CARD_MOST, ResendBar } from './AutomaticResendBar.tsx';
 import { useWords } from './AutomaticSpeech.tsx';
 import type { WhoPage } from './automaticWho.ts';
 import type { Who } from './automaticWhoFlow.ts';
-import { useWhoInset } from './AutomaticWhoHead.tsx';
+import { LINE_KEPT, useWhoInset } from './AutomaticWhoHead.tsx';
 import { story } from './automaticWords.ts';
 import { type ReviewGuard, useReviewGuard } from './useReviewGuard.ts';
 
@@ -131,16 +131,14 @@ export function useWhoFoot(
       </Measured>
     ),
   };
+  const overTabs = tabs > 0 && stacked && who != null ? tabs + TABS.over : null;
   if (!some || !stands)
     return {
       ...shared,
       stands: false,
-      room: ends,
+      room: overTabs == null ? ends : overTabs + LINE_KEPT,
       follows: some && !reviewing ? way(false) : null,
-      foot:
-        tabs > 0 && stacked && who != null
-          ? { tall: tabs + TABS.over, image: TABS.fade, children: null }
-          : null,
+      foot: overTabs == null ? null : { tall: overTabs, image: TABS.fade, children: null },
     };
 
   return {

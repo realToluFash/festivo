@@ -75,7 +75,7 @@ export function ResendReview({
   page,
   setup,
   hold,
-  foot: { room, stands, tabs, guard },
+  foot: { room, stands, tabs, guard, foot: stood },
 }: {
   resend: Resend;
   who: Who;
@@ -100,7 +100,11 @@ export function ResendReview({
       setLine(lineLeft(y - headAt.current.y, headAt.current.height, scale));
     },
   });
-  const { by, notice, onNotice, onTall } = useLift(scroll, body.offset, found != null, !stands);
+  const { by, notice, onNotice, onTall } = useLift(scroll, body.offset, {
+    noticed: found != null,
+    lifts: !stands,
+    under: (stood?.tall ?? 0) - endsOver,
+  });
   const [end, setEnd] = useState<number | null>(null);
   const foot = end == null ? room : endRoom({ seen: seen + endsOver, end, room, tabs });
 
@@ -180,12 +184,20 @@ export function ResendReview({
   );
 }
 
-/** Brings the start of the notice over the card into sight where it is above that. Where the card's own end has its buttons it also `lifts` the page by as much as the notice needs, and both ways the page goes down again as it leaves, so that what is pressed stays where it was. */
+/** Brings the start of the notice over the card into sight where that is above it, or where the foot cuts any of the notice. Where the card's own end has its buttons it also `lifts` the page by as much as the notice needs, and both ways the page goes down again as it leaves, so that what is pressed stays where it was. */
 function useLift(
   scroll: RefObject<ScrollViewInstance | null>,
   offset: RefObject<number>,
-  noticed: boolean,
-  lifts: boolean,
+  {
+    noticed,
+    lifts,
+    under,
+  }: {
+    noticed: boolean;
+    lifts: boolean;
+    /** How much of the scroll's own foot is under what stands there. */
+    under: number;
+  },
 ) {
   const notice = useRef<ViewInstance>(null);
   const taken = useRef(0);
@@ -212,16 +224,20 @@ function useLift(
     if (down === 0) return;
     taken.current = shown;
     const from = goes.current ?? offset.current;
-    const goTo = (most: number) => {
-      const to = Math.max(0, from + Math.min(lifts ? down : Math.min(down, 0), most));
+    const goBy = (by: number) => {
+      const to = Math.max(0, from + by);
       if (to === from && goes.current == null) return;
       goes.current = to;
       go();
     };
-    if (shown === 0) goTo(down);
+    if (shown === 0) goBy(down);
     else
-      (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_left, top) =>
-        notice.current?.measureInWindow((_x, y) => goTo(y - top - LINE_KEPT)),
+      (scroll.current as unknown as ViewInstance | null)?.measureInWindow((_left, top, _w, seen) =>
+        notice.current?.measureInWindow((_x, y, _wide, height) => {
+          const start = y - top - LINE_KEPT;
+          const cut = y + height > top + seen - under;
+          goBy(lifts ? Math.min(down, start) : cut ? start : Math.min(start, 0));
+        }),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown]);
@@ -233,6 +249,8 @@ function useLift(
     onTall: (part: 'page' | 'seen', height: number) => {
       tall.current[part] = height;
       go();
+      // A page too short for it ends with the notice in sight, and is not to move again later.
+      if (part === 'page' && !lifts) goes.current = null;
     },
   };
 }

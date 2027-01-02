@@ -39,6 +39,9 @@ const device = vi.hoisted(() => ({
   told: [] as string[],
   /** Too little of the page would stay clear for its buttons to stand over it. */
   low: false,
+  scale: 1,
+  /** How wide a charge's amount is with its unit. */
+  pair: 100,
 }));
 const { Drawn, Pressed, flat } = vi.hoisted(() => {
   interface DrawnProps {
@@ -104,7 +107,11 @@ const { Drawn, Pressed, flat } = vi.hoisted(() => {
           : (own.current?.textContent?.length ?? 0);
       if (told.current === height) return;
       told.current = height;
-      onLayout?.({ nativeEvent: { layout: { y: 0, width: 353, height } } });
+      onLayout?.({
+        nativeEvent: {
+          layout: { y: 0, width: testID?.endsWith('.pair') ? device.pair : 353, height },
+        },
+      });
     });
 
     return (
@@ -191,6 +198,7 @@ vi.mock('react-native', () => ({
       <div
         data-testid={testID}
         data-inset={flat(contentContainerStyle).paddingHorizontal as number}
+        data-room={flat(contentContainerStyle).paddingBottom as number}
       >
         {children}
       </div>
@@ -272,8 +280,8 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   PillWords: Drawn,
   Words: Drawn,
   useMarkSize: (size: number) => size,
-  useStacked: () => false,
-  useTextScale: () => 1,
+  useStacked: () => device.scale > 1.35,
+  useTextScale: () => device.scale,
 }));
 vi.mock('../overviewStages/overviewStagesFit.ts', async (actual) => ({
   ...(await actual<typeof OverviewFit>()),
@@ -428,6 +436,8 @@ beforeEach(() => {
     focus: [],
     told: [],
     low: false,
+    scale: 1,
+    pair: 100,
   });
   host = document.createElement('div');
   document.body.append(host);
@@ -1142,6 +1152,43 @@ describe('the review of a resend', () => {
     press(SEND);
     await wait(SAVED_MS);
     expect(device.scrolls).toEqual([200 + 60 - 110 - 8]);
+  });
+
+  it('goes down to a notice that came under the foot, and holds Send for a fresh press', async () => {
+    device.places[`${REVIEW}.lift`] = { y: 710, height: 39 };
+    open('resend-same-count');
+    press(SEND);
+    await wait(SAVED_MS);
+    expect(device.scrolls[0]).toBe(710 - 110 - 8);
+    expect(new Set(device.scrolls).size).toBe(1);
+    act(() => device.grow[REVIEW]?.(6000));
+    const settled = device.scrolls.length;
+    act(() => device.grow[REVIEW]?.(6100));
+
+    expect([device.scrolls.length, find(REVIEW) != null]).toEqual([settled, true]);
+  });
+
+  it('ends over the tabs’ own fade at larger text, with 8 clear of it', () => {
+    Object.assign(device, { low: true, scale: 3.571 });
+    open('resend-1250', 'phone', 'es');
+
+    expect(there(REVIEW).dataset.room).toBe('96');
+  });
+
+  it('draws a WhatsApp charge at the largest text as a sentence, with nothing over it', async () => {
+    Object.assign(device, { low: true, scale: 3.571, pair: 900, seen: 130 });
+    open('resend');
+    const charge = () => [...there(`${REVIEW}.charge`).children].map((one) => one.textContent);
+    expect(charge().slice(-3)).toEqual(['Text cost:', '1', 'credit']);
+    const measured = there(REVIEW).dataset.room;
+    press(by('whatsapp'));
+    await wait(COUNTED_MS);
+    press(by('sms'));
+    await wait(COUNTED_MS);
+
+    expect(charge()).toEqual([]);
+    expect(words(`${REVIEW}.charge`)).toMatch(/^WhatsApp/u);
+    expect([measured, there(REVIEW).dataset.room]).toEqual(['84', '96']);
   });
 
   it('ends the card with them where too little of the page would stay clear', () => {

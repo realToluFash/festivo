@@ -123,7 +123,7 @@ export interface Reach extends Counted {
 export function countOf(setup: Setup, sent: Went | Written): Counted {
   const { reached, of } = reachedBy(setup, sent);
 
-  return { reached, total: of };
+  return { reached, total: of + (sent.more?.count ?? 0) };
 }
 
 export const reachOf = (setup: Setup, went: Went): Reach => ({

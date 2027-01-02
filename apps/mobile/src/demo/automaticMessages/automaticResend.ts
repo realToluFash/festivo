@@ -300,10 +300,10 @@ function changedForms(speech: Speech, audience: Audience): ResendWords[] {
         few
           .filter((come) => gone <= people.length && come <= left.length)
           .filter((come) => people.length - gone + come > 0)
+          .filter((come) => gone + come === 0 || people.length - gone + come <= NAMED)
           .flatMap((come) =>
             Array.from({ length: come + 1 }, (_, doubts) => changed(by, from, gone, come, doubts)),
-          )
-          .filter(({ counted }) => !counted),
+          ),
       ),
     ),
   );

@@ -204,6 +204,8 @@ const SAYS: Readonly<Record<StateKey, readonly [title: string, what: string]>> =
   'resend-email-alone': ['Email held, one guest', 'SMS is named as the way to switch'],
   'resend-sms-alone': ['SMS held, one guest', 'Email is named as the way to switch'],
   'resend-email-two': ['Email held, two guests', 'SMS is named, and nothing is charged'],
+  'resend-1250': ['1,250 texts', 'At the largest text the amount and its unit share a line'],
+  'resend-12500': ['12,500 texts', 'In Spanish at the largest text, the charge takes three lines'],
   'resend-no-credits': ['SMS ticked and nobody to text', 'No credits will be used'],
   'who-refuses': ['A send again that does not go', 'Press it; the next press goes (not drawn)'],
   'resend-people-change': [

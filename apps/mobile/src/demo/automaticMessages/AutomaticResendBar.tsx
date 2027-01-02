@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { Measured } from '../../components/Measured.tsx';
@@ -83,12 +83,12 @@ export function ResendEnd({
   const over = marksOver(useTextScale());
   const [wraps, setWraps] = useState(false);
   const charge = again && !nobody ? words.charge : null;
-  const apart = charge != null && over && wraps;
+  const lined = charge != null && over && chargeParts(charge).amount !== '';
 
   return (
     <View style={styles.end} onLayout={onLayout}>
       {charge != null &&
-        (over ? (
+        (lined ? (
           <ChargeLines
             words={charge}
             onWraps={(now) => {
@@ -97,7 +97,14 @@ export function ResendEnd({
             }}
           />
         ) : (
-          <Words size={14} line={1.45} weight="semibold" figures accessible>
+          <Words
+            size={14}
+            line={1.45}
+            weight="semibold"
+            figures
+            accessible
+            testID="demo.automatic.resend.charge"
+          >
             {charge}
           </Words>
         ))}
@@ -107,7 +114,7 @@ export function ResendEnd({
           checking={waits?.for === 'check'}
           guard={guard}
           measured={false}
-          beside={apart}
+          beside={lined && wraps}
         />
       )}
       <ChangeIt resend={says} guard={guard} measured={false} />
@@ -186,6 +193,9 @@ function ChargeLines({ words, onWraps }: { words: string; onWraps: (wraps: boole
           'apart',
       );
   };
+  // Without its lines, Send and the page's end are as they are for any other charge.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => () => onWraps(false), []);
 
   return (
     <View
@@ -203,6 +213,7 @@ function ChargeLines({ words, onWraps }: { words: string; onWraps: (wraps: boole
           <View
             key={pair}
             style={styles.natural}
+            testID="demo.automatic.resend.pair"
             onLayout={({ nativeEvent: { layout } }) => {
               setWide(layout.width);
               tell(layout.width, room);

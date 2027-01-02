@@ -179,9 +179,9 @@ describe('who a message reached', () => {
     const written = whoPageOf(speechIn('en'), setup, 'written', 'everyone');
     const rows = inboxOf(setup)?.done ?? [];
     const all = (one: WhoPage | null) =>
-      one?.groups.reduce((sum, { guests }) => sum + guests.length, 0);
+      one?.groups.reduce((sum, { count }) => sum + Number(count.replaceAll(',', '')), 0);
 
-    expect(page?.reached).toContain(`Reached ${reached} of ${total}`);
+    expect(page?.reached).toContain(`Reached ${reached} of ${total.toLocaleString('en')}`);
     expect(all(page)).toBe(total);
     expect(rows.find((row) => row.kind !== 'shuttle' && row.message === 'before')).toMatchObject({
       reach: { reached, total },
@@ -595,6 +595,21 @@ describe('the charge at the largest text', () => {
       );
     },
   );
+
+  it.each([
+    ['resend-1250', 'es', 1250, '1250'],
+    ['resend-12500', 'es', 12_500, '12.500'],
+  ] as const)('has %s charge what it says it sends', (key, language, count, amount) => {
+    const { setup } = STARTS[key]();
+    const sent = sentOf(setup, 'before');
+    if (sent == null) throw new Error('nothing was sent');
+    const says = audienceOf(setup, sent, ['email', 'sms']);
+    const { charge } = resendWords(speechIn(language), says, null, null);
+
+    expect([says.people.length, says.uses]).toEqual([count, count]);
+    expect(chargeParts(charge ?? '').amount).toBe(amount);
+    expect(pageOf(key).parts.find(({ group }) => group === 'notConfirmed')?.count).toBe(count);
+  });
 
   it('keeps five digits whole, and a sentence that is no charge', () => {
     expect(chargeOf('es', 12_500)).toEqual({
