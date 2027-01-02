@@ -9,6 +9,7 @@ import { AREA_WORDS } from '../events/EventsWords.ts';
 import { FrameLanguage } from '../events/frameLanguage.ts';
 import { EventsShell } from '../events/Route.tsx';
 import { wayTo } from '../overviewStages/overviewStagesLinks.ts';
+import { hiddenArea } from '../overviewStages/overviewStagesRules.ts';
 import { type Seen, openEvent } from '../overviewStages/overviewStagesVisit.ts';
 import { useBehind, useLanguageUnder } from '../overviewStages/useBehind.ts';
 import { useEventWays, useToGuests } from '../overviewStages/useEventWays.ts';
@@ -57,7 +58,7 @@ function Within({ seen, language }: { seen: Seen; language: Language }) {
             onDates: () => router.push(wayTo('allDates', told) as Href),
             more,
             onMore: setMore,
-            without: told.reader.budget ? undefined : 'budget',
+            without: hiddenArea(told.reader),
           }}
         >
           <PeopleSection params={{}} />

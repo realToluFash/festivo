@@ -26,7 +26,7 @@ import { MessagesScreen } from '../messages/MessagesScreen.tsx';
 import { reduceReach } from '../messages/Reach.ts';
 import { StaffRoster } from '../staffLink/StaffRoster.tsx';
 import { runHref, wayTo } from './overviewStagesLinks.ts';
-import { opensSentence } from './overviewStagesRules.ts';
+import { hiddenArea, opensSentence } from './overviewStagesRules.ts';
 import { VIEWER, VIEWER_LOOKING, isTheWedding, shownSample } from './overviewStagesSample.ts';
 import { type Seen, openEvent } from './overviewStagesVisit.ts';
 import { useBehind } from './useBehind.ts';
@@ -81,11 +81,7 @@ function Within({ seen, area, language }: { seen: Seen; area: FrameArea; languag
     onArea,
     more,
     onMore: setMore,
-    without: told.reader.budget
-      ? told.reader.seating
-        ? undefined
-        : ('seating' as const)
-      : ('budget' as const),
+    without: hiddenArea(told.reader),
   };
   const wedding = isTheWedding(told.event);
 

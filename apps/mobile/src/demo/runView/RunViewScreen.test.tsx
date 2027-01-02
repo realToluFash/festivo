@@ -23,6 +23,7 @@ interface Frame {
   event: Shown;
   now: Date;
   behind?: Behind;
+  without?: AreaKey;
   phoneBack?: { label: string };
   onArea: (area: AreaKey) => void;
 }
@@ -214,6 +215,16 @@ describe('the Run view opened from the event’s Schedule (sc-190507)', () => {
       expect(frame().phoneBack).toMatchObject({ label: 'Back to event' });
     },
   );
+
+  it.each([
+    ['dayThreeKinds', 'seating'],
+    ['planning', undefined],
+  ] as const)('leaves out the area its reader has no part in, in %s', (state, without) => {
+    arrive(state, null);
+    draw({ event: TOLD[state].event.id });
+
+    expect(frame().without).toBe(without);
+  });
 
   it('has started nothing yet, at the event’s own hour', () => {
     openFromSchedule();

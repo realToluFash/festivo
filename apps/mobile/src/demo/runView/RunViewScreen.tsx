@@ -43,6 +43,7 @@ import { EventsShell } from '../events/Route.tsx';
 import { NW } from '../night/nightModel.ts';
 import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
 import { stacks } from '../overviewStages/overviewStagesFit.ts';
+import { hiddenArea } from '../overviewStages/overviewStagesRules.ts';
 import { shownSample } from '../overviewStages/overviewStagesSample.ts';
 import { openEvent } from '../overviewStages/overviewStagesVisit.ts';
 import { useBehind, useLanguageUnder } from '../overviewStages/useBehind.ts';
@@ -154,7 +155,7 @@ function RunOfEvent({ id, manage, language }: { id: string; manage: boolean; lan
           event,
           now,
           onArea,
-          without: told.reader.budget ? undefined : 'budget',
+          without: hiddenArea(told.reader),
         }}
       />
     </EventBellAt.Provider>

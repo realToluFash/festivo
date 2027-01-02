@@ -58,7 +58,7 @@ import {
   nameLeaves,
   roomKept,
 } from './overviewStagesFit.ts';
-import { type PageAction, type Reader, pageActions } from './overviewStagesRules.ts';
+import { type PageAction, type Reader, hiddenArea, pageActions } from './overviewStagesRules.ts';
 import { RootBack } from './RootBack.tsx';
 import { useBehind } from './useBehind.ts';
 import { type StageBell, useStageBell } from './useStageBell.tsx';
@@ -79,13 +79,6 @@ function edges(node: ViewInstance): Promise<{ top: number; bottom: number }> {
 /** The page shows through for this far above the dark bar and no further, and its last card can be scrolled this far clear of it. */
 export const BAR_FADE = 6;
 const BAR_CLEAR = 16;
-
-/** The area a reader cannot read is left out of the sidebar, the bar of areas and More. */
-function hiddenArea(reader: Reader): AreaKey | undefined {
-  if (!reader.budget) return 'budget';
-
-  return reader.seating ? undefined : 'seating';
-}
 
 export interface StageFrameProps {
   event: StageSample;
