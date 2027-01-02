@@ -25,7 +25,6 @@ import { restsAfterRefusal } from './formErrorRules.ts';
 
 interface FieldAround {
   view: RefObject<ViewInstance | null>;
-  /** Called as the whole field changes shape: its error came or went. */
   laid: Set<() => void>;
 }
 

@@ -136,6 +136,7 @@ describe('Needs on a page outside Settings', () => {
       },
       origin: { current: 0 },
       resized: new Set<() => void>(),
+      focusedGroup: new Set<(height: number) => void>(),
     };
     document.body.append(host);
     act(() =>
