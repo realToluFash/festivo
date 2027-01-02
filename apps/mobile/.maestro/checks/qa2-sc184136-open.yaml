@@ -1,0 +1,12 @@
+# sc-184136: on the tablet in ${ORIENT}, opens EV's Floor > Service and selects VIEW (plan or list), leaving it there for hardware-key Tab passes.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'room.view.${VIEW}' }, timeout: 20000 }
+- tapOn: { id: 'room.view.${VIEW}' }
+- extendedWaitUntil: { visible: { id: '${AFTER}' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: open-${VIEW}

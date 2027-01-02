@@ -1,0 +1,16 @@
+# sc-156159: the app demo's messagesStopped, New with the notice and Send refused, in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=messagesStopped
+- extendedWaitUntil:
+    visible: '{{t:any:messagesStop.title}}'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-stopped-demo
+- tapOn:
+    id: 'messages.send'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.soirelyStop.refused'
+- takeScreenshot: messages-${LAYOUT}-refused-demo

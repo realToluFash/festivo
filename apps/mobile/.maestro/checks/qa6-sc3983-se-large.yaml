@@ -1,0 +1,28 @@
+# sc-3983: on an iPhone SE at the largest text, the sheet with an answered turn, scrolled from top to end. Needs ${EV}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.sheet
+    timeout: 10000
+- waitForAnimationToEnd
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: top
+- scroll
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: mid
+- scroll
+- scroll
+- assertVisible:
+    id: assistant.sheet
+- takeScreenshot: end

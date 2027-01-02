@@ -1,0 +1,35 @@
+# sc-165763 (qa2): the product beside the app's design demo /demo/assistant?state=cutOffOffline:
+# the cut-off turn, its Try again held, the offline line and an empty input. Needs
+# apps/mobile/.maestro/support/assistant-proxy/proxy.mjs (PROXY_STATE set) on PROXY
+# with the emulator's API port reversed to it (adb reverse tcp:28080 tcp:28290). Vars: ORIENT,
+# EVENT, PROXY, LAYOUT (phone, tablet-portrait, tablet-landscape).
+appId: host.exp.Exponent
+---
+- setAirplaneMode: disabled
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil: { visible: { id: 'assistant.button' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'assistant.button' }
+- extendedWaitUntil: { visible: { id: 'assistant.input' }, timeout: 15000 }
+- runFlow:
+    when: { visible: { id: 'assistant.startAgain' } }
+    commands:
+      - tapOn: { id: 'assistant.startAgain' }
+- evalScript: ${http.get(PROXY + '/__next?m=cut')}
+- tapOn: { id: 'assistant.input' }
+- inputText: '!long'
+- hideKeyboard
+- tapOn: { id: 'assistant.ask' }
+- extendedWaitUntil: { visible: { id: 'assistant.cutOff.tryAgain' }, timeout: 20000 }
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    { visible: { id: 'assistant.cutOff.tryAgain', enabled: false }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'assistant.tryAgain' }
+- takeScreenshot: assistant-${LAYOUT}-cutOffOffline-product
+- setAirplaneMode: disabled
+- openLink: ${METRO_URL}/--/demo/assistant?state=cutOffOffline
+- extendedWaitUntil: { visible: { id: 'assistant.cutOff' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: assistant-${LAYOUT}-cutOffOffline-demo

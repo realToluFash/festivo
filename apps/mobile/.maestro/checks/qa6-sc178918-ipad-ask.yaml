@@ -1,0 +1,25 @@
+# sc-178918 (qa6): on the iPad, type a question in ${EV}'s Overview assistant, wait, tap Ask, and see whether it is sent.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EV}?area=overview
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- tapOn: { id: assistant.input }
+- inputText: 'How many guests are coming'
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.ask }
+- takeScreenshot: typed
+- tapOn: { id: assistant.ask }
+- waitForAnimationToEnd
+- assertVisible: { id: assistant.input }
+- takeScreenshot: tapped1
+- runFlow:
+    when: { notVisible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.ask }
+- extendedWaitUntil: { visible: { id: assistant.startAgain }, timeout: 20000 }
+- takeScreenshot: sent

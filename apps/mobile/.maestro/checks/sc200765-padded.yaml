@@ -1,0 +1,44 @@
+# sc-200765: all four Organisation details pickers with a padded search and with spaces alone, in the batch language, turned to ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }
+- runFlow:
+    file: sc200765-part-padded.yaml
+    env:
+      {
+        ID: 'organisation.country',
+        ROWS: 'organisation.country.[A-Z]{2}',
+        SHOT: 'country',
+        MSG: '{{t:orgGeneral.noCountryMatch}}',
+      }
+- runFlow:
+    file: sc200765-part-padded.yaml
+    env:
+      {
+        ID: 'organisation.currency',
+        ROWS: 'organisation.currency.[A-Z]{3}',
+        SHOT: 'currency',
+        MSG: '{{t:eventEdit.noCurrency}}',
+      }
+- runFlow:
+    file: sc200765-part-padded.yaml
+    env:
+      {
+        ID: 'organisation.timezone',
+        ROWS: 'organisation.timezone.[A-Z_]+/.*',
+        SHOT: 'zone',
+        MSG: '{{t:timeZone.noneMatch}}',
+      }
+- runFlow:
+    file: sc200765-part-padded.yaml
+    env:
+      {
+        ID: 'organisation.language',
+        ROWS: 'organisation.language.(en|es|fr|pt).*',
+        SHOT: 'language',
+        MSG: '{{t:orgGeneral.noLanguageMatch}}',
+      }

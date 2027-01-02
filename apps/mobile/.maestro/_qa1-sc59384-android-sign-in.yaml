@@ -1,0 +1,16 @@
+# sc-59384 (qa1): a plain Android sign-in for EMAIL and PASSWORD, for a harness copy with no /end helper: typed, then Enter.
+appId: host.exp.Exponent
+---
+- stopApp
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 60000 }
+- tapOn: { id: 'signIn.email' }
+- eraseText: 120
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: { id: 'signIn.password' }
+- eraseText: 120
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil: { notVisible: { id: 'signIn.password' }, timeout: 30000 }
+- takeScreenshot: android-signed-in
