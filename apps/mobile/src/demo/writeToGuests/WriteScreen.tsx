@@ -79,8 +79,10 @@ import {
   type Sheet,
   goesBack,
   maySend,
+  openRow,
   opensAtEnd,
   reduce,
+  sendOwed,
   unsaved,
 } from './writeFlow.ts';
 import { laterDate, laterTime, titleOr } from './writeLines.ts';
@@ -193,7 +195,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   });
   const { page, sheet } = flow;
   const composing = page.kind === 'compose';
-  const counting = flow.messages.some((one) => one.state === 'counting');
+  const counting = flow.messages.some((one) => one.state === 'counting' || one.sending != null);
   const begun = start.conversations || flow.messages.length > 0;
   const listed = area === 'messages' && page.kind === 'list';
   const [schedule] = useState(() => automaticOf(start));
@@ -300,20 +302,31 @@ function Page({ start, about }: { start: Start; about: About | null }) {
   const { attempt } = flow;
   const replyOwed =
     !start.replyHeld &&
-    (attempt?.state === 'waiting' || flow.drafts.some((one) => one.attempt?.state === 'waiting'));
+    [attempt, ...flow.drafts.map((one) => one.attempt)].some(
+      (one) => one?.goesAt != null && one.state === 'waiting',
+    );
   useEffect(() => {
     if (!replyOwed) return undefined;
     const wait = setTimeout(() => act({ do: 'unanswered' }), REPLY_MS);
 
     return () => clearTimeout(wait);
   }, [replyOwed]);
-  const looking = attempt?.state === 'looking';
+  const looking = attempt?.goesAt != null && attempt.state === 'looking';
   useEffect(() => {
     if (!looking) return undefined;
     const wait = setTimeout(() => act({ do: 'checked' }), CHECK_MS);
 
     return () => clearTimeout(wait);
   }, [looking]);
+  const owed = sendOwed(flow);
+  const owes = owed?.state ?? null;
+  const owedFor = owed?.seconds ?? 0;
+  useEffect(() => {
+    if (owes == null) return undefined;
+    const wait = setTimeout(() => act({ do: 'answered' }), owedFor * SECOND);
+
+    return () => clearTimeout(wait);
+  }, [owes, owedFor]);
   const shutBox = () =>
     go(scheduled == null ? { do: 'close' } : { do: 'openMessage', id: scheduled.id });
   const close = () => {
@@ -389,14 +402,14 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     onMakeLive: () => onElse(t('eventLive.makeLive')),
   };
   const found = useRef<TextHandle>(null);
-  useFound(flow, looking, found);
+  useFound(flow, attempt != null && attempt.state !== 'unsure', found);
   const last = about == null ? null : (flow.messages[0] ?? null);
   const selected =
     page.kind === 'message'
       ? page.id
       : page.kind === 'waiting'
         ? 'waiting'
-        : (scheduled?.id ?? flow.draft);
+        : (scheduled?.id ?? openRow(flow));
   const message =
     page.kind === 'message'
       ? (flow.messages.find((one) => one.id === page.id) ?? null)
@@ -711,7 +724,7 @@ function Anchored({
   return children(useSpot(root, by, under));
 }
 
-/** Says what Check status found, then goes to the title of the record it opened. */
+/** Says what became of an attempt, then goes to the title of the record it opened. Ten seconds to cancel say so themselves, and take the focus. */
 function useFound(flow: Flow, looking: boolean, title: RefObject<TextHandle | null>): void {
   const speech = useSpeech();
   const was = useRef(looking);
@@ -723,7 +736,7 @@ function useFound(flow: Flow, looking: boolean, title: RefObject<TextHandle | nu
     if (!before || looking || page.kind !== 'message') return undefined;
     const message = flow.messages.find((one) => one.id === page.id);
 
-    return message == null
+    return message == null || message.state === 'counting'
       ? undefined
       : sayThenMove(foundSaid(speech, message), () => moveFocus(title.current));
     // eslint-disable-next-line react-hooks/exhaustive-deps

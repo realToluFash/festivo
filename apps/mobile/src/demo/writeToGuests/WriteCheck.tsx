@@ -72,6 +72,7 @@ export function CheckSheet({
   const { attempt } = flow;
   const missed = flow.missed?.passed ? null : flow.missed;
   const waits = attempt?.state === 'waiting';
+  const sending = waits && attempt?.goesAt == null;
   const [ledElsewhere] = useState(attempt != null || missed != null);
   const arrival = useArrival(covered || ledElsewhere);
   const time = useRef<TextHandle>(null);
@@ -188,7 +189,7 @@ export function CheckSheet({
       >
         <View style={[styles.side, !fit.held && { paddingTop: edge }]}>
           {!fit.held && heading}
-          {attempt != null ? (
+          {attempt != null && !sending ? (
             <View style={styles.bubble}>
               <MessageWords wire={written.wire} />
             </View>
@@ -276,7 +277,7 @@ export function CheckSheet({
               )}
             </>
           )}
-          {attempt != null && <Chosen ref={time} attempt={attempt} />}
+          {attempt != null && <Known ref={time} attempt={attempt} />}
           {attempt != null && !waits ? (
             <View style={styles.actions}>
               <WideButton
@@ -360,33 +361,35 @@ export function CheckSheet({
   );
 }
 
-/** The time asked for, and under it what is known of the schedule. */
-function Chosen({ ref, attempt }: { ref: Ref<TextHandle>; attempt: Attempt }) {
+/** The time asked for, where there is one, and under it what is known of the message. */
+function Known({ ref, attempt }: { ref: Ref<TextHandle>; attempt: Attempt }) {
   const speech = useSpeech();
   const mark = useMarkSize(17);
   const line = attemptLine(speech.t, attempt);
-  const at = chosenLine(speech, attempt.goesAt);
+  const at = attempt.goesAt == null ? null : chosenLine(speech, attempt.goesAt);
 
   return (
     <View style={styles.chosen}>
-      <View style={styles.chosenLine}>
-        <AtFirstLine on words={15} line={1.4} mark={mark}>
-          <KitMark name="calendar" size={mark} ink={INK2} weight={2} />
-        </AtFirstLine>
-        <Words
-          ref={ref}
-          size={15}
-          line={1.4}
-          weight="bold"
-          figures
-          accessible
-          accessibilityLabel={at.said}
-          style={styles.grow}
-          testID="demo.write.check.chosen"
-        >
-          {at.shown}
-        </Words>
-      </View>
+      {at != null && (
+        <View style={styles.chosenLine}>
+          <AtFirstLine on words={15} line={1.4} mark={mark}>
+            <KitMark name="calendar" size={mark} ink={INK2} weight={2} />
+          </AtFirstLine>
+          <Words
+            ref={ref}
+            size={15}
+            line={1.4}
+            weight="bold"
+            figures
+            accessible
+            accessibilityLabel={at.said}
+            style={styles.grow}
+            testID="demo.write.check.chosen"
+          >
+            {at.shown}
+          </Words>
+        </View>
+      )}
       {line != null && (
         <View style={styles.chosenLine}>
           <AtFirstLine on words={15} line={1.4} mark={mark}>

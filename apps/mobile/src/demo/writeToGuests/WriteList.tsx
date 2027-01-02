@@ -33,13 +33,14 @@ import {
   type Message,
   doneMessages,
   heldNotices,
+  listedDrafts,
   nameAlone,
   writtenTo,
 } from './writeFlow.ts';
 import { draftLine, laterTime, reachedSaid, rowTo, titleOr, totalsLine } from './writeLines.ts';
 import { MISSED_INVITATION } from './writeSample.ts';
 import { type Say, story } from './writeWords.ts';
-import { attemptRow, endedRow } from './scheduleAttempt.ts';
+import { attemptLine, attemptRow, endedRow } from './scheduleAttempt.ts';
 import { unsentRow } from './unsentRow.ts';
 import { invitationReach, totalsOf } from './writeRules.ts';
 
@@ -164,6 +165,7 @@ export function MessagesList({
   const counting = flow.messages.filter((one) => one.state === 'counting');
   const scheduled = flow.messages.filter((one) => one.state === 'scheduled');
   const sent = doneMessages(flow);
+  const drafts = listedDrafts(flow);
   const answered = ANSWERED.slice(0, longer ? ANSWERED.length : FIRST_ANSWERED);
   const [first = '', ...rest] = t('eventMessages.noneLine').split(/(?<=\.)\s/u);
   const start = phone
@@ -245,13 +247,15 @@ export function MessagesList({
     const { people, saved } = flow;
     const { written, attempt } = draft;
     const { title, opens, heard } = unsentRow(speech, written.title, written.wire);
-    const asked = attempt && attemptRow(speech, attempt);
+    const asked = attempt?.goesAt == null ? null : attemptRow(speech, attempt);
+    const status = (attempt && attemptLine(t, attempt)) ?? unsent;
     const line = draftLine(
       speech,
       written,
       writtenTo(flow, written).length,
       saved,
       nameAlone({ people, written }),
+      status,
     );
 
     return (
@@ -260,7 +264,10 @@ export function MessagesList({
           disc={asked == null ? 'edit' : 'clock'}
           title={title}
           titleLines={opens ? 2 : undefined}
-          line={asked?.shown ?? line.shown.replace(unsent, unbroken(unsent))}
+          line={
+            asked?.shown ??
+            (/[.]./u.test(status) ? line.shown : line.shown.replace(status, unbroken(status)))
+          }
           lineWhole
           said={`${heard} ${asked?.said ?? line.said}`}
           chosen={selected === draft.id}
@@ -299,10 +306,10 @@ export function MessagesList({
             <HelpLine glyph="info" size={14} words={t('eventMessages.onlySend')} />
           </View>
         )}
-        {flow.drafts.filter((one) => one.attempt != null).map(draftRow)}
+        {drafts.filter((one) => one.attempt?.goesAt != null).map(draftRow)}
         {automatic}
         {inbox}
-        {flow.drafts.filter((one) => one.attempt == null).map(draftRow)}
+        {drafts.filter((one) => one.attempt?.goesAt == null).map(draftRow)}
         {counting.map((message) => (
           <Alone key={message.id} chosen={selected === message.id}>
             <MessageRow message={message} flow={flow} selected={selected} acts={acts} />

@@ -220,6 +220,31 @@ describe('a schedule that has no answer yet (sc-219202)', () => {
   });
 });
 
+describe('a Send that has no answer yet (sc-224837)', () => {
+  const find = (part: string) =>
+    host.querySelector<HTMLButtonElement>(`[data-testid="demo.write.check.${part}"]`);
+  const pressed = reduce(STARTS['slow-send']().flow, { do: 'confirm', at: GOES_AT, without: null });
+
+  it('says that it waits, with nothing there to press and no ten seconds promised', () => {
+    act(() => root.render(<SpeechProvider language="en">{LAYERS.check(pressed)}</SpeechProvider>));
+
+    expect(find('unsure')?.textContent).toBe('Waiting for confirmation…');
+    expect(['send', 'later', 'change'].map((part) => find(part)?.disabled)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect([find('chosen'), find('status')]).toEqual([null, null]);
+    expect(host.textContent).not.toContain('10 seconds');
+  });
+
+  it('has Check status in place of Send once its answer is lost', () => {
+    draw('check', 'slow-check', 'phone');
+
+    expect([find('status')?.disabled, find('send'), find('chosen')]).toEqual([false, null, null]);
+  });
+});
+
 it('leaves the focus on Send as it is refused after a Schedule was, and no longer says the first (sc-219202)', () => {
   const missed = reduce(
     { ...STARTS['later']().flow, refusals: 2 },

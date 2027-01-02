@@ -1,4 +1,5 @@
-import type { Attempt, Finds } from './scheduleAttempt.ts';
+import type { Finds, ScheduleAttempt } from './scheduleAttempt.ts';
+import { type SendAttempt, type SendFinds, closedUnread, slow } from './sendAttempt.ts';
 import {
   type Act,
   type Draft,
@@ -132,6 +133,15 @@ export const BOARD_OF = {
   'schedule-reopened-still': null,
   'schedule-reopened-two': null,
   'schedule-reopened-no-access': null,
+  'slow-send': null,
+  'slow-send-sending': null,
+  'slow-send-sent': null,
+  'slow-send-unread': null,
+  'slow-check': null,
+  'slow-check-sending': null,
+  'slow-check-sent': null,
+  'slow-check-unread': null,
+  'slow-unread-reopened': null,
 } as const;
 /** Drawn with a guest’s page, by its numbers (sc-190519). */
 export const DRAWN_THERE = {
@@ -312,10 +322,28 @@ const keysUp = (part: Partial<Written>, more: Partial<Flow> = {}): Start => ({
   typing: 'anywhere',
 });
 
+/** A Send whose answer comes late, from before its press (sc-224837). */
+const slowSend = (finds: SendFinds): Start => ({
+  ...BASE,
+  flow: checking({}, { sendAnswers: slow(finds) }),
+});
+const UNCONFIRMED: Omit<SendAttempt, 'finds' | 'seconds'> = {
+  state: 'unsure',
+  goesAt: null,
+  sentAt: SENT_AT,
+  sends: SHUTTLES,
+  tries: 0,
+};
+/** One whose answer was lost, where Check status is as slow. */
+const slowCheck = (finds: SendFinds): Start => ({
+  ...BASE,
+  flow: checking({}, { attempt: { ...UNCONFIRMED, ...slow(finds) } }),
+});
+
 /** A schedule whose reply was lost, in its check (sc-219202). */
 const unsure = (
   finds: Finds,
-  attempt: Partial<Attempt> = {},
+  attempt: Partial<ScheduleAttempt> = {},
   channels: Written['channels'] = ['email'],
 ): Start => ({
   ...BASE,
@@ -325,7 +353,7 @@ const unsure = (
   ),
 });
 /** The same, after the app was closed and opened again: Messages, with its row. */
-const reopened = (finds: Finds, attempt: Partial<Attempt> = {}): Start => ({
+const reopened = (finds: Finds, attempt: Partial<ScheduleAttempt> = {}): Start => ({
   ...BASE,
   flow: reduce(unsure(finds, attempt).flow, { do: 'list' }),
 });
@@ -569,4 +597,18 @@ export const STARTS: Readonly<Record<StateKey, () => Start>> = {
     return { ...start, flow: second.reduce(reduce, flow) };
   },
   'schedule-reopened-no-access': () => ({ ...BASE, flow: { ...EMPTY, denied: true } }),
+  'slow-send': () => slowSend('open'),
+  'slow-send-sending': () => slowSend('sending'),
+  'slow-send-sent': () => slowSend('sent'),
+  'slow-send-unread': () => slowSend('unread'),
+  'slow-check': () => slowCheck('open'),
+  'slow-check-sending': () => slowCheck('sending'),
+  'slow-check-sent': () => slowCheck('sent'),
+  'slow-check-unread': () => slowCheck('unread'),
+  'slow-unread-reopened': () => ({
+    ...BASE,
+    flow: reduce(checking({}, { attempt: closedUnread({ ...UNCONFIRMED, ...slow('unread') }) }), {
+      do: 'list',
+    }),
+  }),
 };

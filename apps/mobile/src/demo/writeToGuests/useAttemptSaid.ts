@@ -9,7 +9,7 @@ import { useSpeech } from './WriteSpeech.tsx';
 import { attemptLine, missedLine } from './scheduleAttempt.ts';
 import type { Flow } from './writeFlow.ts';
 
-/** What a screen reader hears in the check as a schedule waits, is checked and is found not to have gone, and where its focus lands (sc-219202). */
+/** What a screen reader hears in the check as a schedule or a Send waits, is checked and is found not to have gone, and where its focus lands (sc-219202). */
 export function useAttemptSaid(
   { attempt, missed }: Pick<Flow, 'attempt' | 'missed'>,
   refs: {
@@ -35,7 +35,9 @@ export function useAttemptSaid(
       return () => clearTimeout(wait);
     }
 
-    return before === 'looking' || state === 'looking'
+    return (attempt.goesAt == null && state === 'waiting') ||
+      before === 'looking' ||
+      state === 'looking'
       ? readOut(line)
       : moveThenSay(line, () => lead(refs.status.current));
   });
