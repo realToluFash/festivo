@@ -27,7 +27,12 @@ STOP_GRACE_SECONDS = 5
 READER_SECONDS = 5
 MILESTONES = ("At each milestone (a branch pushed, a part built, a result found) write one "
               "line with `sq {role} note sc-<n> --text '…'` and push what you have, so a "
-              "run stopped part way loses minutes, not the thread.")
+              "run stopped part way loses minutes, not the thread.\n"
+              "If a story comes with your checkpoint, start from it: take what it says as read "
+              "and checked, and open only what changed since or what it leaves out. Where your "
+              "skill asks for a full pass, such as the lead's re-review, still do all of it. "
+              "Before `done`, save a new one with `sq {role} checkpoint sc-<n>`, so your next run "
+              "on the story need not read again what you read.")
 
 
 SLOW_SECONDS = 30

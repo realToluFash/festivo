@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from . import (actions, agents, controls, dashboard, digests, github, launchd, logins, machine,
+from . import (actions, agents, checkpoints, controls, dashboard, digests, github, launchd, logins, machine,
                payloads, permissions, remote, roles, runlog, runner, runtimes, sessions, settings,
                shared, store, sync, systemd, terminals, update, work)
 from . import text as T
@@ -162,7 +162,7 @@ class Session:
         self.role = role
         self.db = open_db()
         self.cache = home() / "cache"
-        self.printer = Printer(self.db, role, again)
+        self.printer = Printer(self.db, role, again, home=home())
 
     def story(self, ref):
         story_id = actions.story_number(ref)
@@ -242,6 +242,9 @@ def cmd_done(s, a):
     else:
         store.mark_run(s.db, s.role)
     print("done")
+    reminder = checkpoints.reminder(home(), s.role, row) if row else None
+    if reminder:
+        print(reminder)
 
 
 def cmd_release(s, a):
@@ -548,7 +551,7 @@ def history_source(entry):
 # Writes
 
 
-TAKES_BODY = {actions.comment, actions.note, actions.to_draw, actions.not_drawn,
+TAKES_BODY = {actions.comment, actions.note, actions.checkpoint, actions.to_draw, actions.not_drawn,
               actions.report, actions.edit, actions.new_story, actions.new_epic,
               actions.review, actions.pr_reply, actions.pr_create, actions.pr_close,
               actions.pr_edit, actions.unclaim, actions.unhold}
@@ -643,6 +646,12 @@ DETAILS = {
                       "in the owner's format, and refuses a rule already asked, with the "
                       "answer if there is one. Never wait for the answer: only the owner "
                       "grants, by merging tools/queue/permissions.json and applying it.",
+    "checkpoint": "Save the one page your next run on the story starts from, in place of "
+                  "reading it all again. It replaces the last, so carry over what still holds: "
+                  "where the story stands and at which commit or round; what is checked and "
+                  "need not be again; what is open, each with its id and what would close it; "
+                  "decisions made; the commands, routes and accounts that worked; the next "
+                  f"step. At most {checkpoints.LIMIT} characters.",
     "to-draw": "List a story whose screens this run cannot draw. The body is the prompt the "
                "owner pastes into a /soirely-designer session, so it stands on its own: the "
                "epic's page in Soirely — Redesign and its URL, the screens and layouts to "
@@ -667,6 +676,9 @@ WRITES = [
                                help="no addressee: a record, or with --reply-to a reply "
                                     "that only confirms; wakes nobody"), body(p))),
     ("note", actions.note, "a private note your next run on this story sees",
+     lambda p: (p.add_argument("story"), body(p))),
+    ("checkpoint", actions.checkpoint, "what your next run on this story starts from; replaces "
+     "the last one",
      lambda p: (p.add_argument("story"), body(p))),
     ("permission-ask", actions.permission_ask, "ask the owner for a command you were refused, "
      "on sc-4992",

@@ -2843,7 +2843,7 @@ class DesignReview(Base):
     def test_each_reviewer_only_comments_and_gives_its_own_verdict(self):
         for role, stage in (("uxr", "Design"), ("demo", "Demo")):
             self.assertEqual({command for command, allowed in roles.MAY.items()
-                              if role in allowed}, {"comment", "note", "permission-ask", "move"})
+                              if role in allowed}, {"comment", "note", "checkpoint", "permission-ask", "move"})
             self.assertEqual(roles.MOVES[role], {f"{stage} Passed": (f"{stage} Review",),
                                                  f"{stage} Failed": (f"{stage} Review",)})
 
@@ -2903,10 +2903,10 @@ class CounselMarketingAndStudio(Base):
 
     def test_counsel_and_marketing_comment_and_amend_and_nothing_more(self):
         for role in ("legal", "mkt"):
-            self.assertEqual(self.may(role), {"comment", "note", "permission-ask", "edit"})
+            self.assertEqual(self.may(role), {"comment", "note", "checkpoint", "permission-ask", "edit"})
 
     def test_the_studio_comments_and_nothing_more(self):
-        self.assertEqual(self.may("studio"), {"comment", "note", "permission-ask"})
+        self.assertEqual(self.may("studio"), {"comment", "note", "checkpoint", "permission-ask"})
 
     def test_none_of_them_moves_a_story_and_each_has_its_own_skill(self):
         for role in ("legal", "mkt", "studio"):
