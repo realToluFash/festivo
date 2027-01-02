@@ -324,3 +324,30 @@ describe('On a tablet on its side at larger text the check scrolls with To and t
     expect(writingPageAt({ ...page, height: 0, footAt: 800, subject: true })).toBeNull();
   });
 });
+
+describe('a change to To or its channels after a refusal (sc-199878)', () => {
+  const at = (...events: HoldEvent[]) =>
+    settleTo({
+      heldAtTop: false,
+      hold: after(...events),
+      measured: false,
+      sideways: { footFirst: false },
+    });
+
+  it('leaves the page where the refusal opened it, until the next one', () => {
+    expect(at({ kind: 'refused', at: 'stop' }, { kind: 'audienceChanged' })).toBe('stays');
+    expect(
+      at(
+        { kind: 'refused', at: 'stop' },
+        { kind: 'audienceChanged' },
+        { kind: 'audienceChanged' },
+        { kind: 'refused', at: 'stop' },
+      ),
+    ).toBe('refusalTop');
+  });
+
+  it('keeps the page at To while To is refused, and at its end with no refusal', () => {
+    expect(at({ kind: 'refused', at: 'to' }, { kind: 'audienceChanged' })).toBe('toHead');
+    expect(at({ kind: 'audienceChanged' })).toBe('end');
+  });
+});

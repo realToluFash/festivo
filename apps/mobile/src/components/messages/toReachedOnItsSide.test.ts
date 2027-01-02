@@ -212,10 +212,10 @@ describe('upright under Soirely’s stop notice (sc-199878, ux #228123 and #2281
   });
 
   it('opens either page at the refusal with the keys down, and at the field while typing', () => {
-    expect(page).toContain("stop != null && stopped != null ? 'stop' : fieldRefusedAt;");
+    expect(page).toContain("stopRefused && !refusalLeft ? 'stop' : fieldRefusedAt;");
     expect(page).toContain('scrollTopAt({ top: streamAt + refusalAt, content, height })');
     expect(messages).toContain('stopRefused={stop != null && stopLine != null}');
-    expect(follow).toContain('const refusalFirst = sendOnPage && stopRefused;');
+    expect(follow).toContain('const refusalFirst = sendOnPage && stopRefused && !refusalLeft;');
     expect(follow).toContain("{ kind: 'refused', at: 'stop' }");
     expect(follow).toContain('scrollTopAt({ top: refusalAt, content, height })');
   });

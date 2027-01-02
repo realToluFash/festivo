@@ -324,6 +324,7 @@ import { chipWords, refusalLine } from '../../kit/whoWords.ts';
 import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { useCheckPage } from './useCheckPage.ts';
+import { useRefusalLeft } from './useRefusalLeft.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame, OverTabs } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
@@ -4841,6 +4842,7 @@ export function EventMessages({
             sideways={composerOnPage}
             sendOnPage={sendOnPage}
             stopOnPage={stopOnPage}
+            keysUp={keysUp}
             stopRefused={stop != null && stopLine != null}
             miniOnPage={miniOnPage}
             refusals={composerRefusals}
@@ -5234,6 +5236,7 @@ function FollowUpScroll({
   sideways,
   sendOnPage,
   stopOnPage,
+  keysUp,
   stopRefused,
   miniOnPage,
   refusals,
@@ -5256,7 +5259,8 @@ function FollowUpScroll({
   sendOnPage: boolean;
   /** Upright under Soirely's stop notice, the keys up or down. */
   stopOnPage: boolean;
-  /** Soirely's stop refused the last Send here, so with the keys down the page opens at its line. */
+  keysUp: boolean;
+  /** Soirely's stop refused the last Send here, so with the keys down the page opens at its line, once. */
   stopRefused: boolean;
   miniOnPage: boolean;
   refusals: number;
@@ -5280,7 +5284,10 @@ function FollowUpScroll({
   const composerOnPage = sideways || sendOnPage;
   const onePage = composerOnPage || checkOnPage || miniOnPage;
   const composerMeasured = sendBeside || sendOnPage || stopOnPage;
-  const refusalFirst = sendOnPage && stopRefused;
+  const refusalLeft = useRefusalLeft(stopRefused ? refusals : null, keysUp);
+  const refusalFirst = sendOnPage && stopRefused && !refusalLeft;
+  const staysNow = useRef(false);
+  const typedOnPage = useRef(false);
   const hold = useRef<Hold>(HOLD_STARTS);
   const view = useRef({
     content: 0,
@@ -5397,7 +5404,13 @@ function FollowUpScroll({
       : HOLD_STARTS;
   }, [refusalFirst]);
   useLayoutEffect(() => {
+    staysNow.current = stopOnPage && refusalLeft;
+  }, [stopOnPage, refusalLeft]);
+  useLayoutEffect(() => {
+    const keysWentDown = typedOnPage.current && sendOnPage;
+    typedOnPage.current = sideways;
     startHold();
+    if (keysWentDown && staysNow.current) hold.current = holdAfter(hold.current, { kind: 'stays' });
     if (!checkOnPage) view.current.checkAt = null;
     if (!onePage) page.current?.scrollTo({ y: 0, animated: false });
   }, [checkOnPage, conversationId, miniOnPage, onePage, sideways, sendOnPage, startHold]);
@@ -5810,8 +5823,12 @@ function NewPage({
   const refusedField = refused.message != null ? 'end' : null;
   const fieldRefusedAt: RefusedAt | null =
     subjectRefused || (draft.line != null && !sendOnPage) ? 'head' : refusedField;
-  const refusedAt: RefusedAt | null = stop != null && stopped != null ? 'stop' : fieldRefusedAt;
+  const stopRefused = stop != null && stopped != null;
+  const refusalLeft = useRefusalLeft(stopRefused ? refusals : null, keysUp);
+  const refusedAt: RefusedAt | null = stopRefused && !refusalLeft ? 'stop' : fieldRefusedAt;
   const refusedNow = useRef(refusedAt);
+  const staysNow = useRef(false);
+  const typedOnPage = useRef(false);
   const settleNow = useCallback(() => {
     const { content, height } = onePage ? pageView.current : view.current;
     const { streamAt, footAt, footHeight, composerHeight, toAt, lineFoot } = pageView.current;
@@ -5918,24 +5935,36 @@ function NewPage({
     hold.current = holdAfter(hold.current, { kind: 'holdChanged' });
   }, [checking]);
 
+  const writtenSeen = useRef(written);
   useLayoutEffect(() => {
-    hold.current = holdAfter(hold.current, { kind: 'written' });
+    const was = writtenSeen.current;
+    if (was === written) return;
+    writtenSeen.current = written;
+    const sameWords = was.subject === written.subject && was.message === written.message;
+    hold.current = holdAfter(hold.current, {
+      kind: sendOnPage && sameWords ? 'audienceChanged' : 'written',
+    });
     if (sendOnPage || (typingOnPage && Platform.OS === 'android')) settle();
   }, [settle, sendOnPage, typingOnPage, written]);
 
   useLayoutEffect(() => {
     refusedNow.current = refusedAt;
-  }, [refusedAt]);
+    staysNow.current = stopOnPage && refusalLeft;
+  }, [refusedAt, refusalLeft, stopOnPage]);
 
   useLayoutEffect(() => {
+    const keysWentDown = typedOnPage.current && sendOnPage;
+    typedOnPage.current = typingOnPage;
     if (sendOnPage && hold.current.refusedAt === 'to') {
       settle();
       return;
     }
-    hold.current = holdAfter(hold.current, {
-      kind: 'settleAfresh',
-      refusedAt: typingOnPage ? null : refusedNow.current,
-    });
+    hold.current = holdAfter(
+      hold.current,
+      keysWentDown && staysNow.current
+        ? { kind: 'stays' }
+        : { kind: 'settleAfresh', refusedAt: typingOnPage ? null : refusedNow.current },
+    );
     if (onePage) settle();
   }, [settle, onePage, sendOnPage, typingOnPage]);
 

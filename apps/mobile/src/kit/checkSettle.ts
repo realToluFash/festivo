@@ -15,10 +15,12 @@ export type HoldEvent =
   | { kind: 'sendPressed' }
   | { kind: 'refused'; at: RefusedAt }
   | { kind: 'written' }
+  | { kind: 'audienceChanged' }
+  | { kind: 'stays' }
   | { kind: 'pressFailed' }
   | { kind: 'pressAgain' };
 
-/** Only a drag made while the check is held, or while the whole page scrolls, is kept, and a check opening drops it, so a drag while writing never keeps a check from opening at its top. A press failing drops the drag, as its line shows at the check's end; pressing again keeps both. Each refused Send drops the drag and takes the page to its line, until the words change. */
+/** Only a drag made while the check is held, or while the whole page scrolls, is kept, and a check opening drops it, so a drag while writing never keeps a check from opening at its top. A press failing drops the drag, as its line shows at the check's end; pressing again keeps both. Each refused Send drops the drag and takes the page to its line, until the words change; a change to To or its channels lets go of the line and leaves the page where it is. */
 export function holdAfter(hold: Hold, event: HoldEvent): Hold {
   switch (event.kind) {
     case 'drag':
@@ -31,6 +33,12 @@ export function holdAfter(hold: Hold, event: HoldEvent): Hold {
       return { ...hold, dragged: false, refusedAt: event.at };
     case 'written':
       return hold.refusedAt === 'to' ? hold : { ...hold, refusedAt: null };
+    case 'audienceChanged':
+      return hold.refusedAt == null || hold.refusedAt === 'to'
+        ? hold
+        : { ...hold, dragged: true, refusedAt: null };
+    case 'stays':
+      return { ...hold, dragged: true, refusedAt: null };
     case 'holdChanged':
       return HOLD_STARTS;
     case 'pressFailed':
