@@ -1,0 +1,20 @@
+# sc-200777: iPad on its side, United Kingdom held: Country lands on it, and zzqq as the visit's first search shows the whole message under the field, keys up. Vars: METRO_URL, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.details' }, timeout: 40000 }
+- tapOn: { id: 'organisation.country', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- extendedWaitUntil: { visible: { id: 'organisation.country.GB' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- takeScreenshot: sc200777-first-country-0-landed
+- tapOn: { id: 'organisation.country.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- inputText: 'zzqq'
+- extendedWaitUntil: { visible: { text: '{{t:orgGeneral.noCountryMatch}}' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: 'organisation.country.search', text: 'zzqq' }
+- assertNotVisible: { id: 'organisation.country.[A-Z]{2}' }
+- takeScreenshot: sc200777-first-country-1-zzqq-keysup
