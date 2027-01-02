@@ -11,7 +11,8 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'organisation.country.GB' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 1500 }
 - takeScreenshot: sc200777-first-country-0-landed
-- tapOn: { id: 'organisation.country.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
+- tapOn:
+    { id: 'organisation.country.search', retryTapIfNoChange: false, waitToSettleTimeoutMs: 600 }
 - inputText: 'zzqq'
 - extendedWaitUntil: { visible: { text: '{{t:orgGeneral.noCountryMatch}}' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 1500 }
