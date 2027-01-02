@@ -29,6 +29,10 @@ class Command(unittest.TestCase):
         self.assertEqual(argv[argv.index("--output-last-message") + 1], "/scratch/last.txt")
         self.assertTrue(env["CODEX_HOME"].endswith(".codex-soirely"))
 
+    def test_a_long_conversation_is_summarised(self):
+        argv, _ = codex.command(VALUES, "~/.codex", "/work", "/scratch")
+        self.assertIn(f"model_auto_compact_token_limit={codex.COMPACT_TOKENS}", argv)
+
     def test_the_run_may_write_to_its_scratch_and_each_folder_named_once(self):
         argv, _ = codex.command(VALUES, "~/.codex", "/work", "/scratch",
                                 ["/repo/.git", "/repo/.git"])
