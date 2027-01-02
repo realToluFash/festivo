@@ -571,6 +571,35 @@ describe.each(['message', 'invitation'] as const)(
   },
 );
 
+it(
+  'names who cannot be texted while a new message is written, then in its check alone (sc-201616)',
+  SLOW,
+  async () => {
+    open('message');
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const box = await screen.findByRole('textbox', { name: 'Message' });
+    box.textContent = 'Bring your ticket';
+    fireEvent.input(box);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+
+    const ryan = 'Ryan Cole · SMS unavailable (United States)';
+    const reach = await screen.findByTestId('sms-reach');
+    expect(reach.textContent).toBe(ONE_OF_FOUR);
+    const named = reach.closest('.mg-sms-named') as HTMLElement;
+    expect(within(named).getByText(ryan)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    await waitFor(() => expect(screen.queryByText(ryan)).toBeNull());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+    expect(await screen.findByText(ryan)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('alertdialog');
+    expect(within(named).queryByText(ryan)).toBeNull();
+    expect(card().textContent).toContain('Ryan Cole');
+  },
+);
+
 describe('A send check nobody can be reached in (sc-204340)', () => {
   it('still sends a message to everyone’s page', SLOW, async () => {
     const page = await checked('message');

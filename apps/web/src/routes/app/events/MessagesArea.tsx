@@ -3614,7 +3614,7 @@ function ComposePane({
           />
           <SmsReach
             check={channels.includes('sms') ? reach : null}
-            names={step == null ? 'all' : 'none'}
+            names={step.kind === 'write' ? 'all' : 'none'}
           />
           {reach != null && channels.includes('whatsapp') && <WhatsAppReach check={reach} />}
           {reach != null && channels.includes('sms') && channels.includes('whatsapp') && (

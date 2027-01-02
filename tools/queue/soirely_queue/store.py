@@ -453,9 +453,9 @@ def drawings(db):
         "desc, at")]
 
 
-def notes(db, role, story_id, limit=3):
-    return db.execute("select note, at from notes where role = ? and story_id = ? "
-                      "order by at desc limit ?", (role, story_id, limit)).fetchall()
+def notes(db, role, story_id, limit=3, since=0):
+    return db.execute("select note, at from notes where role = ? and story_id = ? and at > ? "
+                      "order by at desc limit ?", (role, story_id, since, limit)).fetchall()
 
 
 def take_story(db, story, role, now=None):

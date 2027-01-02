@@ -20,7 +20,12 @@ export const MESSAGES_RETURN_BOARDS: readonly { title: string; what: string; hre
   },
   {
     title: 'Back from a Messages conversation · in French',
-    what: 'The same at Medium with the frame in French: the opener’s name whole beside the bell, or ‹ Retour where it will not sit whole, never a cut name; the sample conversations stay in English',
+    what: 'The same at Medium with the frame in French: the opener’s name whole beside the bell, or ‹ Retour where it will not sit whole, never a cut name; one tap on it opens Events in French; the sample conversations stay in English',
     href: `${FROM_EVENTS}&lang=fr`,
+  },
+  {
+    title: '‹ Aujourd’hui on Messages · in French',
+    what: 'The French frame opened over Today: ‹ Aujourd’hui where it sits whole on its row, else ‹ Retour, heard as Retour à Aujourd’hui; one tap opens Today in French',
+    href: '/demo/events/evt-wed-4?from=today&area=messages&lang=fr',
   },
 ];

@@ -289,6 +289,7 @@ EVERYONE = tuple(ROLES)
 MAY = {
     "comment": EVERYONE,
     "note": EVERYONE,
+    "checkpoint": EVERYONE,
     "permission-ask": EVERYONE,
     "claim": DEVS + TESTERS,
     "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "uxr", "demo", "ops"),

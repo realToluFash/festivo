@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { tokens } from '../../theme/tokens.ts';
 import type { Shown } from './EventsModel.ts';
 import { InsideEvent } from '../doorCode/Inside.tsx';
-import { EventFrame } from './EventFrame.tsx';
+import { EventFrame, backToEventsIn } from './EventFrame.tsx';
 import { WindowWide } from './WindowWide.tsx';
 
 interface Drawn {
@@ -20,6 +20,7 @@ const device = vi.hoisted(() => ({
   layout: 'phone',
   insets: { left: 0, right: 0 },
   back: () => undefined as void,
+  dismissTo: vi.fn(),
 }));
 
 vi.mock('react-native', () => {
@@ -59,7 +60,7 @@ vi.mock('react-native', () => {
     useWindowDimensions: () => ({ width: 914, height: 411, fontScale: 1 }),
   };
 });
-vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('expo-router', () => ({ router: { dismissTo: device.dismissTo } }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 24, ...device.insets }),
 }));
@@ -328,3 +329,13 @@ it.each(['phone', 'portrait'])(
     expect(toEvent).toHaveBeenCalledOnce();
   },
 );
+
+it.each([
+  ['fr', '/demo/events?words=fr'],
+  ['en', '/demo/events'],
+] as const)('opens Events in %s where no list is under the event (sc-190507)', (language, href) => {
+  device.dismissTo.mockReset();
+  backToEventsIn(language);
+
+  expect(device.dismissTo).toHaveBeenCalledExactlyOnceWith(href);
+});

@@ -11,7 +11,7 @@ from . import logins, machine, roles, runtimes
 from .runtimes import codex
 
 DEFAULTS = ("runtime", "model", "effort", "inboxEffort", "wakeEvery", "workers",
-            "maxBudgetUsd")
+            "maxBudgetUsd", "compactTokens")
 ACCOUNT = "claudeConfigDir"
 CODEX_HOME = "codexHome"
 ROLE = DEFAULTS + (ACCOUNT, CODEX_HOME)

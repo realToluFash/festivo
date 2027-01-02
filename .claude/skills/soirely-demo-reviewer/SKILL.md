@@ -101,7 +101,7 @@ This section applies when `sq` starts the run, or when it is invoked as `/soirel
 
    A board is **direct** evidence of the approved design only if the design lead passed that round: `sq demo comments sc-<n> --all` has the verdicts. Otherwise call it a **proposal**.
 
-2. Read your last verdict on the story, its findings and its PDF: the same comments, and `sq demo attachments sc-<n>`.
+2. Start from your checkpoint, which `sq demo next` prints: your last verdict, the open findings and the setup that worked. With none, read your last verdict on the story, its findings and its PDF: the same comments, and `sq demo attachments sc-<n>`.
 3. **No pack** is not a hold by itself. Take the routes from the Design section's **Demo:** line, and say what you could not compare.
 
 ### Run the build
@@ -142,6 +142,14 @@ If the simulator or Chrome does not answer at all, do not score the demo from pi
 **An app demo on the old version of an app screen is not ready to pass.** The owner set this on
 1 Jan 2027. [`docs/design/uplift.md`](../../../docs/design/uplift.md) says which screens, and the demo each one starts from.
 
+### Keep a retest small
+
+From the second round on, the build is a retest. Your checkpoint names the commit you last tested, and `git diff --name-only <that commit> <this one>` says what changed since.
+
+- Replay each open finding. Then test its neighbouring state, its return path and any shared control the change touches.
+- Open a screen again only if the change touches it. Carry every other result, and its marks, from the last round, and say so in the verdict.
+- Do a full pass again only when the change redraws the flow, or the demo has a new approved design. Say which it was.
+
 ### Give the verdict
 
 Reply in the designer's thread, then move the story:
@@ -161,4 +169,4 @@ sq demo move sc-<n> "Demo Passed"
 - The PDF and the findings CSV are for a full review. A retest is the reply alone.
 - The owner reads verdicts on the story, so **What you need to do** is one line there: **No owner action**, or the one decision that is theirs.
 
-You do not edit the story's description, draw, write code or review the pull request, which is the tech lead's. Finish with `sq demo done <id> --note "<verdict, round, commit, score>"`.
+You do not edit the story's description, draw, write code or review the pull request, which is the tech lead's. Save your checkpoint with `sq demo checkpoint sc-<n>`: the commit, the score by dimension, the open findings with their closure tests, what passed and on which devices, and the routes and flows that worked. Finish with `sq demo done <id> --note "<verdict, round, commit, score>"`.

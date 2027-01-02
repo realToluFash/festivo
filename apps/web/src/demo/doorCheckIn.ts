@@ -208,11 +208,11 @@ const person = (
 
 /** sc-1454's fixture (CheckIn.dc.html): full names as the host typed them; two unnamed companions. */
 export const PEOPLE: readonly DoorPerson[] = [
+  person('bisi', 'Bisi Adewale', 'coming'),
+  person('kemi', 'Kemi Adewale', 'coming', 'bisi'),
   person('adaeze', 'Chief Mrs Adaeze Okonkwo-Williams', 'notSure'),
   person('a1', null, 'held', 'adaeze'),
   person('a2', null, 'held', 'adaeze'),
-  person('bisi', 'Bisi Adewale', 'coming'),
-  person('kemi', 'Kemi Adewale', 'coming', 'bisi'),
   person('emeka', 'Dr Emeka Nwosu', 'noReply'),
   person('folasade', 'Folasade Bello', 'coming'),
   person('ifeoma', 'Ifeoma Chukwu', 'notComing'),
@@ -394,7 +394,7 @@ export function checkInStart(state: CheckInState, holder: Holder): CheckInStart 
     gone: null,
     signedOut: false,
   };
-  const adaeze = PEOPLE[0]?.name ?? '';
+  const adaeze = PEOPLE.find((one) => one.id === 'adaeze')?.name ?? '';
 
   switch (state) {
     case 'searching':

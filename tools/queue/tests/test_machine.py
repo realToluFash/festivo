@@ -101,6 +101,36 @@ class Checked(unittest.TestCase):
             refused = machine.check(config(self.root, roles={"ops": {"inboxBatch": bad}}))[1]
             self.assertIn(f"inboxBatch {bad!r} is not a whole number from 1", refused["ops"])
 
+    def on_codex(self, **own):
+        changed = config(self.root, roles={"ops": {"runtime": "codex", "model": "gpt-6.2-sol",
+                                                   "codexHome": str(self.root), **own}, "dev2": {}})
+        return changed
+
+    def check_codex(self, changed):
+        return machine.check(changed, codex_logged_in=lambda folder: "ChatGPT login")
+
+    def test_the_summary_limit_is_80k_unless_set_and_a_roles_own_value_wins(self):
+        for changed, limit in ((self.on_codex(), 80_000),
+                               (self.on_codex(compactTokens=120_000), 120_000)):
+            self.assertEqual(self.check_codex(changed)[2]["ops"]["compactTokens"], limit)
+
+    def test_a_summary_limit_in_defaults_reaches_codex_and_stops_no_claude_role(self):
+        changed = self.on_codex()
+        changed["defaults"]["compactTokens"] = 100_000
+        _, refused, ready = self.check_codex(changed)
+        self.assertEqual(ready["ops"]["compactTokens"], 100_000)
+        self.assertNotIn("dev2", refused)
+
+    def test_a_summary_limit_too_low_or_not_a_whole_number_refuses_the_role(self):
+        for bad in (39_999, 80_000.5, "80000", True):
+            refused = self.check_codex(self.on_codex(compactTokens=bad))[1]
+            self.assertIn(f"compactTokens {bad!r} is not a whole number from 40000",
+                          refused["ops"])
+
+    def test_a_summary_limit_on_a_claude_role_is_refused(self):
+        refused = machine.check(config(self.root, roles={"ops": {"compactTokens": 80_000}}))[1]
+        self.assertIn("it runs on claude, which has no such limit", refused["ops"])
+
     def test_an_effort_the_model_does_not_take_is_refused(self):
         changed = config(self.root, roles={"ops": {"effort": "extreme"}})
         refused = machine.check(changed)[1]

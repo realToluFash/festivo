@@ -26,6 +26,7 @@ def command(values, home, cwd, scratch, writable=()):
     argv = ["codex", "exec", "--json", "--approve-for-me", "--model", values["model"],
             "-c", f"model_reasoning_effort={json.dumps(values['effort'])}",
             "-c", "sandbox_workspace_write.network_access=true",
+            "-c", f"model_auto_compact_token_limit={values['compactTokens']}",
             "--cd", str(cwd), "--output-last-message", str(last_message(scratch))]
     for folder in dict.fromkeys(str(each) for each in (scratch, *writable)):
         argv += ["--add-dir", folder]

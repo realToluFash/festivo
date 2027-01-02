@@ -114,7 +114,14 @@ describe('EventPage draws ‹ from these, so taking a line out goes red', () => 
 
   it('speaks the frame’s language, read from the assistant’s titleIn', () => {
     expect(page).toMatch(/const frameIn = useAssistant\(\)\?\.titleIn \?\? 'en';/u);
-    expect(page).toMatch(/i18n\.getFixedT\(backLanguageOf\(spanish, frameIn\)\)/u);
+    expect(page).toMatch(/const language = backLanguageOf\(spanish, frameIn\);/u);
+    expect(page).toMatch(/i18n\.getFixedT\(language\)/u);
+  });
+
+  it('goes back in that language, to Events and to every other opener (sc-190507)', () => {
+    expect(page).toMatch(/const way = wayBack\(screen, over, opened, language\);/u);
+    expect(page).toMatch(/if \(way === 'events'\) backToEventsIn\(language\);/u);
+    expect(page).toMatch(/way === 'back' \? backHref\(screen, language\) : way/u);
   });
 
   it('sends a phone tab root’s ‹ to Overview by the state’s tabBack', () => {

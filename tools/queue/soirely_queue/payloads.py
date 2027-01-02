@@ -376,9 +376,11 @@ def render(p, db, row, cache):
         return answer_threads(p, pr, story, row)
     if kind == "checks-red":
         p.add(*V.header(story))
+        V.notes(p, story)
         return checks_red(p, pr, story, row)
     if kind == "findings":
         p.add(*V.header(story))
+        V.notes(p, story)
         V.pr_status(p, pr, compact=True)
         p.add("", "The lead's review failed this head. Fix each blocking finding in your "
                   "checkout and push, and answer each thread with what changed. The push wakes "
@@ -390,6 +392,7 @@ def render(p, db, row, cache):
         return merge(p, pr, story, row)
     if kind == "conflict":
         p.add(*V.header(story))
+        V.notes(p, story)
         return conflict(p, pr, story, row)
     if kind == "to-qa":
         p.add(*V.header(story), f"  merged as {pr['merge_sha']}")
