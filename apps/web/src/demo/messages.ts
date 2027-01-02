@@ -56,6 +56,7 @@ import {
   whoMatches,
 } from './messagesTo.ts';
 import { MEAL_GROUP, MEAL_STATES, asksMeals, isMealState } from './messagesMeal.ts';
+import { SEAT_GROUP, SEAT_STATES, holdsSeats, isSeatState } from './messagesSeats.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import {
   EDIT_COUNT_GROUP,
@@ -534,6 +535,7 @@ export const MESSAGE_STATES = [
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
   ...MEAL_STATES,
+  ...SEAT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -611,7 +613,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isMealState(one.key) &&
         !isInviteCountState(one.key) &&
         !isEditCountState(one.key) &&
-        !isPreviewHeldState(one.key),
+        !isPreviewHeldState(one.key) &&
+        !isSeatState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -870,6 +873,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: MEAL_GROUP,
     states: MEAL_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: SEAT_GROUP,
+    states: SEAT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 
@@ -1479,23 +1486,25 @@ export interface WhatsAppReach {
   credits: number;
 }
 
-/** Who the meal condition matches, one by one: too few for the boards' three samples to stand in for (sc-216614). */
-function owingOf(audience: Audience): readonly Matched[] | null {
-  return audience.kind === 'who' && audience.pick !== 'chosen' && asksMeals(audience.conditions)
+/** Who the meal or the seating condition matches, one by one: too few for the boards' three samples to stand in for (sc-216614, sc-216615). */
+function fewOf(audience: Audience): readonly Matched[] | null {
+  return audience.kind === 'who' &&
+    audience.pick !== 'chosen' &&
+    (asksMeals(audience.conditions) || holdsSeats(audience))
     ? whoMatches(audience.conditions, GROUPS)
     : null;
 }
 
 export function whatsAppOf(audience: Audience): WhatsAppReach {
-  const owing = owingOf(audience);
+  const few = fewOf(audience);
 
-  if (owing != null) {
-    const notAgreed = owing.filter((one) => one.mobile).length;
+  if (few != null) {
+    const notAgreed = few.filter((one) => one.mobile).length;
 
     return {
       reaches: 0,
-      of: owing.length,
-      noMobile: owing.length - notAgreed,
+      of: few.length,
+      noMobile: few.length - notAgreed,
       stopped: 0,
       notAgreed,
       usNumbers: 0,
@@ -1549,11 +1558,11 @@ export function figuresOf(
   if (audience.kind === 'who' && audience.pick === 'chosen')
     return chosenFiguresOf(audience, ticks, closed);
 
-  const owing = owingOf(audience);
+  const few = fewOf(audience);
 
-  if (owing != null)
+  if (few != null)
     return figuresFrom(
-      owing.map((one) => ({
+      few.map((one) => ({
         name: one.name,
         email: one.email ? null : MW.noEmail,
         sms: one.mobile ? null : MW.noPhone,
@@ -1573,9 +1582,9 @@ export function figuresOf(
 
 /** SMS's reach for an audience: the sample's, or the chosen guests' own mobiles. */
 export function smsSampleOf(audience: Audience, closed?: Closed): SmsSample | SmsReach {
-  const owing = owingOf(audience);
+  const few = fewOf(audience);
 
-  if (owing != null) return mobilesOf(owing);
+  if (few != null) return mobilesOf(few);
   if (audience.kind !== 'who' || audience.pick !== 'chosen') return sampleOf(audience);
 
   const people = pickedOf(chosenIds(audience));

@@ -72,3 +72,12 @@ function withMeals(guests: readonly SampleGuest[]): SampleGuest[] {
 
 /** The wedding's 142 guests, each with their reply, invitation, group, channels and whether their party owes a meal choice. */
 export const POPULATION: readonly SampleGuest[] = withMeals(populated());
+/** Who replied for a party with somebody coming and no seat yet (sc-216615): their own seat, or a companion's. */
+export const NEEDS_SEAT: ReadonlySet<string> = new Set([
+  'Camille Dubois',
+  'Carmen Alves',
+  'Hana Diallo',
+  'Kemi Bankole',
+  'Lucía Ortega',
+  'Uche Okafor',
+]);

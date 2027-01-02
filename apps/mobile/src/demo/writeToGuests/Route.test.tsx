@@ -137,6 +137,7 @@ vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteGuestsTab.tsx', () => ({ GuestsTab: () => null }));
 vi.mock('./WriteInsert.tsx', () => ({ InsertMenu: () => null }));
 vi.mock('./WriteLayer.tsx', () => ({ LayerBody: Whole, Over: Whole, useSpot: () => null }));
+vi.mock('./WriteNoAccess.tsx', () => ({ NoAccess: () => null }));
 vi.mock('./WriteMessage.tsx', () => ({ MessagePage: () => null }));
 vi.mock('./WritePreview.tsx', () => ({ PreviewAs: () => null }));
 vi.mock('./WriteQuestion.tsx', () => ({ CancelQuestion: () => null, LeaveQuestion: () => null }));

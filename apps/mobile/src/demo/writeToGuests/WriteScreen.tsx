@@ -20,7 +20,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { readOut } from '../../components/ReadOut.tsx';
+import { readOut, sayThenMove } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { putKeysAway } from '../../components/keyboardWatch.ts';
 import {
@@ -86,11 +86,17 @@ import {
 import { laterDate, laterTime, titleOr } from './writeLines.ts';
 import { reportOf } from './writeReport.ts';
 import type { EventFacts } from './writeSample.ts';
+import { foundSaid } from './scheduleAttempt.ts';
+import { moveFocus } from './moveFocus.ts';
+import { NoAccess } from './WriteNoAccess.tsx';
 import { type Retry, useTriesAgain } from './useTriesAgain.ts';
 import { type Start, type StateKey, STARTS } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
 
 const SECOND = 1000;
+/** How long the demo waits for a reply that does not come: time to close When it goes and look. */
+export const REPLY_MS = 8000;
+export const CHECK_MS = 2000;
 /** Past the end of any message: Insert goes last until the caret has been put somewhere. */
 const AT_THE_END = Number.MAX_SAFE_INTEGER;
 const OPENS_THE_BOX: readonly Act['do'][] = ['new', 'openDraft', 'cancel', 'change'];
@@ -261,7 +267,10 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     }
     if (one.do === 'keep' && reduce(flow, one).page.kind === 'message')
       readOut(t('eventMessages.editSaved'));
-    if ((one.do === 'schedule' || one.do === 'move') && !reduce(flow, one).refused)
+    if (
+      (one.do === 'move' && !reduce(flow, one).refused) ||
+      (one.do === 'schedule' && reduce(flow, one).page.kind === 'message')
+    )
       readOut(
         t('eventMessages.scheduledSaid', {
           date: laterDate(speech, one.goesAt),
@@ -288,6 +297,23 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     if (!composing) way();
   }, [sheet, composing]);
   const { scheduled } = flow;
+  const { attempt } = flow;
+  const replyOwed =
+    !start.replyHeld &&
+    (attempt?.state === 'waiting' || flow.drafts.some((one) => one.attempt?.state === 'waiting'));
+  useEffect(() => {
+    if (!replyOwed) return undefined;
+    const wait = setTimeout(() => act({ do: 'unanswered' }), REPLY_MS);
+
+    return () => clearTimeout(wait);
+  }, [replyOwed]);
+  const looking = attempt?.state === 'looking';
+  useEffect(() => {
+    if (!looking) return undefined;
+    const wait = setTimeout(() => act({ do: 'checked' }), CHECK_MS);
+
+    return () => clearTimeout(wait);
+  }, [looking]);
   const shutBox = () =>
     go(scheduled == null ? { do: 'close' } : { do: 'openMessage', id: scheduled.id });
   const close = () => {
@@ -362,6 +388,8 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     onElse: (what) => ask(() => onElse(what)),
     onMakeLive: () => onElse(t('eventLive.makeLive')),
   };
+  const found = useRef<TextHandle>(null);
+  useFound(flow, looking, found);
   const last = about == null ? null : (flow.messages[0] ?? null);
   const selected =
     page.kind === 'message'
@@ -394,6 +422,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         sends={start.sends}
         cancelRef={cancelRef}
         whoRef={whoRef}
+        titleRef={found}
         onWho={() => openReport(message)}
       />
     ) : page.kind === 'waiting' ? (
@@ -422,6 +451,7 @@ function Page({ start, about }: { start: Start; about: About | null }) {
     />
   );
   const covered = sheet != null || (phone && composing) || automatic.covered;
+  if (flow.denied) return <NoAccess />;
 
   return (
     <View ref={root} style={styles.fill} collapsable={false}>
@@ -624,7 +654,11 @@ function Page({ start, about }: { start: Start; about: About | null }) {
         />
       )}
       {sheet === 'when' && (
-        <WhenSheet flow={flow} act={go} opensAt={scheduled?.goesAt ?? opensAt} />
+        <WhenSheet
+          flow={flow}
+          act={go}
+          opensAt={scheduled?.goesAt ?? attempt?.goesAt ?? flow.missed?.goesAt ?? opensAt}
+        />
       )}
       {sheet === 'leaving' && scheduled != null && (
         <LeaveQuestion
@@ -675,6 +709,25 @@ function Anchored({
   children: (at: Spot | null) => ReactNode;
 }) {
   return children(useSpot(root, by, under));
+}
+
+/** Says what Check status found, then goes to the title of the record it opened. */
+function useFound(flow: Flow, looking: boolean, title: RefObject<TextHandle | null>): void {
+  const speech = useSpeech();
+  const was = useRef(looking);
+
+  useEffect(() => {
+    const before = was.current;
+    was.current = looking;
+    const { page } = flow;
+    if (!before || looking || page.kind !== 'message') return undefined;
+    const message = flow.messages.find((one) => one.id === page.id);
+
+    return message == null
+      ? undefined
+      : sayThenMove(foundSaid(speech, message), () => moveFocus(title.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [looking]);
 }
 
 /** The screen reader goes back to the way into a page once that has shut, where the page it was opened from is still there. */

@@ -1,14 +1,24 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { demoWords } from './demoWords.ts';
 import type { ConvoId, MessagesState, Row, Segment } from './messages.ts';
-import { POPULATION } from './messagesPopulation.ts';
+import { NEEDS_SEAT, POPULATION } from './messagesPopulation.ts';
 import { TW } from './messagesToWords.ts';
 import { MW } from './messagesWords.ts';
 import { MEAL_WORDS, asksMeals, readsMeals } from './messagesMeal.ts';
 import { type ChooseView, chooseSeedOf, isChooseState } from './messagesChoose.ts';
 import { type CountPlan, countPlanOf, opensUnnamed } from './messagesCount.ts';
 import { previewCountPlanOf } from './messagesPreviewCount.ts';
+import {
+  type SeatLang,
+  type Seats,
+  FAMILY_SEATS,
+  SEAT_CONDITIONS,
+  SEAT_WORDS,
+  holdsSeats,
+  savedSeen,
+  seatsOf,
+} from './messagesSeats.ts';
 
 /** Who gets it (sc-3957): conditions on the event's guests, counted live, saved under a name, and resolved when a message goes. */
 export { TW };
@@ -27,6 +37,7 @@ export type Plain =
   | 'notComing'
   | 'notSure'
   | 'mealPending'
+  | 'needsSeat'
   | 'invited'
   | 'notInvited'
   | 'hasEmail'
@@ -117,6 +128,7 @@ const PLAIN: Record<Plain, { word: string; line: string | null }> = {
   notComing: { word: TW.isntComing, line: TW.isntComingLine },
   notSure: { word: TW.notSureYet, line: TW.notSureYetLine },
   mealPending: { word: MEAL_WORDS.en.option, line: null },
+  needsSeat: { word: SEAT_WORDS.en.needsSeat, line: null },
   invited: { word: TW.invited, line: TW.invitedLine },
   notInvited: { word: TW.notYetInvited, line: TW.notYetInvitedLine },
   hasEmail: { word: TW.hasEmail, line: TW.hasEmailLine },
@@ -130,6 +142,7 @@ export const ADDABLE: readonly (Plain | 'group')[] = [
   'notComing',
   'notSure',
   'mealPending',
+  'needsSeat',
   'group',
   'invited',
   'notInvited',
@@ -155,16 +168,24 @@ function groupIdOf(condition: `group:${string}`): string {
   return condition.slice('group:'.length);
 }
 
-export function addWord(kind: Plain | 'group'): string {
+export function addWord(kind: Plain | 'group', lang: SeatLang = 'en'): string {
+  if (kind === 'mealPending') return MEAL_WORDS[lang].option;
+  if (kind === 'needsSeat') return SEAT_WORDS[lang].needsSeat;
+
   return kind === 'group' ? TW.isInGroup : PLAIN[kind].word;
 }
 
+/** What a condition means, under its name; the meal and the seating one's names say it all (pm, #217279). */
 export function addLine(kind: Plain | 'group'): string | null {
   return kind === 'group' ? TW.isInGroupLine : PLAIN[kind].line;
 }
 
-export function conditionWord(condition: Condition, groups: readonly Group[]): string {
-  if (!isGroup(condition)) return PLAIN[condition].word;
+export function conditionWord(
+  condition: Condition,
+  groups: readonly Group[],
+  lang: SeatLang = 'en',
+): string {
+  if (!isGroup(condition)) return addWord(condition, lang);
 
   const id = groupIdOf(condition);
 
@@ -204,6 +225,8 @@ function matches(guest: SampleGuest, condition: Condition, groups: readonly Grou
       return guest.reply === condition;
     case 'mealPending':
       return guest.mealPending === true;
+    case 'needsSeat':
+      return NEEDS_SEAT.has(guest.name);
     case 'invited':
       return guest.invited;
     case 'notInvited':
@@ -253,6 +276,13 @@ const NOBODY_COMING_WORLD: World = {
     whoMatches(conditions, groups).filter((guest) => guest.reply !== 'coming'),
 };
 
+/** The same event with nobody left to seat, or with no seating plan (sc-216615). */
+const SEATED_WORLD: World = {
+  all: POPULATION.length,
+  matches: (conditions, groups) =>
+    conditions.includes('needsSeat') ? [] : whoMatches(conditions, groups),
+};
+
 export function worldOf(state: MessagesState | null): World {
   switch (state) {
     case 'countPendingNobody':
@@ -264,6 +294,9 @@ export function worldOf(state: MessagesState | null): World {
     case 'editCountNobody':
     case 'editCountFailedNobody':
       return NOBODY_COMING_WORLD;
+    case 'seatNobody':
+    case 'seatNoPlan':
+      return SEATED_WORLD;
     default:
       return MESSAGES_WORLD;
   }
@@ -572,6 +605,14 @@ export function bookOf(state: MessagesState | null): Book {
     case 'mealLost':
     case 'mealLostSend':
       return { ...BOOK, saved: [...SAVED, MEAL_FAMILY] };
+    case 'seatOption':
+    case 'seatPicked':
+    case 'seatSaved':
+    case 'seatLosing':
+    case 'seatNoAccess':
+    case 'seatLost':
+    case 'seatLostSend':
+      return { ...BOOK, saved: [...SAVED, FAMILY_SEATS] };
     case 'renamed':
       return withName(BOOK, 'elodie', 'Élodie’s friends');
     case 'deletedPicked':
@@ -581,10 +622,10 @@ export function bookOf(state: MessagesState | null): Book {
   }
 }
 
-export type SentToId = 'replyBy' | 'reminder' | 'mealReminder';
+export type SentToId = 'replyBy' | 'reminder' | 'mealReminder' | 'seats';
 
-export const SENT_TO: readonly SentToId[] = ['mealReminder', 'reminder', 'replyBy'];
-const REPLIES: readonly SentToId[] = ['reminder', 'replyBy'];
+export const SENT_TO: readonly SentToId[] = ['seats', 'mealReminder', 'reminder', 'replyBy'];
+const REPLY_SENDS: readonly SentToId[] = ['reminder', 'replyBy'];
 
 export type ToSeed =
   | { kind: 'compose'; to: Audience; open: boolean }
@@ -638,9 +679,9 @@ export function toSeedOf(state: MessagesState | null): ToSeed | null {
     case 'noManage':
       return { kind: 'convo', id: 'ines', more: [], untold: true };
     case 'resolvedRow':
-      return { kind: 'convo', id: 'replyBy', more: REPLIES };
+      return { kind: 'convo', id: 'replyBy', more: REPLY_SENDS };
     case 'nobodyDue':
-      return { kind: 'convo', id: 'reminder', more: REPLIES };
+      return { kind: 'convo', id: 'reminder', more: REPLY_SENDS };
     case 'mealOption':
       return writing([]);
     case 'mealSeeWho':
@@ -657,6 +698,23 @@ export function toSeedOf(state: MessagesState | null): ToSeed | null {
       return writing(MEAL_FAMILY.conditions, 'who', false);
     case 'mealNobodyDue':
       return { kind: 'convo', id: 'mealReminder', more: ['mealReminder'] };
+    case 'seatOption':
+      return writing([]);
+    case 'seatPicked':
+    case 'seatNobody':
+    case 'seatNoPlan':
+      return writing(SEAT_CONDITIONS);
+    case 'seatSaved':
+      return writing(FAMILY_SEATS.conditions, 'saved:familySeats');
+    case 'seatNoAccess':
+      return writing(['coming']);
+    case 'seatLosing':
+    case 'seatLost':
+      return writing(FAMILY_SEATS.conditions);
+    case 'seatLostSend':
+      return writing(FAMILY_SEATS.conditions, 'who', false);
+    case 'seatNobodyDue':
+      return { kind: 'convo', id: 'seats', more: ['seats', 'replyBy'] };
     default:
       return null;
   }
@@ -720,6 +778,18 @@ export function viewOf(state: MessagesState | null, book: Book): ToView {
       return { ...VIEW, first: 'add' };
     case 'whoCounting':
       return { ...VIEW, counting: true, first: 'add' };
+    case 'seatOption':
+      return { ...VIEW, adding: 'top', first: 'add-seats' };
+    case 'seatNoAccess':
+      return { ...VIEW, adding: 'top', first: 'add-group' };
+    case 'seatPicked':
+      return { ...VIEW, seeing: true, first: 'see' };
+    case 'seatSaved':
+    case 'seatNobody':
+    case 'seatNoPlan':
+    case 'seatLosing':
+    case 'seatLost':
+      return { ...VIEW, first: 'add' };
     case 'seeWho':
       return { ...VIEW, seeing: true, first: 'see' };
     case 'saveName':
@@ -761,8 +831,10 @@ export function refusedFirst(
   state: MessagesState | null,
   audience: Audience | undefined,
   groups: readonly Group[],
+  lang: SeatLang = 'en',
 ): string | null {
   if (audience == null) return null;
+  if (state === 'seatLostSend') return SEAT_WORDS[lang].refused;
 
   return state === 'whoNoneSend' || state === 'whoNobody' || state === 'whoDeleted'
     ? refusalOf(audience, groups)
@@ -817,7 +889,24 @@ export const SENT_TO_MESSAGES: Record<
     row: 'Oct 30',
     at: '09:00',
   },
+  seats: {
+    subject: 'Your table',
+    body: [
+      { kind: 'token', token: 'greeting' },
+      { kind: 'text', text: ', we are still finding seats for your party.' },
+    ],
+    to: { kind: 'who', conditions: SEAT_CONDITIONS, pick: 'who' },
+    channels: [MW.email, MW.sms],
+    day: 'Fri, Oct 30',
+    row: 'Oct 30',
+    at: '12:00',
+  },
 };
+
+/** Its conditions matched nobody when it went, so it sent nothing. */
+export function matchedNobody(id: SentToId): boolean {
+  return id !== 'replyBy';
+}
 
 export const REPLY_BY_SEEN = 4;
 
@@ -825,19 +914,14 @@ export function isSentTo(id: string): id is SentToId {
   return (SENT_TO as readonly string[]).includes(id);
 }
 
-/** Nobody matched its conditions when it was due, so it sent nothing. */
-export function nobodyWasDue(id: SentToId): boolean {
-  return id !== 'replyBy';
-}
-
 export function resolvedCount(id: SentToId): number {
-  return nobodyWasDue(id) ? 0 : (countOf(SENT_TO_MESSAGES[id].to, GROUPS) ?? 0);
+  return matchedNobody(id) ? 0 : (countOf(SENT_TO_MESSAGES[id].to, GROUPS) ?? 0);
 }
 
 export function sentToHead(id: SentToId, groups: readonly Group[]): string {
   const message = SENT_TO_MESSAGES[id];
 
-  return nobodyWasDue(id)
+  return matchedNobody(id)
     ? toLine(message.to, groups)
     : `${toLine(message.to, groups)} · ${NUMBER.format(resolvedCount(id))}`;
 }
@@ -849,7 +933,7 @@ export function sentToRow(id: SentToId, groups: readonly Group[]): Row {
   return {
     id,
     title: message.subject,
-    line: nobodyWasDue(id)
+    line: matchedNobody(id)
       ? `${tw.filled(TW.nobodyDueRow, { time: message.at })} · ${TW.sentNothing}`
       : sentLine(
           message.to,
@@ -880,20 +964,26 @@ export interface ToApi {
   countedAtOpen: () => boolean;
   unnamedAtOpen: boolean;
   everyoneReplied: () => void;
-  refused: (audience: Audience | undefined) => string | null;
+  refused: (audience: Audience | undefined, lang?: SeatLang) => string | null;
+  seats: Seats;
+  /** To holds the seating condition and this person cannot see seating: nobody is counted, named or sent to. */
+  seatsLost: (audience: Audience | undefined) => boolean;
+  /** An audience check: where seating access has gone since, it finds so. True when it refuses. */
+  checkSeats: (audience: Audience) => boolean;
   viewed: () => void;
 }
 
 /** The event's groups and saved audiences, kept in the page's memory only; nothing is sent. */
 export function useTo(state: MessagesState | null, writing: boolean): ToApi {
-  const [book, setBook] = useState(() => bookOf(state));
+  const [kept, setBook] = useState(() => bookOf(state));
   const shown = useRef(false);
   const [seeded] = useState(writing);
   const [allReplied, setAllReplied] = useState(false);
+  const [seats, setSeats] = useState(() => seatsOf(state));
   const view = useCallback(() => (shown.current ? VIEW : viewOf(state, bookOf(state))), [state]);
   const refused = useCallback(
-    (audience: Audience | undefined) =>
-      shown.current ? null : refusedFirst(state, audience, bookOf(state).groups),
+    (audience: Audience | undefined, lang?: SeatLang) =>
+      shown.current ? null : refusedFirst(state, audience, bookOf(state).groups, lang),
     [state],
   );
   const countedAtOpen = useCallback(() => seeded && !shown.current, [seeded]);
@@ -901,10 +991,12 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
     shown.current = true;
   }, []);
 
+  const book = useMemo(() => ({ ...kept, saved: savedSeen(kept.saved, seats) }), [kept, seats]);
+
   return {
     state,
     book: usable(book, readsMeals(state)),
-    everySaved: book,
+    everySaved: kept,
     meals: readsMeals(state),
     setBook,
     manage:
@@ -920,6 +1012,14 @@ export function useTo(state: MessagesState | null, writing: boolean): ToApi {
     unnamedAtOpen: opensUnnamed(state),
     everyoneReplied: () => setAllReplied(true),
     refused,
+    seats,
+    seatsLost: (audience) => seats === 'none' && holdsSeats(audience),
+    checkSeats: (audience) => {
+      if (seats === 'open' || !holdsSeats(audience)) return false;
+      setSeats('none');
+
+      return true;
+    },
     viewed,
   };
 }

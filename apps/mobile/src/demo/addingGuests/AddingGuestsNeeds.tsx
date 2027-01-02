@@ -166,6 +166,7 @@ function Section({
         <View style={styles.other}>
           <Labelled
             label={label}
+            required
             blockRef={marked.blocks[field]}
             error={error}
             typed={needs[field]}
@@ -173,6 +174,7 @@ function Section({
           >
             <Box
               label={label}
+              required
               value={needs[field]}
               error={error}
               fieldRef={marked.refs[field]}

@@ -158,7 +158,7 @@ describe('the meal condition on To, at a desk (sc-216614)', () => {
     expect(screen.getByText(words.refusal).getAttribute('lang')).toBe(locale);
 
     fireEvent.click(document.querySelector('[data-focus="send"]') as HTMLElement);
-    const beside = document.querySelector(`[data-focus="refused"] [lang="${locale}"]`);
+    const beside = document.querySelector(`[data-focus="refused"][lang="${locale}"]`);
 
     expect(beside?.textContent).toBe(words.refusal);
   });
