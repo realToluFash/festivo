@@ -123,7 +123,7 @@ export function LabelRow({
       {...(reads && { accessibilityLabel: required ? `${label}, ${needed}` : label })}
       style={[styles.label, stacked && styles.labelStacked]}
     >
-      <View style={!stacked && styles.grow}>
+      <View style={stacked ? styles.across : styles.grow}>
         <Wording size={15} weight="semibold">
           {label}
         </Wording>
@@ -482,6 +482,7 @@ const styles = StyleSheet.create({
   group: { gap: FIELD_GAP, paddingTop: 8, paddingBottom: 12 },
   typed: { gap: FIELD_GAP },
   label: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  across: { alignSelf: 'stretch' },
   labelStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
   required: {
     flexShrink: 0,
