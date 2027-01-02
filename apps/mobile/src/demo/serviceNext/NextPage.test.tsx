@@ -39,7 +39,9 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('../../components/settingsShell.ts', () => ({ useShellLayout: () => shell.layout }));
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 62, tabBarFoot: () => 12 }));
-vi.mock('../layerHooks.ts', () => ({ hiddenBehind: () => ({}) }));
+vi.mock('../Behind.tsx', () => ({
+  Behind: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock('../underKeys.ts', () => ({ useStepsAsideForKeys: () => false }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({ Words: () => null }));
 vi.mock('../writeToGuests/WriteSpeech.tsx', () => ({
@@ -51,6 +53,7 @@ vi.mock('./NextList.tsx', () => ({
   NextList: ({ children, testID }: { children: ReactNode; testID: string }) => (
     <section data-testid={testID}>{children}</section>
   ),
+  StaysAtTop: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('./NextFoot.tsx', () => ({
   ServiceTabBar: () => null,
@@ -97,6 +100,7 @@ const show = (now: Now) =>
     root.render(
       <NextPage
         {...{ now }}
+        event=""
         reading="read"
         lost={null}
         moved={null}

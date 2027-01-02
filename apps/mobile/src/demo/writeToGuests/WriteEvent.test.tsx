@@ -10,7 +10,7 @@ import type { LayerBody } from './WriteLayer.tsx';
 import { CancelQuestion } from './WriteQuestion.tsx';
 import { SpeechProvider } from './WriteSpeech.tsx';
 import { WhenSheet } from './WriteWhen.tsx';
-import type { Act, Flow } from './writeFlow.ts';
+import { type Act, type Flow, reduce } from './writeFlow.ts';
 import type { Language } from './writeWords.ts';
 import { GOES_AT, type StateKey, STARTS } from './writeStates.ts';
 
@@ -23,6 +23,7 @@ const device = vi.hoisted(() => ({
   words: (() => {}) as Laid,
   sized: (_room: number, _content: number) => {},
   more: (_more: boolean) => {},
+  arrivals: [] as boolean[],
 }));
 const { Drawn, Pressed } = vi.hoisted(() => {
   interface DrawnProps {
@@ -30,12 +31,14 @@ const { Drawn, Pressed } = vi.hoisted(() => {
     testID?: string;
     label?: string;
     onPress?: () => void;
+    disabled?: boolean;
+    dim?: number;
   }
 
   return {
     Drawn: ({ children, testID }: DrawnProps) => <div data-testid={testID}>{children}</div>,
-    Pressed: ({ children, testID, label, onPress }: DrawnProps) => (
-      <button data-testid={testID} onClick={onPress}>
+    Pressed: ({ children, testID, label, onPress, disabled, dim }: DrawnProps) => (
+      <button data-testid={testID} onClick={onPress} disabled={disabled || dim != null}>
         {label ?? children}
       </button>
     ),
@@ -68,10 +71,14 @@ vi.mock('../automaticMessages/AutomaticParts.tsx', () => ({ MoreFade: () => null
 vi.mock('../coverEditor/CoverEditorKit.tsx', () => ({
   KitMark: () => null,
   LOOK: {},
-  Notice: () => null,
+  Notice: Drawn,
 }));
 vi.mock('../layerHooks.ts', () => ({
-  useArrival: () => ({ current: null }),
+  useArrival: (covered: boolean) => {
+    device.arrivals.push(covered);
+
+    return { current: null };
+  },
   useRise: () => 0,
 }));
 vi.mock('../overviewStages/StageMarks.tsx', () => ({
@@ -81,6 +88,8 @@ vi.mock('../overviewStages/StageMarks.tsx', () => ({
   useMarkSize: (size: number) => size,
   useStacked: () => device.stacked,
 }));
+vi.mock('./moveFocus.ts', () => ({ moveFocus: () => undefined }));
+vi.mock('./useAttemptSaid.ts', () => ({ useAttemptSaid: () => undefined }));
 vi.mock('./WriteLayer.tsx', () => ({
   LayerBody: ({ children, foot, onSized, onMore }: ComponentProps<typeof LayerBody>) => {
     Object.assign(device, { foot, sized: onSized, more: onMore });
@@ -104,6 +113,7 @@ vi.mock('./WriteParts.tsx', () => ({
   SheetBar: ({ onBack }: { onBack: () => void }) => <button data-testid="back" onClick={onBack} />,
   WideButton: Pressed,
 }));
+vi.mock('./WriteWords.tsx', () => ({ MessageWords: () => null }));
 
 let host: HTMLElement;
 let root: Root;
@@ -143,6 +153,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   done = [];
   device.stacked = false;
+  device.arrivals = [];
   host = document.createElement('div');
   root = createRoot(host);
 });
@@ -165,6 +176,71 @@ describe('the event a sheet or a question is about', () => {
     expect(draw(layer, state, 'portrait')).toContain(`${NAMED}${next}`);
     expect(draw(layer, state, 'landscape')).not.toContain(NAMED);
   });
+});
+
+it.each([
+  ['en', 'Check it before it goes'],
+  ['es', 'Revíselo antes de enviarlo'],
+  ['fr', 'Vérifiez avant l’envoi'],
+  ['pt', 'Reveja antes de enviar'],
+] as const)(
+  'titles the check of a schedule whose reply was lost in words: %s (sc-219202)',
+  (language, title) => {
+    expect(draw('check', 'schedule-unsure', 'phone', language)).toContain(title);
+  },
+);
+
+describe('a schedule that has no answer yet (sc-219202)', () => {
+  const find = (part: string) =>
+    host.querySelector<HTMLButtonElement>(`[data-testid="demo.write.${part}"]`);
+  const off = (...parts: string[]) => parts.map((part) => find(part)?.disabled);
+
+  it('shows its time in the check, with nothing there to press while it waits', () => {
+    draw('check', 'schedule-waiting-check', 'phone');
+
+    expect(find('check.chosen')?.textContent).toContain('10:00');
+    expect(off('check.send', 'check.later', 'check.change')).toEqual([true, true, true]);
+    expect(find('check.status')).toBeNull();
+  });
+
+  it('has Check status in place of Send once its reply is lost', () => {
+    draw('check', 'schedule-unsure', 'phone');
+
+    expect(find('check.chosen')?.textContent).toContain('10:00');
+    expect(off('check.status')).toEqual([false]);
+    expect(find('check.send')).toBeNull();
+  });
+
+  it('takes no other day or time while it waits', () => {
+    draw('when', 'later', 'phone');
+    expect(off('when.date', 'when.time', 'when.schedule')).toEqual([false, false, false]);
+    draw('when', 'schedule-waiting', 'phone');
+
+    expect(off('when.date', 'when.time', 'when.schedule')).toEqual([true, true, true]);
+  });
+});
+
+it('leaves the focus on Send as it is refused after a Schedule was, and no longer says the first (sc-219202)', () => {
+  const missed = reduce(
+    { ...STARTS['later']().flow, refusals: 2 },
+    { do: 'schedule', goesAt: GOES_AT },
+  );
+  const says = () =>
+    ['missed', 'refused'].map(
+      (line) => host.querySelector(`[data-testid="demo.write.check.${line}"]`) != null,
+    );
+  draw('check', 'later', 'phone', 'en', missed);
+  expect(says()).toEqual([true, false]);
+  draw(
+    'check',
+    'later',
+    'phone',
+    'en',
+    reduce(missed, { do: 'confirm', at: GOES_AT, without: null }),
+  );
+
+  expect(says()).toEqual([false, true]);
+  expect(new Set(device.arrivals)).toEqual(new Set([true]));
 });
 
 describe('the check of a message to one guest', () => {

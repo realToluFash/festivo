@@ -46,7 +46,6 @@ export const FLOOR_WORDS = {
   short: 'Not enough credits for a floor plan',
   shortLine:
     'A floor-plan proposal needs {{n}} credits. You have {{m}} left. You can still ask questions.',
-  out: 'Out of credits',
   outLine:
     'The floor plan was not read. It needs {{n}} credits and {{m}} left. Nothing was charged.',
   sizeFirst:

@@ -1,3 +1,21 @@
+import {
+  type FloorBox as Box,
+  type Outline,
+  outlineOf as outlineAs,
+  outlinesOverlap,
+} from '@soirely/domain';
+
+import {
+  type Drawn,
+  type Clearance as Landing,
+  NAMES_REACH,
+  PLACE_CLEAR,
+  SEAT_NAME_ROOM,
+  type Standing,
+  apart,
+  freeSpots,
+  spaceOf,
+} from '../routes/app/events/seatingLanding.ts';
 import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 import { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW } from './seatingWords.ts';
@@ -9,6 +27,9 @@ import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates
 import { LAYOUT_GROUP, LAYOUT_KEYS, LAYOUT_STATES } from './seatingLayoutStates.ts';
 import { UNDO_GROUP, UNDO_KEYS, UNDO_STATES } from './floorUndo.ts';
 import { SHARE_STATES } from './shareTables.ts';
+import { fitAboveAdd } from '../routes/app/events/seatingCamera.ts';
+
+export { type Drawn, NAMES_REACH, PLACE_CLEAR, SEAT_NAME_ROOM };
 
 export { countryName } from './taxInvoices.ts';
 
@@ -834,57 +855,8 @@ export function within(item: Item, room: Room, at: Point): Point {
   return [x + cx, y + cy];
 }
 
-function axesOf(rot: number): Point[] {
-  return [turn([1, 0], rot), turn([0, 1], rot)];
-}
-
-/** What overlap needs of a shape, worked out once: a round one's circle, or a convex one's corners and unit axes. */
-type Outline = {
-  circle?: { at: Point; r: number };
-  corners: readonly Point[];
-  axes: readonly Point[];
-};
-
 function outlineOf(item: Item): Outline {
-  const [ex, ey] = extent(item);
-
-  if (isRound(item)) return { circle: { at: [item.x, item.y], r: ex }, corners: [], axes: [] };
-  const corners = (
-    [
-      [-ex, -ey],
-      [ex, -ey],
-      [ex, ey],
-      [-ex, ey],
-    ] as const
-  ).map((corner): Point => {
-    const [x, y] = turn(corner, item.rot);
-
-    return [item.x + x, item.y + y];
-  });
-
-  return { corners, axes: axesOf(item.rot) };
-}
-
-/** The outline of an item drawn at the origin, moved to x and y, as outlineOf would draw it there. */
-function outlineAt(origin: Outline, x: number, y: number): Outline {
-  return {
-    ...origin,
-    ...(origin.circle && { circle: { ...origin.circle, at: [x, y] } }),
-    corners: origin.corners.map(([cx, cy]): Point => [x + cx, y + cy]),
-  };
-}
-
-function project(points: readonly Point[], axis: Point): [number, number] {
-  let low = Infinity;
-  let high = -Infinity;
-
-  for (const [x, y] of points) {
-    const value = x * axis[0] + y * axis[1];
-
-    if (value < low) low = value;
-    if (value > high) high = value;
-  }
-  return [low, high];
+  return outlineAs(standing(item).at);
 }
 
 export function overlap(a: Item, b: Item): boolean {
@@ -903,42 +875,6 @@ export function overlapsCorners(item: Item, corners: readonly Point[]): boolean 
   return outlinesOverlap(outlineOf(item), { corners, axes });
 }
 
-function distanceTo(corners: readonly Point[], [px, py]: Point): number {
-  let inside = true;
-  let nearest = Infinity;
-
-  corners.forEach(([x, y], index) => {
-    const [nx, ny] = corners[(index + 1) % corners.length]!;
-    const [dx, dy] = [nx - x, ny - y];
-    const [ox, oy] = [px - x, py - y];
-    const along = Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy)));
-
-    if (dx * oy - dy * ox < 0) inside = false;
-    nearest = Math.min(nearest, Math.hypot(ox - along * dx, oy - along * dy));
-  });
-  return inside ? 0 : nearest;
-}
-
-function outlinesOverlap(a: Outline, b: Outline): boolean {
-  const gap = 1;
-
-  if (a.circle != null && b.circle != null) {
-    const [ax, ay] = a.circle.at;
-    const [bx, by] = b.circle.at;
-
-    return Math.hypot(ax - bx, ay - by) < a.circle.r + b.circle.r - gap;
-  }
-  if (a.circle != null) return distanceTo(b.corners, a.circle.at) < a.circle.r - gap;
-  if (b.circle != null) return distanceTo(a.corners, b.circle.at) < b.circle.r - gap;
-
-  return [...a.axes, ...b.axes].every((axis) => {
-    const [a0, a1] = project(a.corners, axis);
-    const [b0, b1] = project(b.corners, axis);
-
-    return a1 - gap > b0 && b1 - gap > a0;
-  });
-}
-
 export function overlapsOf(item: Item, items: readonly Item[]): Item[] {
   return items.filter((other) => other.id !== item.id && overlap(item, other));
 }
@@ -949,151 +885,33 @@ export function snapTo(value: number, units: Units, on = true): number {
   return on ? Math.round(value / step) * step : Math.round(value);
 }
 
-export const PLACE_CLEAR = 46;
-export const SEAT_NAME_ROOM = 160;
-
-function placingBox(item: Item, at: Point = [item.x, item.y]) {
-  const box = bounds(item, at);
-
-  return item.kind === 'single' ? { ...box, x1: box.x1 + SEAT_NAME_ROOM } : box;
-}
-
-type Box = { x0: number; y0: number; x1: number; y1: number };
-
-function apart(a: Box, b: Box, clear: number): boolean {
-  return (
-    a.x1 + clear <= b.x0 || b.x1 + clear <= a.x0 || a.y1 + clear <= b.y0 || b.y1 + clear <= a.y0
-  );
-}
-
-function shifted(box: Box, x: number, y: number): Box {
-  return { x0: box.x0 + x, y0: box.y0 + y, x1: box.x1 + x, y1: box.y1 + y };
+function standing(item: Item): Standing {
+  return {
+    at: {
+      xCm: item.x,
+      yCm: item.y,
+      rotation: item.rot,
+      round: isRound(item),
+      half: [...extent(item)],
+    },
+    single: item.kind === 'single',
+  };
 }
 
 export function keepsClear(item: Item, items: readonly Item[], clear = PLACE_CLEAR): boolean {
-  const a = placingBox(item);
+  const a = spaceOf(standing(item));
 
-  return items.every((other) => other.id === item.id || apart(a, placingBox(other), clear));
-}
-
-function preferred([dx, dy]: Point): number {
-  if (Math.abs(dy) > Math.abs(dx)) return dy > 0 ? 0 : 1;
-  return dx > 0 ? 2 : 3;
-}
-
-const RING_STEP = 10;
-const CLEAR_REACH = Math.ceil((PLACE_CLEAR + SEAT_NAME_ROOM) / RING_STEP);
-const NEAR_CELL = 100;
-/** How far from the pointer, in cm, a new item goes to keep every name clear; past it, the nearest spot that overlaps no item wins. */
-export const NAMES_REACH = 500;
-
-/** The boxes that an own box moved to a point could come within clear of, looked up by the point's cell, so a full room is not searched box by box at every point. */
-function nearOf(
-  boxes: readonly Box[],
-  own: Box,
-  clear: number,
-): (x: number, y: number) => number[] {
-  const cells = new Map<number, number[]>();
-  const cell = (v: number) => Math.floor(v / NEAR_CELL);
-  const key = (cx: number, cy: number) => cx * 1_000_000 + cy;
-
-  boxes.forEach((box, i) => {
-    for (
-      let cx = cell(box.x0 - clear - own.x1 - 1);
-      cx <= cell(box.x1 + clear - own.x0 + 1);
-      cx += 1
-    )
-      for (
-        let cy = cell(box.y0 - clear - own.y1 - 1);
-        cy <= cell(box.y1 + clear - own.y0 + 1);
-        cy += 1
-      ) {
-        const near = cells.get(key(cx, cy));
-
-        if (near == null) cells.set(key(cx, cy), [i]);
-        else near.push(i);
-      }
-  });
-
-  return (x, y) => cells.get(key(cell(x), cell(y))) ?? [];
-}
-
-const rings: Point[][] = [];
-
-function ringOf(ring: number): Point[] {
-  const known = rings[ring];
-
-  if (known != null) return known;
-  const tries: Point[] = [];
-
-  for (let dx = -ring; dx <= ring; dx += 1) {
-    const edge = Math.abs(dx) === ring;
-
-    for (let dy = -ring; dy <= ring; dy += edge ? 1 : 2 * ring)
-      tries.push([dx * RING_STEP, dy * RING_STEP]);
-  }
-  tries.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || preferred(a) - preferred(b));
-  rings[ring] = tries;
-
-  return tries;
-}
-
-/** An item as the plan draws it, in cm: its outline, the tint round it once chosen, and its name or badge. */
-export interface Drawn {
-  body: Box;
-  chosen: Box;
-  words: readonly Box[];
+  return items.every((other) => other.id === item.id || apart(a, spaceOf(standing(other)), clear));
 }
 
 export type DrawnOf = (item: Item) => Drawn;
 
-/** What a new item keeps clear of, past the items themselves; `mine` is what it would cover. */
+/** What a new item keeps clear of, past the items themselves. */
 export interface Clearance {
   drawnOf: DrawnOf;
-  /** Below 50%, where words grow past the gaps between items, only the items themselves are kept clear. */
   zoomedOut?: boolean;
-  namesKept?: (mine: readonly Box[]) => boolean;
-  /** Whether the host can see it all where it lands, and how far from the pointer that can be. */
-  sight?: { reach: number; sees: (mine: readonly Box[]) => boolean };
-}
-
-/** Whether an item moved to a point and chosen there covers no other item or its words, and has its own words clear and inside the walls. */
-function staysLegible(
-  item: Item,
-  others: readonly Item[],
-  room: Room,
-  clearance: Clearance | undefined,
-): ((x: number, y: number) => boolean) | null {
-  if (clearance == null || clearance.zoomedOut === true) return null;
-  const { drawnOf, namesKept } = clearance;
-  const own = drawnOf({ ...item, x: 0, y: 0 });
-  const theirs = others.map(drawnOf).flatMap(({ body, words }) => [body, ...words]);
-
-  return (x, y) => {
-    const words = own.words.map((box) => shifted(box, x, y));
-    const mine = [shifted(own.chosen, x, y), ...words];
-
-    return (
-      words.every((box) => box.x0 >= 0 && box.y0 >= 0 && box.x1 <= room.w && box.y1 <= room.l) &&
-      mine.every((box) => theirs.every((other) => apart(box, other, 0))) &&
-      (namesKept == null || namesKept(mine))
-    );
-  };
-}
-
-function staysSeen(
-  item: Item,
-  clearance: Clearance | undefined,
-): { last: number; at: (x: number, y: number) => boolean } | null {
-  const sight = clearance?.sight;
-
-  if (clearance == null || sight == null) return null;
-  const { body, words } = clearance.drawnOf({ ...item, x: 0, y: 0 });
-
-  return {
-    last: Math.ceil(sight.reach / RING_STEP),
-    at: (x, y) => sight.sees([body, ...words].map((box) => shifted(box, x, y))),
-  };
+  namesKept?: Landing['namesKept'];
+  sight?: Landing['sight'];
 }
 
 const toTen = (value: number): number => Math.round(value / 10) * 10;
@@ -1107,75 +925,22 @@ export function nearestFree(
   clearance?: Clearance,
 ): Point {
   const others = items.filter((other) => other.id !== item.id);
-  const spaces = others.map((other) => placingBox(other));
-  const bodies = others.map((other) => bounds(other));
-  const outlines = others.map((other) => outlineOf(other));
-  const space = placingBox(item, [0, 0]);
-  const body = bounds(item, [0, 0]);
-  const outline = outlineOf({ ...item, x: 0, y: 0 });
-  const crowding = nearOf(spaces, space, PLACE_CLEAR);
-  const touching = nearOf(bodies, body, 0);
-  const reachX = Math.max(room.w + 0.5 - body.x1 - from[0], from[0] + 0.5 + body.x0);
-  const reachY = Math.max(room.l + 0.5 - body.y1 - from[1], from[1] + 0.5 + body.y0);
-  const legible = staysLegible(item, others, room, clearance);
-  const seen = staysSeen(item, clearance);
-  const last = Math.min(
-    Math.ceil(Math.max(room.w, room.l) / RING_STEP),
-    Math.ceil((Math.max(reachX, reachY) + RING_STEP) / RING_STEP),
-  );
 
-  type Allowed = (x: number, y: number) => boolean;
-
-  function search(rings: number, allowed?: Allowed): Point | null {
-    let free: Point | null = null;
-    let freeRing = 0;
-
-    for (let ring = 0; ring <= rings; ring += 1) {
-      if (free != null && ring > freeRing + CLEAR_REACH) return free;
-      for (const [dx, dy] of ringOf(ring)) {
-        const x = settle(from[0] + dx);
-        const y = settle(from[1] + dy);
-        const at = shifted(body, x, y);
-
-        if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
-        if (allowed != null && !allowed(x, y)) continue;
-        const mine = shifted(space, x, y);
-
-        const roomy = crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR));
-
-        if (roomy) return [x, y];
-        if (free != null) continue;
-        const moved = outlineAt(outline, x, y);
-
-        if (
-          touching(x, y).every(
-            (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
-          )
-        ) {
-          free = [x, y];
-          freeRing = ring;
-        }
-      }
-    }
-
-    return free;
-  }
-
-  function named(rings: number, allowed?: Allowed): Point | null {
-    if (legible == null) return search(rings, allowed);
-    const near = (x: number, y: number) =>
-      Math.hypot(x - from[0], y - from[1]) <= NAMES_REACH &&
-      (allowed == null || allowed(x, y)) &&
-      legible(x, y);
-
-    return search(Math.min(rings, NAMES_REACH / RING_STEP), near) ?? search(rings, allowed);
-  }
-
-  return (
-    (seen == null ? null : named(Math.min(last, seen.last), seen.at)) ??
-    named(last) ??
-    within(item, room, from)
-  );
+  return freeSpots(
+    standing(item),
+    others.map(standing),
+    { widthCm: room.w, lengthCm: room.l },
+    settle,
+    clearance == null
+      ? undefined
+      : {
+          own: clearance.drawnOf({ ...item, x: 0, y: 0 }),
+          theirs: others.map(clearance.drawnOf).flatMap(({ body, words }) => [body, ...words]),
+          zoomedOut: clearance.zoomedOut === true,
+          namesKept: clearance.namesKept,
+          sight: clearance.sight,
+        },
+  )([from[0], from[1]]);
 }
 
 /** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
@@ -1211,13 +976,15 @@ export function clampScale(s: number): number {
   return Math.min(LARGEST_SCALE, Math.max(SMALLEST_SCALE, s));
 }
 
-/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678), unless the floor under the bars still takes it, when its top wall and caption stay clear of the select bar (sc-222875). */
+/** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678), unless the floor under the bars still takes it, when its top wall and caption stay clear of the select bar (sc-222875). With Add to the room over the plan, the room stands above it, and one too tall for that starts at the top (sc-224520). */
 export function planFitOf(
   width: number,
   height: number,
   room: Room,
   top: number = FIT_PAD.top,
+  addTop: number | null = null,
 ): { s: number; ox: number; oy: number } {
+  if (addTop != null) return fitAboveAdd(width, height, room, top, addTop);
   const fit = centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
 
   return top + room.l * fit.s <= height ? { ...fit, oy: Math.max(fit.oy, top) } : fit;
@@ -1691,11 +1458,6 @@ export function newItem(kind: Kind, items: readonly Item[], at: Point): Item {
 
 export function emptyChairs(count: number): Chair[] {
   return Array.from({ length: count }, () => ({ state: 'empty' }));
-}
-
-/** Past the walls a new item has no preview, and a click adds none. */
-export function onRoomFloor([x, y]: Point, room: Room): boolean {
-  return x >= 0 && y >= 0 && x <= room.w && y <= room.l;
 }
 
 /** Where a click at a point puts a new item, which is also where its preview shows. */

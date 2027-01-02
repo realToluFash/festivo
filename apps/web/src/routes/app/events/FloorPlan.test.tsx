@@ -461,25 +461,96 @@ describe('the file', () => {
     expect(sign).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['the upload', 'the question'])(
-    'says %s was refused once another draft took the last credits, with the balance as it is now',
-    async (refused) => {
+  it.each([
+    ['the upload', 12],
+    ['the question', 12],
+    ['the upload', 0],
+  ])(
+    'says %s was refused once another draft took the credits, with the %i left now',
+    async (refused, left) => {
       const { sign, chat, propose, tools } = made();
       const off = refusal({ type: `${ERROR_TYPE_PREFIX}drafting_off`, status: 403 });
       if (refused === 'the upload') sign.mockRejectedValue(off);
       else chat.mockRejectedValue(off);
       await open();
       await choose();
-      tools.mockResolvedValue({ tools: [], drafting: draftingOf(12) });
+      tools.mockResolvedValue({ tools: [], drafting: draftingOf(left) });
       press('Send the floor plan');
 
-      expect(await screen.findByText('Out of credits')).toBeTruthy();
-      expect(screen.getByText('A draft costs 13 credits · 12 credits left')).toBeTruthy();
-      expect(screen.getByText(/It needs 13 credits and 12 are left\./)).toBeTruthy();
+      expect(await screen.findByText('Not enough credits for a floor plan')).toBeTruthy();
+      expect(screen.getByText(`A draft costs 13 credits · ${left} credits left`)).toBeTruthy();
+      expect(
+        screen.getByText(
+          `The floor plan was not read. It needs 13 credits and ${left} are left. Nothing was charged.`,
+        ),
+      ).toBeTruthy();
       expect(button('Try again')).toBeNull();
       expect(propose).not.toHaveBeenCalled();
     },
   );
+});
+
+/** A browser may run a due timer before React draws what an answer changed. */
+function timersFirst() {
+  const real = window.setTimeout.bind(window);
+
+  vi.spyOn(window, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => {
+    if ((ms ?? 0) > 0) return real(run, ms);
+    queueMicrotask(run);
+    return 0;
+  }) as typeof window.setTimeout);
+}
+
+describe('keyboard focus, where a timer runs before the answer is drawn', () => {
+  const focused = () => document.activeElement;
+
+  it('goes from Choose a file to Send the floor plan', async () => {
+    made();
+    await open();
+    (await screen.findByRole('button', { name: 'Choose a file' })).focus();
+    timersFirst();
+    await choose();
+
+    expect(focused()).toBe(button('Send the floor plan'));
+  });
+
+  it('goes from Cancel to Try again when the upload fails', async () => {
+    const { put } = made();
+    let fail = (_: Error) => {};
+    put.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    await open();
+    await choose();
+    press('Send the floor plan');
+    await waitFor(() => expect(focused()).toBe(button('Cancel')));
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    timersFirst();
+    fail(new Error('gone'));
+    await screen.findByRole('button', { name: 'Try again' });
+
+    expect(focused()).toBe(button('Try again'));
+  });
+
+  it('goes from one Accept to the next, and to the question field after the last', async () => {
+    const { accept } = made();
+    await open();
+    await proposed();
+    timersFirst();
+    accept.mockResolvedValueOnce(did(['a']));
+    screen.getByRole('button', { name: 'Accept Table 4' }).focus();
+    press('Accept Table 4');
+    await waitFor(() => expect(button('Accept Table 4')).toBeNull());
+    expect(focused()).toBe(button('Accept Table 5'));
+
+    accept.mockResolvedValueOnce(did(['b', 'x']));
+    screen.getByRole('button', { name: 'Accept all 2' }).focus();
+    press('Accept all 2');
+    await waitFor(() => expect(button('Accept Table 5')).toBeNull());
+    expect(focused()).toBe(screen.getByRole('textbox'));
+  });
 });
 
 describe('the room proposed', () => {
@@ -659,6 +730,12 @@ describe('the room proposed', () => {
     expect(screen.getByText('Charged 0 credits · 240 credits left')).toBeTruthy();
     expect(button(/^Accept all/)).toBeNull();
     expect(button(TITLE)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Nothing to add from this floor plan. Everything on it was left out, so it was not charged. Left out: the room editor has none. Left out: it falls outside the room.',
+        { selector: '[aria-live]' },
+      ),
+    ).toBeTruthy();
   });
 
   it('answers in words, charging nothing, when the file shows no table and no feature', async () => {

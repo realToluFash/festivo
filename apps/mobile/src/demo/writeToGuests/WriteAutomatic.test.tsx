@@ -12,6 +12,7 @@ import { WriteScreen } from './WriteScreen.tsx';
 import { BALANCE } from './writeSample.ts';
 import type { StateKey } from './writeStates.ts';
 import type { Language } from './writeWords.ts';
+import { useFrameBack } from './backForTests.ts';
 
 const device = vi.hoisted(() => ({
   layout: 'phone' as 'phone' | 'landscape' | 'portrait',
@@ -195,14 +196,19 @@ vi.mock('./WriteField.tsx', () => ({ tokenNames: () => ({}) }));
 vi.mock('./WriteFrame.tsx', () => ({
   useFoot: () => 0,
   useGutter: () => 0,
-  WriteFrame: ({ children, backToList, onArea }: ComponentProps<typeof WriteFrame>) => (
-    <>
-      {backToList != null && <button data-testid="back" onClick={backToList} />}
-      <button data-testid="messages" onClick={() => onArea('messages')} />
-      <button data-testid="guests" onClick={() => onArea('guests')} />
-      {children}
-    </>
-  ),
+  WriteFrame: ({ children, onArea, ...ways }: ComponentProps<typeof WriteFrame>) => {
+    const { backToList } = ways;
+    useFrameBack(ways);
+
+    return (
+      <>
+        {backToList != null && <button data-testid="back" onClick={backToList} />}
+        <button data-testid="messages" onClick={() => onArea('messages')} />
+        <button data-testid="guests" onClick={() => onArea('guests')} />
+        {children}
+      </>
+    );
+  },
 }));
 vi.mock('./WriteGuestsTab.tsx', () => ({
   GuestsTab: ({ event }: ComponentProps<typeof GuestsTab>) => (

@@ -46,7 +46,7 @@ import type { Replacement } from './LinkReplaced.ts';
 import { type Change, changeLabel, changeWhen } from './ChangedSince.ts';
 import { asHouseholdReply } from './Household.ts';
 import { REPLY_WORD, type ReplyKind, SAY_ES, W, say } from './GuestsWords.ts';
-import { hasAllergy, needsOf } from './GuestNeeds.ts';
+import { type Needs, NO_NEEDS, hasAllergy, needsOf, savedNeeds } from './GuestNeeds.ts';
 import { EXPORT_STATES } from './GuestExportModel.ts';
 import { ADD_CHECK_STATES, ADD_CONFIRMED_STATES } from './AddCheckStates.ts';
 import { ADD_MATCH_STATES, ADD_NAME_STATES } from './AddMatch.ts';
@@ -671,6 +671,15 @@ export function namedBlanks(
 export function companionsChanged(fields: readonly string[], g: SampleGuest): boolean {
   const saved = g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
   return JSON.stringify(fields) !== JSON.stringify(saved);
+}
+
+/** Edit's needs for the companions differ from what Save kept for each. */
+export function companionNeedsChanged(needs: readonly Needs[], g: SampleGuest): boolean {
+  return needs.some(
+    (one, at) =>
+      JSON.stringify(savedNeeds(one)) !==
+      JSON.stringify(savedNeeds(g.companions[at]?.needs ?? NO_NEEDS)),
+  );
 }
 
 export function dayWords(day: string, locale: string, weekday = false): string {

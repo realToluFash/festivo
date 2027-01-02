@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { PrimaryButton } from '../../../src/components/Buttons.tsx';
@@ -12,6 +13,7 @@ import { tokens } from '../../../src/theme/tokens.ts';
 
 /** A first Apple sign-in that didn't share the name: asked once, here, with the organisation. */
 export default function AppleFirst() {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [organisation, setOrganisation] = useState('');
   const [country, setCountry] = useState(COUNTRIES[0]!);
@@ -37,7 +39,7 @@ export default function AppleFirst() {
     <DemoScreen
       nav={
         <NavBar
-          left={{ label: 'Sign out', onPress: () => closeFlow('/demo/welcome') }}
+          left={{ label: t('steps.signOut'), onPress: () => closeFlow('/demo/welcome') }}
           step={[1, 2]}
         />
       }

@@ -15,7 +15,7 @@ import { useFocusedFieldWatch } from '../../components/focusedField.ts';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { CountedGroup } from '../addGuest/guestGroups.ts';
-import type { GuestForm } from '../addGuest/useGuestForm.ts';
+import type { FormFields } from '../addGuest/useGuestForm.ts';
 import { useArrival } from '../layerHooks.ts';
 import { Hairline, Mark, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Wording } from '../WholeLine.tsx';
@@ -33,7 +33,7 @@ function problemLine(t: Say, problem: PickProblem): string {
 }
 
 /** The event's groups, chosen or typed as the app's own picker has them: a press picks and closes. */
-export function GroupPicks({ form }: { form: GuestForm }) {
+export function GroupPicks({ form }: { form: FormFields }) {
   const { t } = useSpeech();
   const title = useArrival(false);
   const { groups, draft } = form;
@@ -152,7 +152,7 @@ export function GroupPicks({ form }: { form: GuestForm }) {
   );
 }
 
-export function LanguagePicks({ form }: { form: GuestForm }) {
+export function LanguagePicks({ form }: { form: FormFields }) {
   const { t } = useSpeech();
   const pick = (language: string | null) => {
     form.pressed({ language });

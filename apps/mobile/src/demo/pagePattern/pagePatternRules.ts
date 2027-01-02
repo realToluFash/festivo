@@ -19,6 +19,13 @@ export const SAMPLE_EVENT = {
 
 export const KEY_LINE = `${SAMPLE_EVENT.date} · ${SAMPLE_EVENT.venue}`;
 
+/** A second event on the same day at the same venue, so only its title tells the two apart (PP-06). */
+export const SECOND_EVENT_TITLE = 'Summer garden lunch';
+
+export function eventTitleOf(name: string | undefined): string {
+  return name === 'lunch' ? SECOND_EVENT_TITLE : SAMPLE_EVENT.title;
+}
+
 export const DESTINATIONS = {
   'tile-date': { title: 'Date', thing: 'the Date tile' },
   'tile-starts': { title: 'Starts', thing: 'the Starts tile' },
@@ -48,8 +55,11 @@ export function destinationOf(name: string | undefined): Destination | null {
   return name != null && Object.hasOwn(DESTINATIONS, name) ? (name as Destination) : null;
 }
 
-export function destinationHref(to: Destination): string {
-  return `/demo/page-pattern-to?what=${to}`;
+/** `from` names the page Back returns to. */
+export function destinationHref(to: Destination, from?: string): string {
+  const back = from == null ? '' : `&from=${encodeURIComponent(from)}`;
+
+  return `/demo/page-pattern-to?what=${to}${back}`;
 }
 
 export function opensSentence(to: Destination): string {

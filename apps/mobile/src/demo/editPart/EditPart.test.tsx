@@ -69,6 +69,7 @@ vi.mock('../datePicker/MomentPick.tsx', () => ({
   PickerLayer: ({ picking, onClose }: { picking: Picking; onClose: () => void }) => (
     <button
       data-testid="done"
+      aria-label={picking.title}
       onClick={() => {
         picking.take({ ...picking.field, [picking.mode]: seen.picks[picking.mode] });
         onClose();
@@ -128,6 +129,11 @@ vi.mock('../coverEditor/CoverEditorKit.tsx', async () => ({
   ...(await drawn()).KIT,
   FieldBox: (await drawn()).REACT_NATIVE.View,
 }));
+vi.mock('../requiredFields/wholeField.tsx', async () => {
+  const { View } = (await drawn()).REACT_NATIVE;
+
+  return { Shown: View, TypedBox: View };
+});
 vi.mock('../FieldHint.tsx', () => ({ FieldHint: () => null }));
 vi.mock('../layerHooks.ts', async () => ({
   hiddenBehind: (covered: boolean) => ({ accessibilityElementsHidden: covered }),
@@ -532,9 +538,6 @@ describe('Dates', () => {
   it('takes the zone chosen in the list, over the readings already there', () => {
     draw('dates');
     press('dates.zone');
-    type('zone.search', 'zzz');
-    expect(at('zone.none')?.textContent).toContain('zzz');
-    press('zone.none.clear');
     press('zone.of.Europe/Paris');
     act(() => vi.advanceTimersByTime(50));
     expect(seen.focus).toContain(`${ID}dates.zone`);
@@ -547,13 +550,25 @@ describe('Dates', () => {
     });
   });
 
-  it('keeps the zone search in reach, and in use, over the list it changes', () => {
-    drawState('zone');
-    const field = at('zone.search');
-    expect(field?.closest('main')).toBeNull();
-    type('zone.search', 'par');
+  it.each<[Language, string, string]>([
+    ['en', 'Times in Aden', 'Aden (UTC+03:00)'],
+    ['es', 'Horas en Adén', 'Adén (UTC+03:00)'],
+    ['fr', 'Heures dans le fuseau Aden', 'Aden (UTC+03:00)'],
+    ['pt', 'Horas no fuso horário Adem', 'Adem (UTC+03:00)'],
+  ])('opens the start’s clock from its link, titled by the city: %s', (language, title, zone) => {
+    drawState('dates-aden-start', language);
 
-    expect(at('zone.search')).toBe(field);
+    expect(seen.opensOn).toEqual(['time 2026-11-05 18:00']);
+    expect(host.querySelector('[data-testid="done"]')?.getAttribute('aria-label')).toBe(title);
+    expect(at('dates.zone')?.getAttribute('aria-label')).toContain(zone);
+  });
+
+  it('opens the zones on the whole list, with nothing to search it by (DR-190508-02)', () => {
+    drawState('zone-lagos');
+
+    expect(at('zone.search')).toBeNull();
+    expect(at('zone.of.Africa/Lagos')?.textContent).toContain('Lagos (UTC+01:00)');
+    expect(at('zone.of.Africa/Lagos')?.textContent).toContain('Nigeria');
     expect(at('zone.of.Europe/Paris')).not.toBeNull();
   });
 

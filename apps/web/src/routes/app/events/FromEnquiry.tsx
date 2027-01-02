@@ -54,21 +54,27 @@ export function FilledNotice({ client }: { client: string }) {
 type Focus = 'change' | 'choose' | 'list' | null;
 type Person = Pick<EnquiryPerson, 'membershipId' | 'name'>;
 
+/** The lead as shown: `chosen` is false once removed, which still names the person. */
+export interface LeadChoice {
+  person: Person;
+  chosen: boolean;
+}
+
 /** Lead, after Hosted by: the proposed Member with Change and Remove, or No lead with Choose a lead; either opens the Members. */
 export function LeadBlock({
   organisationId,
-  proposed,
+  start,
   off,
   onLead,
 }: {
   organisationId: string;
-  proposed: Person;
+  start: LeadChoice;
   off: boolean;
-  onLead: (membershipId: string | null) => void;
+  onLead: (lead: LeadChoice) => void;
 }) {
   const { t } = useTranslation();
-  const [person, setPerson] = useState<Person>(proposed);
-  const [chosen, setChosen] = useState(true);
+  const [person, setPerson] = useState<Person>(start.person);
+  const [chosen, setChosen] = useState(start.chosen);
   const [picking, setPicking] = useState(false);
   const [focus, setFocus] = useState<Focus>(null);
   const [leads, setLeads] = useState<readonly Person[] | null>(null);
@@ -126,7 +132,7 @@ export function LeadBlock({
               setChosen(true);
               setPicking(false);
               setFocus('change');
-              onLead(found.membershipId);
+              onLead({ person: found, chosen: true });
             }}
           />
         </div>
@@ -161,7 +167,7 @@ export function LeadBlock({
                   onClick={() => {
                     setChosen(false);
                     setFocus('choose');
-                    onLead(null);
+                    onLead({ person, chosen: false });
                   }}
                 >
                   {t('enquiryEvent.remove')}

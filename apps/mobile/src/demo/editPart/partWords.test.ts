@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Language, speechIn } from '../replyBy/replyByWords.ts';
-import { onOneLine, zoneShown } from './partLines.ts';
+import { currencyShown, onOneLine, timesIn, zoneShown } from './partLines.ts';
 import { draftOf } from './partRules.ts';
 import { hostSaid } from '../repeatingList/hostWords.ts';
 import { type ListWords, LIST_WORDS } from '../repeatingList/repeatingListRules.ts';
@@ -87,4 +87,26 @@ it('says how far the zone is from UTC on the day the event starts', () => {
 
 it('takes what is pasted into a name or an address as one line', () => {
   expect(onOneLine('14 Wrenfield Square\r\nLondon\n\nW1')).toBe('14 Wrenfield Square London W1');
+});
+
+it.each([
+  ['es', 'Asia/Aden', 'Horas en Adén'],
+  ['en', 'Asia/Aden', 'Times in Aden'],
+  ['es', 'Europe/Lisbon', 'Horas en Lisboa'],
+  ['es', 'America/Argentina/Rio_Gallegos', 'Horas en Rio Gallegos'],
+] as const)('names the city as the field does: %s %s (DR-190508-03)', (language, zone, words) => {
+  const speech = speechIn(language);
+  const field = zoneShown(speech, { ...draftOf(TOLD.planning.event), zone });
+
+  expect(timesIn(speech, zone)).toBe(words);
+  expect(words).toContain(field.replace(/ \(UTC.*$/u, ''));
+});
+
+it('names no city without a zone', () => {
+  expect(timesIn(speechIn('en'), '')).toBeNull();
+});
+
+it('names a currency with its code once, and a code nothing names by itself', () => {
+  expect(currencyShown(speechIn('fr'), 'NGN')).toBe('naira nigérian (NGN)');
+  expect(currencyShown(speechIn('en'), 'ZWL')).toBe('ZWL (no longer in use)');
 });

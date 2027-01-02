@@ -33,6 +33,7 @@ const { Drawn } = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-router', () => ({
+  useRoute: () => ({ key: 'page' }),
   router: { dismissTo: (href: string) => void frame.went.push(href) },
 }));
 vi.mock('react-native', () => ({
@@ -44,10 +45,20 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
 }));
 vi.mock('../../components/Glyph.tsx', () => ({ Glyph: () => null }));
-vi.mock('../../components/useSystemBack.ts', () => ({
-  useSystemBack: (active: boolean, onBack: () => void) => {
+vi.mock('../overviewStages/RootBack.tsx', () => ({
+  RootBack: ({ active, onBack }: { active: boolean; onBack: () => void }) => {
     frame.back = active ? onBack : null;
+
+    return null;
   },
+}));
+vi.mock('../overviewStages/useStageBell.tsx', () => ({
+  useStageBell: () => ({
+    onBell: () => undefined,
+    bellRef: { current: null },
+    place: null,
+    covered: null,
+  }),
 }));
 vi.mock('../../components/ReadOut.tsx', () => ({ useReadOut: () => undefined }));
 vi.mock('../../components/Text.tsx', async () => ({
@@ -118,7 +129,9 @@ function draw(
   language: Language,
   backToList: FrameProps['backToList'] = null,
   covered = false,
+  closes: FrameProps['closes'] = null,
 ) {
+  frame.back = null;
   act(() =>
     root.render(
       <ListSpeech language={language}>
@@ -129,6 +142,7 @@ function draw(
           offlineAsOf={null}
           backToList={backToList}
           covered={covered}
+          closes={closes}
           onAdd={null}
           addSunk={false}
         >
@@ -159,7 +173,7 @@ it.each(LANGUAGES)(
 );
 
 it.each([
-  ['Events', null, ['/demo/overview-stages-events']],
+  ['Events', null, ['/demo/events']],
   ['the list, from a guest’s page over it', () => void frame.went.push('the list'), ['the list']],
 ] as const)('goes by Android’s Back where the bar’s Back goes: %s (OV-44)', (_, over, to) => {
   frame.went = [];
@@ -177,4 +191,14 @@ it('leaves Android’s Back to what stands over the whole list (OV-44)', () => {
   draw('phone', 'en');
 
   expect(frame.back).not.toBeNull();
+});
+
+it('closes the guest beside the list before it leaves the event (sc-190507)', () => {
+  const close = vi.fn();
+  frame.went = [];
+  draw('landscape', 'en', null, false, close);
+  act(() => frame.back?.());
+
+  expect(close).toHaveBeenCalledOnce();
+  expect(frame.went).toEqual([]);
 });

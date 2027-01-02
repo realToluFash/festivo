@@ -6,13 +6,15 @@ import { MessageGlyph } from '../../components/MessageMarks.tsx';
 import { ReadOut, readOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShellLayout } from '../../components/settingsShell.ts';
+import type { TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { KitMark, jewelled } from '../coverEditor/CoverEditorKit.tsx';
 import { AtFirstLine, Words, useMarkSize, useStacked } from '../overviewStages/StageMarks.tsx';
 import { Card, LinkButton, WideButton } from './WriteParts.tsx';
 import { useSpeech } from './WriteSpeech.tsx';
 import { MessageWords } from './WriteWords.tsx';
-import type { Act, Flow, Message } from './writeFlow.ts';
+import { endedLines } from './scheduleAttempt.ts';
+import type { Act, Ending, Flow, Message } from './writeFlow.ts';
 import { goesLines, headLine, laterTime, reachedSaid, titleOr } from './writeLines.ts';
 import { WRITER } from './writeSample.ts';
 import { story } from './writeWords.ts';
@@ -29,6 +31,7 @@ export function MessagePage({
   sends,
   cancelRef,
   whoRef,
+  titleRef,
   onWho,
 }: {
   message: Message;
@@ -37,6 +40,7 @@ export function MessagePage({
   sends: boolean;
   cancelRef: Ref<ViewInstance>;
   whoRef: Ref<ViewInstance>;
+  titleRef?: Ref<TextHandle>;
   onWho: () => void;
 }) {
   const speech = useSpeech();
@@ -49,6 +53,7 @@ export function MessagePage({
   return (
     <View testID={`demo.write.page.${state}`}>
       <Words
+        ref={titleRef}
         size={28}
         line={1.2}
         weight="bold"
@@ -85,6 +90,7 @@ export function MessagePage({
         <Goes message={message} act={act} sends={sends} cancelRef={cancelRef} />
       )}
       {state === 'sent' && <Reached message={message} act={act} whoRef={whoRef} onWho={onWho} />}
+      {message.ended != null && <Ended ending={message.ended} />}
     </View>
   );
 }
@@ -162,6 +168,27 @@ function Countdown({ message, onCancel }: { message: Message; onCancel: () => vo
         testID="demo.write.cancel"
       />
     </Card>
+  );
+}
+
+/** Why a scheduled message did not go: a shape with the words, as every status has. */
+function Ended({ ending }: { ending: Ending }) {
+  const speech = useSpeech();
+  const mark = useMarkSize(17);
+
+  return (
+    <View style={styles.goes} testID="demo.write.ended">
+      <AtFirstLine on words={14} line={1.45} mark={mark}>
+        <KitMark name="info" size={mark} ink={INK2} weight={2} />
+      </AtFirstLine>
+      <View style={styles.grow}>
+        {endedLines(speech, ending).map((line) => (
+          <Words key={line} size={14} line={1.45} ink={INK2} figures accessible>
+            {line}
+          </Words>
+        ))}
+      </View>
+    </View>
   );
 }
 

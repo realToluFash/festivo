@@ -7,10 +7,12 @@ import { type Layout, LAYOUTS, on, pageForTests } from '../serviceForTests.tsx';
 import { KEPT_GAP } from '../serviceNext/NextList.tsx';
 import { SETTLE_MS } from '../serviceNext/settle.ts';
 import { KitchenStationDemo } from './KitchenStationDemo.tsx';
+import { AT } from './stationEvening.ts';
 import type { StateKey } from './stationStates.ts';
 
 const parts = vi.hoisted(() => () => import('../serviceForTests.tsx'));
 vi.mock('react-native', () => import('../laidOutForTests.tsx'));
+vi.mock('expo-router', async () => (await parts()).router);
 vi.mock('react-native-svg', async () => (await parts()).svg);
 vi.mock('react-native-safe-area-context', async () => (await parts()).safeArea);
 vi.mock('../../components/settingsShell.ts', async () => (await parts()).settingsShell);
@@ -19,6 +21,7 @@ vi.mock('../../components/intoView.ts', async () => (await parts()).intoView);
 vi.mock('../../components/Screen.tsx', async () => (await parts()).screen);
 vi.mock('../../components/screenReaderFocus.ts', async () => (await parts()).screenReaderFocus);
 vi.mock('../../components/ReadOut.tsx', async () => (await parts()).readOuts);
+vi.mock('../Behind.tsx', () => import('../behindForTests.tsx'));
 vi.mock('../layerHooks.ts', async () => (await parts()).layerHooks);
 vi.mock('../DemoScreen.tsx', async () => (await parts()).demoScreen);
 vi.mock('../Welcome.tsx', async () => (await parts()).welcome);
@@ -190,18 +193,109 @@ describe('as the connection comes back and a dish waits to be sent no longer', (
     expect(topOf(card('curry'))).toBe(was);
   });
 
-  it('the next one takes no press where the list has no room to keep it, at its top', () => {
+  it('the next one stays where it is where the list has no room to keep it, at its top', () => {
     show('offline', 'landscape');
     press('station.mark.curry.preparing');
     const was = topOf(card('curry'));
     turn();
-    expect(topOf(card('curry'))).toBeLessThan(was);
-    press('station.runOut.curry');
-    expect(find('station.question')).toBeNull();
 
+    expect(topOf(card('curry'))).toBe(was);
+  });
+});
+
+describe.each(LAYOUTS)('the time last chosen for a dish, %s', (layout) => {
+  const given = () => {
+    show('turned-down', layout);
+    press('station.mark.jollof.preparing');
+    press('station.eta.jollof.10');
     wait(SETTLE_MS);
-    press('station.runOut.curry');
-    expect(find('station.question')).not.toBeNull();
+    const list = there(layout === 'landscape' ? 'station.left' : 'station.page');
+    const inList = list.firstElementChild?.getBoundingClientRect().top ?? 0;
+    scrollTo(list, topOf(card('plantain')) - inList - 200);
+    rest();
+    press('station.eta.plantain.5');
+    wait(SETTLE_MS);
+    expect(there(card('plantain')).textContent).toMatch(/Waiting to send/);
+  };
+
+  it.each(['5', '10', '15', 'none'])('stays under the finger as it is sent: %s', (eta) => {
+    given();
+    const row = `station.eta.plantain.${eta}`;
+    const [name, was] = [topOf(card('plantain')), topOf(row)];
+    turn();
+
+    expect(there(card('plantain')).textContent).not.toMatch(/Waiting to send/);
+    expect([topOf(card('plantain')), topOf(row)]).toEqual([name, was]);
+  });
+
+  it('gives up the room of Waiting to send once another dish is pressed', () => {
+    given();
+    turn();
+    const tall = () => there(card('plantain')).getBoundingClientRect().height;
+    const was = tall();
+    wait(SETTLE_MS);
+    press('station.eta.plantain.15');
+    expect(tall()).toBe(was);
+
+    press('station.mark.curry.preparing');
+    expect(tall()).toBeLessThan(was);
+  });
+});
+
+describe('what a question or a sheet is over', () => {
+  it.each([
+    ['run-out', 'station.mark.plantain.ready', card('plantain')],
+    ['run-out', 'station.mark.jollof.preparing', card('jollof')],
+    ['stations', 'station.runOut.curry', 'station.page'],
+    ['print-tickets', 'station.print.tray.2', 'station.page'],
+  ] as const)('takes no press, %s, %s', (state, button, part) => {
+    show(state);
+    wait(2 * SETTLE_MS);
+    const was = there(part).textContent;
+    press(button);
+
+    expect(there(part).textContent).toBe(was);
+    expect(find('toast')).toBeNull();
+    expect(find('station.question') != null).toBe(state === 'run-out');
+  });
+});
+
+it('puts away the last print’s notice as the tickets are opened again', () => {
+  show('print-tickets');
+  wait(2 * SETTLE_MS);
+  press('station.tickets.print');
+  expect(find('toast')).not.toBeNull();
+  wait(SETTLE_MS);
+  press('station.print.tickets');
+
+  expect(find('station.tickets')).not.toBeNull();
+  expect(find('toast')).toBeNull();
+});
+
+describe('Kitchen stations', () => {
+  const people = (id: string) => there(`station.open.${id}`).ariaLabel;
+
+  it.each([
+    ['stations', /Bisi Okon, you/, /nobody/i],
+    ['moved', /nobody/i, /Bisi Okon, you/],
+    ['as-well', /Bisi Okon, you/, /Bisi Okon, you/],
+  ] as const)('has people where the floor lead put them: %s', (state, hot, pastry) => {
+    show(state);
+    if (find('station.stations') == null) press('station.list');
+
+    expect(people(AT.hot)).toMatch(hot);
+    expect(people(AT.pastry)).toMatch(pastry);
+  });
+
+  it('has them where they were while another station is open', () => {
+    show('moved');
+    press('station.list');
+    wait(SETTLE_MS);
+    press(`station.open.${AT.pass}`);
+    press('station.list');
+
+    expect(people(AT.pastry)).toMatch(/Bisi Okon, you/);
+    expect(people(AT.pass)).not.toMatch(/Bisi/);
   });
 });
 
@@ -247,11 +341,15 @@ describe('a dish at larger text, under the list’s edge', () => {
     const at = there('station.page');
     const name = there(`${card('plantain')}.name`);
     const seen = new Set<number>();
-    for (let y = 0; y < 2400; y += 9) {
+    scrollTo(at, 0);
+    rest();
+    const edge = topOf('station.page') + KEPT_GAP;
+    const reached = Math.floor(topOf(card('plantain')) - edge);
+    const gone = reached + there(card('plantain')).getBoundingClientRect().height;
+    for (let y = reached; y < gone; y += 9) {
       scrollTo(at, y);
       rest();
       const shown = ETAS.filter((id) => !hidden(id));
-      const edge = topOf('station.page') + KEPT_GAP;
       const foot =
         Math.max(edge, topOf(`${card('plantain')}.name`)) + name.getBoundingClientRect().height;
       if (topOf(card('plantain')) < edge)

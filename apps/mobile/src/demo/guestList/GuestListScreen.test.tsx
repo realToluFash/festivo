@@ -142,6 +142,7 @@ vi.mock('../addingGuests/AddingGuestsScreen.tsx', async () => {
 });
 vi.mock('../../components/TodayCover.tsx', () => ({ PHONE_TAB_BAR: 0, tabBarFoot: () => 0 }));
 vi.mock('../../components/useSystemBack.ts', () => ({ useSystemBack: () => undefined }));
+vi.mock('../editGuest/EditGuest.tsx', () => ({ EditGuest: () => null }));
 vi.mock('../guestPage/GuestPage.tsx', () => ({
   GuestPage: (props: ComponentProps<typeof GuestPage>) => {
     drawn.page = props;
@@ -812,9 +813,14 @@ describe('a reminder prepared offline (sc-190522)', () => {
       part: { wire: 'Please reply' },
     });
     const pressed = (one: Act) => {
-      const { refused, messages, written: left } = reduce(written, one);
+      const { refused, missed, messages, written: left } = reduce(written, one);
 
-      return { refused, states: messages.map(({ state }) => state), words: left.wire };
+      return {
+        refused,
+        missed: missed?.why ?? null,
+        states: messages.map(({ state }) => state),
+        words: left.wire,
+      };
     };
 
     return [
@@ -822,11 +828,13 @@ describe('a reminder prepared offline (sc-190522)', () => {
       pressed({ do: 'schedule', goesAt: '2026-10-25T09:00:00Z' }),
     ];
   };
-  const REFUSED = { refused: true, states: [], words: 'Please reply' };
-  const NOT_SENT = [REFUSED, REFUSED];
+  const NOT_SENT = [
+    { refused: true, missed: null, states: [], words: 'Please reply' },
+    { refused: false, missed: 'offline', states: [], words: 'Please reply' },
+  ];
   const SENT = [
-    { refused: false, states: ['counting'], words: '' },
-    { refused: false, states: ['scheduled'], words: '' },
+    { refused: false, missed: null, states: ['counting'], words: '' },
+    { refused: false, missed: null, states: ['scheduled'], words: '' },
   ];
 
   it.each(['phone', 'portrait', 'landscape'] as const)(

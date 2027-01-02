@@ -107,6 +107,11 @@ function lastDay(event: TodayEvent): string {
   return wallDay(event.endsAt, event.timeZone);
 }
 
+/** 1 on the event's first day, by the calendar where it happens, never the reader's (sc-226967). */
+function eventDayAt(event: TodayEvent, now: Date): number {
+  return daysBetween(firstDay(event), wallDay(now, event.timeZone)) + 1;
+}
+
 /** Today on both clients (sc-29090, sc-30413): which days, bars, cards and lines it shows, for each client to put into its own words. */
 export function todayView<E extends TodayEvent>(
   loaded: { events: readonly E[]; at: Date },
@@ -118,7 +123,6 @@ export function todayView<E extends TodayEvent>(
   const first = loaded.events.length === 0;
   const empty = shown.week.every(({ items }) => items.length === 0);
   const kind: TodayKind = first ? 'first' : shown.now != null ? 'day' : empty ? 'quiet' : 'plan';
-  const dayOf = (event: E, day: string) => daysBetween(firstDay(event), day) + 1;
 
   const lanes = weekLanes(shown.week.map(({ items }) => items));
   const bars: TodayBar<E>[] = [];
@@ -135,7 +139,7 @@ export function todayView<E extends TodayEvent>(
         start,
         span: end - start + 1,
         openLeft: start === 0 && !item.first,
-        dayToday: dayOf(item.event, on),
+        dayToday: eventDayAt(item.event, now),
         lane: lanes.get(item.event.id) ?? 0,
       });
     }
@@ -166,7 +170,7 @@ export function todayView<E extends TodayEvent>(
                 kind: item.first ? 'starts' : item.last ? 'ends' : 'continues',
                 event: item.event,
                 multiDay: item.multiDay,
-                day: dayOf(item.event, item.day),
+                day: daysBetween(firstDay(item.event), item.day) + 1,
               },
         ),
     }));
@@ -196,6 +200,7 @@ export function todayView<E extends TodayEvent>(
 
   const cards = shown.events.map((event): TodayCard<E> => {
     const until = daysBetween(on, firstDay(event));
+    const dayToday = eventDayAt(event, now);
     const draft = event.status === 'draft';
     const live = shownPhase(event, loaded.at, now) === 'happening_now';
 
@@ -203,9 +208,9 @@ export function todayView<E extends TodayEvent>(
       event,
       count: draft
         ? { kind: 'draft' }
-        : live || until < 0
-          ? { kind: 'dayOf', day: 1 - until, total: event.dayCount }
-          : until === 0
+        : live || dayToday > 1
+          ? { kind: 'dayOf', day: dayToday, total: event.dayCount }
+          : until <= 0
             ? { kind: 'today' }
             : { kind: 'inDays', days: until },
       draft,
@@ -234,7 +239,7 @@ export function todayView<E extends TodayEvent>(
         ? null
         : {
             event: shown.now,
-            dayToday: dayOf(shown.now, on),
+            dayToday: eventDayAt(shown.now, now),
             lastDay: lastDay(shown.now),
             endsIn: daysBetween(on, lastDay(shown.now)),
           },

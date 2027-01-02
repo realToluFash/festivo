@@ -5,6 +5,7 @@ import {
   AT,
   BISI,
   type Dish,
+  type DishNow,
   ELEVEN,
   FIVE,
   FOUR,
@@ -25,6 +26,7 @@ import {
   USUAL,
   WAITING,
   WAITING_BEFORE,
+  WALE,
   at,
   kitchen,
   trayOf,
@@ -91,6 +93,10 @@ const hot = (more: Partial<Opening> = {}, evening: Tonight = HOT_EVENING) =>
 const pass = (evening: Tonight, clock: string) =>
   begun({ at: at(clock), you: TARIQ, stations: [AT.pass], server: kitchen(evening) });
 const PASS_EVENING: Tonight = { laid: [TWO_STARTS, TEN, WAITING, ...NOT_STARTED] };
+/** As the plantain stood before it was last marked. */
+const EARLIER: Tonight['dishes'] = {
+  plantain: { state: 'preparing', readyIn: 20, changed: '20:12', by: BISI },
+};
 const atPass = () => pass(PASS_EVENING, '20:21');
 const printedTwo = (now: Now): Now => ({
   ...now,
@@ -133,6 +139,17 @@ const TEN_STARTS: Laid = {
     one.seat === 1 ? { ...one, dishes: [...one.dishes, 'rolls'] } : one,
   ),
   tray: { waiter: CHIDI, started: '20:19' },
+};
+const OPENED = '18:40';
+const ALL_READY: DishNow = { state: 'ready', changed: OPENED };
+/** As the first course is fired, before anything has run out. */
+const FIRST_TRAYS: Tonight = {
+  laid: [
+    { ...TWO_STARTS, tray: { waiter: WALE, started: OPENED } },
+    { ...TEN, tray: { waiter: CHIDI, started: OPENED } },
+  ],
+  dishes: { plantain: ALL_READY, suya: ALL_READY },
+  fired: OPENED,
 };
 const INTERRUPTED: Tonight = {
   laid: [TWO, FOUR, TEN_STARTS, WAITING_BEFORE, ONE_CURRY, ...NOT_STARTED],
@@ -403,6 +420,7 @@ const STATES = {
       pass(
         {
           laid: [{ ...FOUR, tray: { waiter: SADE, started: '20:17' } }, WAITING, ...NOT_STARTED],
+          dishes: EARLIER,
         },
         '20:17',
       ),
@@ -418,7 +436,7 @@ const STATES = {
   'pass-empty': {
     title: 'The Pass, no tray here',
     what: 'Print tickets has nothing to print',
-    now: pass({ laid: [WAITING, ...NOT_STARTED] }, '20:16'),
+    now: pass({ laid: [WAITING, ...NOT_STARTED], dishes: EARLIER }, '20:16'),
   },
   'print-tickets': {
     title: 'Print tickets',
@@ -444,7 +462,7 @@ const STATES = {
   printing: {
     title: 'Printing, set to print new trays',
     what: 'The roll, and the printer it goes to',
-    now: printsNew(printedTwo(pass(PASS_EVENING, '20:19'))),
+    now: printsNew(printedTwo(atPass())),
     sheet: 'printing',
   },
   'printing-off': {
@@ -509,10 +527,8 @@ const STATES = {
   'not-started': {
     title: 'No course fired',
     what: 'What is here once the first course is',
-    now: begun({ at: at('18:40'), server: [] }),
-    turns: [
-      turn('Lead fires', (now) => ({ ...begun({ at: now.at, server: kitchen(HOT_EVENING) }) })),
-    ],
+    now: begun({ at: at(OPENED), server: [] }),
+    turns: [turn('Lead fires', (now) => begun({ at: now.at, server: kitchen(FIRST_TRAYS) }))],
   },
   opening: {
     title: 'Opening',

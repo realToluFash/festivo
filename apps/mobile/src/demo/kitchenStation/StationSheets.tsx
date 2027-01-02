@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,7 +23,7 @@ import { Beside, Card, Choice, Hair, INK2 } from '../serviceNext/NextKit.tsx';
 import { hourOf, spoken } from '../serviceNext/nextWords.ts';
 import { usePress } from '../serviceNext/PressZone.tsx';
 import { Wording } from '../WholeLine.tsx';
-import { LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
+import { type BodyHandle, LayerBody, Over } from '../writeToGuests/WriteLayer.tsx';
 import { BarPill, LinkButton } from '../writeToGuests/WriteParts.tsx';
 import { useSpeech } from '../writeToGuests/WriteSpeech.tsx';
 import type { StationActs } from './stationActs.ts';
@@ -67,39 +67,56 @@ export function Tools({ now, acts, off }: Props & { off: boolean }) {
   );
 }
 
-function StationSheet({
-  title,
-  line,
+type Frame = Pick<ComponentProps<typeof Over>, 'beside' | 'dialog' | 'docks' | 'most' | 'covered'>;
+
+/** A sheet on a phone, a panel on an iPad: how it is closed, what is in it and what stays at its foot. */
+export function PanelFrame({
   close,
+  closeOff = false,
   end,
+  foot = null,
+  lined = false,
   onClose,
+  form = {},
+  body,
   children,
   testID,
 }: {
-  title: string;
-  line?: string;
   close: string;
+  /** What was asked of it is on its way, and closing would not take it back. */
+  closeOff?: boolean;
   end?: ReactNode;
+  /** What stays under the part that scrolls. */
+  foot?: ReactNode;
+  /** On an iPad a line parts its bar from what scrolls. */
+  lined?: boolean;
   onClose: () => void;
+  form?: Frame;
+  body?: RefObject<BodyHandle | null>;
   children: ReactNode;
   testID: string;
 }) {
-  const phone = useShellLayout() === 'phone';
+  const layout = useShellLayout();
+  const phone = layout === 'phone';
+  const docked = layout === 'landscape' || (!phone && form.docks != null);
   const { bottom } = useSafeAreaInsets();
-  const heading = useArrival(false);
   const [more, setMore] = useState(false);
+  const edge = phone ? bottom : 0;
 
   return (
     <Over
       form="panel"
       beside="clear"
+      grabbed={phone}
+      {...form}
       onClose={onClose}
       head={
-        <View style={styles.bar}>
+        <View style={[styles.bar, lined && !phone && styles.barLined]}>
           <LinkButton
             label={close}
             size={17}
             weight="regular"
+            off={closeOff}
             onPress={onClose}
             testID={`${testID}.close`}
           />
@@ -108,23 +125,46 @@ function StationSheet({
       }
       testID={testID}
     >
-      <LayerBody foot={(phone ? bottom : 0) + 16} hugs onMore={setMore} testID={`${testID}.body`}>
-        <View style={styles.inside}>
-          <View style={styles.titles}>
-            <Wording ref={heading} size={22} line={1.2} weight="bold" accessible heading>
-              {title}
-            </Wording>
-            {line != null && (
-              <Words size={15} line={1.4} ink={INK2} accessible>
-                {line}
-              </Words>
-            )}
-          </View>
-          {children}
-        </View>
+      <LayerBody
+        {...(body == null ? {} : { handle: body })}
+        foot={foot == null ? edge + 16 : 16}
+        hugs={!docked}
+        onMore={setMore}
+        testID={`${testID}.body`}
+      >
+        <View style={[styles.inside, lined && !phone && styles.insideLined]}>{children}</View>
       </LayerBody>
-      <MoreFade on="page" shown={more} />
+      {foot == null ? (
+        <MoreFade on="page" shown={more} />
+      ) : (
+        <View style={[styles.foot, { paddingBottom: Math.max(edge, 16) }]}>{foot}</View>
+      )}
     </Over>
+  );
+}
+
+export function StationSheet({
+  title,
+  line,
+  children,
+  ...frame
+}: ComponentProps<typeof PanelFrame> & { title: string; line?: string }) {
+  const heading = useArrival(false);
+
+  return (
+    <PanelFrame {...frame}>
+      <View style={styles.titles}>
+        <Wording ref={heading} size={22} line={1.2} weight="bold" accessible heading>
+          {title}
+        </Wording>
+        {line != null && (
+          <Words size={15} line={1.4} ink={INK2} accessible figures>
+            {line}
+          </Words>
+        )}
+      </View>
+      {children}
+    </PanelFrame>
   );
 }
 
@@ -140,10 +180,10 @@ function PeopleLine({ people, station }: { people: readonly string[]; station: s
   );
 }
 
-function useStations(you: string) {
+function useStations({ you, assigned }: Now) {
   const { t } = useSpeech();
 
-  return stationsFor(you).stations.map(({ id, name, people }) => ({
+  return stationsFor(you, assigned).stations.map(({ id, name, people }) => ({
     id,
     name,
     people: people.map((one) => (one.you ? t('station.you', { name: one.name }) : one.name)),
@@ -162,9 +202,9 @@ function useStations(you: string) {
 export function StationsSheet({ now, acts }: Props) {
   const { t } = useSpeech();
   const press = usePress();
-  const stations = useStations(now.you);
+  const stations = useStations(now);
   const stacked = useStacked();
-  const { event } = stationsFor(now.you);
+  const { event } = stationsFor(now.you, now.assigned);
 
   return (
     <StationSheet
@@ -210,7 +250,7 @@ export function StationsSheet({ now, acts }: Props) {
 }
 
 /** Somebody on no station by the roster, with none opened on this device, is asked which. */
-export function PickStation({ you, onOpen }: { you: string; onOpen: (id: string) => void }) {
+export function PickStation({ now, onOpen }: { now: Now; onOpen: (id: string) => void }) {
   const { t } = useSpeech();
   const press = usePress();
   const side = useMarkSize(32);
@@ -218,7 +258,7 @@ export function PickStation({ you, onOpen }: { you: string; onOpen: (id: string)
 
   return (
     <View style={styles.picks}>
-      {useStations(you).map(({ id, name, people, said }) => (
+      {useStations(now).map(({ id, name, people, said }) => (
         <Pressable
           key={id}
           onPress={() => press(() => onOpen(id))}
@@ -523,7 +563,15 @@ const styles = StyleSheet.create({
     columnGap: 12,
     paddingHorizontal: 20,
   },
+  barLined: { borderBottomWidth: 1, borderBottomColor: BOARD.colorHairline },
+  foot: {
+    paddingTop: 10,
+    paddingHorizontal: 20,
+    borderTopWidth: 1,
+    borderTopColor: BOARD.colorHairline,
+  },
   inside: { gap: 10, paddingTop: 4, paddingHorizontal: 20 },
+  insideLined: { paddingTop: 16 },
   titles: { gap: 4, paddingHorizontal: 4, paddingBottom: 4 },
   rows: { paddingTop: 2, paddingBottom: 2, borderRadius: 18 },
   station: {

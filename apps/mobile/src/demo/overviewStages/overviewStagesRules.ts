@@ -1,5 +1,6 @@
 import { daysBetween, wallDay, wallDayNumber } from '@soirely/domain';
 
+import type { AreaKey } from '../events/EventsSample.ts';
 import { daysFrom } from '../../kit/today.ts';
 import { type UndoRefusal, W } from '../whosHere/WhosHereModel.ts';
 import { stacks } from './overviewStagesFit.ts';
@@ -83,6 +84,13 @@ export interface Reader {
   seating: boolean;
   checkIn: boolean;
   covers: boolean;
+}
+
+/** The area a reader cannot read is left out of the sidebar, the bar of areas and More. */
+export function hiddenArea(reader: Reader): AreaKey | undefined {
+  if (!reader.budget) return 'budget';
+
+  return reader.seating ? undefined : 'seating';
 }
 
 const PAGE_ACTIONS = ['edit', 'share', 'duplicate'] as const;

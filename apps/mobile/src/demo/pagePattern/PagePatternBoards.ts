@@ -25,4 +25,9 @@ export const PAGE_PATTERN_BOARDS: readonly PagePatternBoard[] = [
     what: 'The top bar stays, and … opens the page actions',
     href: '/demo/page-pattern?state=populated&menu=open',
   },
+  {
+    title: 'Another event · the … menu open after scrolling',
+    what: 'The same date and venue: the menu names the event it acts on',
+    href: '/demo/page-pattern?state=populated&menu=open&event=lunch',
+  },
 ];

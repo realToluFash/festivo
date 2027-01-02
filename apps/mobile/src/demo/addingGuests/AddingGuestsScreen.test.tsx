@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { focusedField } from '../../components/focusedField.ts';
+import { formSays } from '../addGuest/guestFormWords.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
 import type { Within } from '../guestList/GuestListScreen.tsx';
 import type { Layout } from '../guestList/guestListRules.ts';
@@ -77,6 +78,7 @@ vi.mock('../../components/backToField.ts', () => ({ backToField: () => undefined
 vi.mock('../../components/focusedFieldInSight.ts', async () => (await drawn()).IN_SIGHT);
 vi.mock('../../components/keyboardWatch.ts', () => ({ useKeysUp: () => keys.up }));
 vi.mock('../../components/screenReaderFocus.ts', () => ({ moveScreenReaderFocus: vi.fn() }));
+vi.mock('../../components/UnseenName.tsx', () => ({ UnseenName: () => null }));
 vi.mock('../../components/settingsShell.ts', async () => (await drawn()).SHELL);
 vi.mock('../automaticMessages/AutomaticParts.tsx', async () => (await drawn()).AUTOMATIC);
 vi.mock('../coverEditor/CoverEditorKit.tsx', async () => (await drawn()).KIT);
@@ -118,10 +120,18 @@ vi.mock('./AddingGuestsPicks.tsx', () => ({
     </>
   ),
   NumberSheet: () => null,
-  PickerStandIn: ({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) => (
+  PickerStandIn: ({
+    gives,
+    onCancel,
+    onDone,
+  }: {
+    gives: string;
+    onCancel: () => void;
+    onDone: () => void;
+  }) => (
     <>
       <button data-testid="picker.cancel" onClick={onCancel} />
-      <button data-testid="picker.done" onClick={onDone} />
+      <button data-testid="picker.done" data-gives={gives} onClick={onDone} />
     </>
   ),
 }));
@@ -406,13 +416,23 @@ describe('what Add guest says of contacts before the phone asks for them', () =>
   const READS = STORY_WORDS.en.readsContacts;
 
   it.each([
-    ['form', speechIn('en').t('fromContacts.line')],
     ['older-android', READS],
     ['refused', READS],
   ] as const)('is its own on Android 16 and earlier: %s', (state, line) => {
     draw(state);
 
     expect(get(LINE).textContent).toBe(line);
+  });
+
+  it('is in a tip named for From contacts where the phone has its own picker', () => {
+    const { t } = speechIn('en');
+    draw('form');
+    expect(get(LINE).textContent).not.toContain(t('fromContacts.line'));
+    expect(get(`${FORM}.contactsTip`).getAttribute('aria-label')).toBe(
+      formSays(t, 'helpWith', { field: t('fromContacts.button') }),
+    );
+    press(`${FORM}.contactsTip`);
+    expect(get(`${FORM}.contactsTip.words`).textContent).toBe(t('fromContacts.line'));
   });
 
   it('is there again, with what was typed, after Choose people is closed', () => {
@@ -454,6 +474,25 @@ describe('what Add guest says of contacts before the phone asks for them', () =>
   });
 });
 
+describe('how many people the phone’s own picker shows and gives (AG-13)', () => {
+  it.each([
+    ['refused', `${FORM}.contacts`, 'one', 1],
+    ['refused-empty', WORDS.fromContacts, 'one', 1],
+    ['form', `${FORM}.contacts`, 'many', SIX.length],
+    ['empty', WORDS.fromContacts, 'many', SIX.length],
+  ] as const)('is the same number, from %s', (state, entry, gives, picked) => {
+    draw(state);
+    press(entry);
+    press('picker.cancel');
+    expect([find('picker.done'), find('review')]).toEqual([null, null]);
+
+    press(entry);
+    expect(get('picker.done').dataset.gives).toBe(gives);
+    press('picker.done');
+    expect(get('review').dataset.rows?.split('|')).toHaveLength(picked);
+  });
+});
+
 describe('what the empty list says of contacts before the phone asks for them', () => {
   it.each(LANGUAGES)('is what Add guest says on Android 16 and earlier, in %s', (language) => {
     for (const state of ['older-android-empty', 'refused-empty'] as const) {
@@ -479,8 +518,9 @@ describe('what the empty list says of contacts before the phone asks for them', 
 });
 
 describe('the private note above the keys', () => {
-  it('is one field with the line under it, so a lift shows both', () => {
+  it('is one field with its tip under it, so a lift shows both', () => {
     draw('form');
+    press(`${NOTE}Tip`);
     act(() => get(NOTE).focus());
     const field = focusedField() as unknown as HTMLElement | null;
 

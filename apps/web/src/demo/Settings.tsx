@@ -30,7 +30,10 @@ import { HeldStandIn } from './OrgSwitcher.tsx';
 import { Personalisation } from './Personalisation.tsx';
 import { PlanBillingA } from './PlanBillingA.tsx';
 import { ORGS, baStartOf, orgOf } from './billingAccount.ts';
-import type { AState } from './planBillingA.ts';
+import { type AState, isEnded } from './planBillingA.ts';
+import { ORGANISATION } from './readOnly.ts';
+import { ENDED_EVENTS } from './readOnlyRecovery.ts';
+import type { PurchaseStart } from './outstandingPurchase.ts';
 import type { PlanChangeStart } from './planChange.ts';
 import type { Lang } from './credits.ts';
 import { PersonalTile } from './SchemeArt.tsx';
@@ -52,6 +55,7 @@ import {
   PAUSED,
   startBillingFrom,
   useHeld,
+  useNamedIre,
   usePaused,
   useSwitcherStart,
   useWhere,
@@ -82,7 +86,7 @@ export function Settings({
   reminders?: boolean;
   page?: DataControlPage;
   sso?: boolean;
-  billing?: { state: AState; lang: Lang; change?: PlanChangeStart };
+  billing?: { state: AState; lang: Lang; change?: PlanChangeStart; purchase?: PurchaseStart };
 }) {
   const [params] = useSearchParams();
   const state = params.get('state') ?? '';
@@ -97,6 +101,8 @@ export function Settings({
   const names = useSavedNames();
   const seen = useMemo(() => underSavedName(viewer, names), [viewer, names]);
   useSwitcherStart();
+  const ended = billing != null && isEnded(billing.state);
+  useNamedIre(ended ? (billing.purchase?.organisation ?? ORGANISATION) : null);
   useState(() => {
     if (billing == null) return;
     const here = orgOf(baStartOf(billing.state).here);
@@ -134,7 +140,7 @@ export function Settings({
       <div className={shell}>
         <DeskSearch reach={reachOfRole(viewer.role)} tell={tell}>
           <TodaySidebar
-            events={SIDEBAR_EVENTS}
+            events={ended ? ENDED_EVENTS : SIDEBAR_EVENTS}
             tell={tell}
             settings
             person={seen}
@@ -160,10 +166,11 @@ export function Settings({
                 </div>
               ) : open === 'billing' && billing != null ? (
                 <PlanBillingA
-                  key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.window ?? ''}:${billing.change?.copy ?? ''}:${billing.change?.currency ?? ''}:${billing.change?.country ?? ''}:${billing.change?.shown ?? ''}:${String(billing.change?.buyer.withTax ?? '')}`}
+                  key={`${viewer.key}:${billing.state}:${billing.lang}:${billing.change?.state ?? ''}:${billing.change?.window ?? ''}:${billing.change?.copy ?? ''}:${billing.change?.currency ?? ''}:${billing.change?.country ?? ''}:${billing.change?.shown ?? ''}:${String(billing.change?.buyer.withTax ?? '')}:${billing.purchase?.key ?? ''}`}
                   state={billing.state}
                   lang={billing.lang}
                   change={billing.change}
+                  purchase={billing.purchase}
                   reader={viewer.owns ? 'owner' : viewer.manages ? 'admin' : 'member'}
                   tell={tell}
                 />

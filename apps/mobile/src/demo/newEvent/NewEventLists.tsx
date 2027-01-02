@@ -84,7 +84,8 @@ export function NewEventLists({
     case 'timeZone':
       return (
         <ZoneSheet
-          {...shared}
+          speech={speech}
+          onClose={onClose}
           value={draft.zone}
           start={wallAt(draft, 'starts')}
           onPick={(zone) => takes({ zone })}

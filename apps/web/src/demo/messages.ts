@@ -26,16 +26,19 @@ import { MESSAGES_WORD, MW } from './messagesWords.ts';
 import { textCredits } from './smsCredits.ts';
 import {
   AUTO_STATE_WHAT,
+  type AutoState,
   type AutoStateName,
   AW,
   type Phone as BeforePhone,
   SENT_WORDS,
   beforeCredits,
+  publish,
   seed as autoSeed,
 } from './automaticMessages.ts';
 import {
   type Audience,
   type Group,
+  type SampleGuest as Matched,
   type SentToId,
   COMING,
   GROUPS,
@@ -50,7 +53,9 @@ import {
   sentToRow,
   toLine,
   toSeedOf,
+  whoMatches,
 } from './messagesTo.ts';
+import { SEAT_GROUP, SEAT_STATES, holdsSeats, isSeatState } from './messagesSeats.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import {
   EDIT_COUNT_GROUP,
@@ -528,6 +533,7 @@ export const MESSAGE_STATES = [
   ...RECEIPT_STATES,
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
+  ...SEAT_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -604,7 +610,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isCountState(one.key) &&
         !isInviteCountState(one.key) &&
         !isEditCountState(one.key) &&
-        !isPreviewHeldState(one.key),
+        !isPreviewHeldState(one.key) &&
+        !isSeatState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -859,6 +866,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: SEAT_GROUP,
+    states: SEAT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 
@@ -1468,7 +1479,30 @@ export interface WhatsAppReach {
   credits: number;
 }
 
+/** Who the seating condition matches, one by one: too few for the boards' three samples to stand in for (sc-216615). */
+function seatlessOf(audience: Audience): readonly Matched[] | null {
+  return audience.kind === 'who' && holdsSeats(audience)
+    ? whoMatches(audience.conditions, GROUPS)
+    : null;
+}
+
 export function whatsAppOf(audience: Audience): WhatsAppReach {
+  const seatless = seatlessOf(audience);
+
+  if (seatless != null) {
+    const notAgreed = seatless.filter((one) => one.mobile).length;
+
+    return {
+      reaches: 0,
+      of: seatless.length,
+      noMobile: seatless.length - notAgreed,
+      stopped: 0,
+      notAgreed,
+      usNumbers: 0,
+      credits: 0,
+    };
+  }
+
   const { reaches, noMobile, stopped, notAgreed } = WHATSAPP[sampleOf(audience)];
 
   return {
@@ -1515,6 +1549,19 @@ export function figuresOf(
   if (audience.kind === 'who' && audience.pick === 'chosen')
     return chosenFiguresOf(audience, ticks, closed);
 
+  const seatless = seatlessOf(audience);
+
+  if (seatless != null)
+    return figuresFrom(
+      seatless.map((one) => ({
+        name: one.name,
+        email: one.email ? null : MW.noEmail,
+        sms: one.mobile ? null : MW.noPhone,
+        whatsApp: MW.hasNotAgreedWhatsApp,
+      })),
+      ticks,
+    );
+
   const base = REACH[sampleOf(audience)];
   const counts = ticks.sms && ticks.whatsApp ? { ...base, sms: base.sms - base.whatsApp } : base;
   const names = untoldOf(audience, ticks);
@@ -1526,12 +1573,19 @@ export function figuresOf(
 
 /** SMS's reach for an audience: the sample's, or the chosen guests' own mobiles. */
 export function smsSampleOf(audience: Audience, closed?: Closed): SmsSample | SmsReach {
+  const seatless = seatlessOf(audience);
+
+  if (seatless != null) return mobilesOf(seatless);
   if (audience.kind !== 'who' || audience.pick !== 'chosen') return sampleOf(audience);
 
   const people = pickedOf(chosenIds(audience));
 
   if (closed != null) return reachOfPicked(people, closed);
 
+  return mobilesOf(people);
+}
+
+function mobilesOf(people: readonly { mobile: boolean }[]): SmsReach {
   const reaches = people.filter((one) => one.mobile).length;
 
   return { reaches, noMobile: people.length - reaches, stopped: 0 };
@@ -1543,14 +1597,19 @@ function chosenFiguresOf(
   ticks: Ticks,
   closed: Closed | undefined,
 ): ReturnType<typeof figuresOf> {
-  const people = pickedOf(chosenIds(audience));
-  const on = CHANNELS.filter((channel) => ticks[channel]);
-  const reasons: Reasons[] = people.map((one) => ({
+  const reasons = pickedOf(chosenIds(audience)).map((one) => ({
     name: one.name,
     email: one.flag == null ? null : flagWord(one.flag),
     sms: closed != null ? smsWhyOfPicked(one, closed) : one.mobile ? null : MW.noPhone,
     whatsApp: MW.hasNotAgreedWhatsApp,
   }));
+
+  return figuresFrom(reasons, ticks);
+}
+
+/** The check from each guest's own reasons, where nobody has agreed to WhatsApp. */
+function figuresFrom(reasons: readonly Reasons[], ticks: Ticks): ReturnType<typeof figuresOf> {
+  const on = CHANNELS.filter((channel) => ticks[channel]);
   const names =
     on.length === 0
       ? []
@@ -1558,7 +1617,7 @@ function chosenFiguresOf(
           .filter((one) => on.every((channel) => one[channel] != null))
           .map((one) => ({ name: one.name, why: whyOf(one, ticks) }));
   const counts = {
-    email: people.filter((one) => one.flag == null).length,
+    email: reasons.filter((one) => one.email == null).length,
     sms: reasons.filter((one) => one.sms == null).length,
     whatsApp: 0,
   };
@@ -7910,8 +7969,32 @@ export function keptInbox(): Inbox {
   return kept ?? seedOf(null);
 }
 
+/** The Automatic messages card as it was left, so a draft stays a draft, and a live event live, on a return to Messages. */
+let keptAuto: AutoState | null = null;
+let wasDraft = false;
+
+export function keepAutomatic(automatic: AutoState): void {
+  keptAuto = { ...automatic, loading: false, notLoaded: false, confirm: null, said: '' };
+  wasDraft ||= !automatic.plan.published;
+}
+
+/** What a return to Messages opens on: the card as left, following an event made live or taken back to draft on another page. */
+export function keptAutomatic(draft: boolean): AutoState {
+  if (keptAuto == null) return autoSeed(draft ? 'draft' : 'live');
+  if (keptAuto.plan.published !== draft) return keptAuto;
+
+  return draft ? autoSeed('draft') : { ...publish(keptAuto), said: '' };
+}
+
+/** Whether a draft was made live here: Back to that draft's link then keeps it live. */
+export function madeLiveHere(): boolean {
+  return wasDraft && keptAuto?.plan.published === true;
+}
+
 export function resetInbox(): void {
   kept = null;
+  keptAuto = null;
+  wasDraft = false;
   shortcutsOn = true;
 }
 

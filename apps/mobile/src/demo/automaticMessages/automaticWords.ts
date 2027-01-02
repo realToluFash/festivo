@@ -164,7 +164,7 @@ const STORY = {
     requested: 'Rappel demandé',
     dayBefore: 'La veille de l’événement à {{time}}',
     follow14: '14\u00a0jours avant l’événement',
-    onlyNotSure: 'Uniquement pour les invités qui ont répondu «\u00a0À confirmer\u00a0»',
+    onlyNotSure: 'Réponses «\u00a0À\u00a0confirmer\u00a0» uniquement',
     repliesClose: 'Clôture des réponses',
     event: 'L’événement',
     noReplyBy: 'Pas de date limite de réponse',
@@ -228,7 +228,7 @@ const STORY = {
   },
   pt: {
     remindersLine: 'Lembretes de prazos',
-    beforeLine: 'Para os convidados que vêm',
+    beforeLine: 'Para quem vem',
     whenLive: 'Ativam-se ao publicar o evento.',
     replies7: '7 dias antes do fim do prazo de resposta',
     follow3: '3 dias antes do fim do prazo de resposta',

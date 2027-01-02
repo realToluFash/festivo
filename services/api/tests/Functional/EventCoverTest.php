@@ -496,7 +496,7 @@ final class EventCoverTest extends ApiTestCase
 
         $top = self::read($this->fetch($card));
         self::assertSame(['JPEG', 1200, 675], [$top->getImageFormat(), $top->getImageWidth(), $top->getImageHeight()]);
-        self::assertLessThanOrEqual(300_000, Str\Byte\length($this->fetch($card)));
+        self::assertLessThanOrEqual(300_000, Byte\length($this->fetch($card)));
         self::assertGreaterThan(0.9, $top->getImagePixelColor(600, 337)->getColorValue(Imagick::COLOR_RED), 'the top of the photo is red');
 
         $this->as($this->owner, 'PUT', $this->coverPath(), ['position' => 100]);
@@ -649,7 +649,7 @@ final class EventCoverTest extends ApiTestCase
 
     private function upload(string $bytes, string $contentType, ?int $declaredSize = null): string
     {
-        $body = $this->as($this->owner, 'POST', $this->path('event-cover-uploads'), ['contentType' => $contentType, 'size' => $declaredSize ?? Str\Byte\length($bytes), 'filename' => 'photo']);
+        $body = $this->as($this->owner, 'POST', $this->path('event-cover-uploads'), ['contentType' => $contentType, 'size' => $declaredSize ?? Byte\length($bytes), 'filename' => 'photo']);
         self::assertSame(201, $this->statusCode());
         $upload = Type\shape(['url' => Type\string(), 'key' => Type\string()], true)->coerce($body['upload'] ?? null);
 

@@ -1,11 +1,7 @@
 import type { LayoutKind } from '../layout/useLayout.ts';
 
-export function anchorsUnderBand(os: string, layout: LayoutKind, opted: boolean): boolean {
-  return opted && os === 'android' && (layout === 'phone' || layout === 'tabletLandscape');
-}
-
-export function demoAnchorsUnderBand(os: string, layout: LayoutKind, opted: boolean): boolean {
-  return anchorsUnderBand(os, layout, opted) || (opted && os === 'ios' && layout === 'phone');
+export function anchorsUnderBand(layout: LayoutKind, opted: boolean): boolean {
+  return opted && (layout === 'phone' || layout === 'tabletLandscape');
 }
 
 export function heldOffset(offset: number, was: number, now: number): number {

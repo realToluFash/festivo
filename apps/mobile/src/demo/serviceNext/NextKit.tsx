@@ -56,7 +56,13 @@ export function Card({
 }
 
 /** A mark beside words: as its row has it, and at larger text at the middle of the words' first line. */
-export function Beside(props: { words: number; line?: number; mark: number; children: ReactNode }) {
+export function Beside(props: {
+  words: number;
+  line?: number;
+  mark: number;
+  inset?: number;
+  children: ReactNode;
+}) {
   const stacked = useStacked();
 
   return (
@@ -81,9 +87,10 @@ export function CardHead({
 }) {
   const side = useMarkSize(28);
   const mark = useMarkSize(15);
+  const under = useStacked() && end != null && end !== false;
 
-  return (
-    <View style={styles.head}>
+  const line = (
+    <View style={[styles.head, under && styles.headOver]}>
       <Beside words={17} mark={side}>
         <View style={[styles.tile, { width: side, height: side }, tileFill(colour)]}>
           <Mark name={glyph} size={mark} ink={tokens.colorInkOnDark} weight={2.2} />
@@ -99,8 +106,17 @@ export function CardHead({
       >
         {title}
       </Words>
-      {end}
+      {!under && end}
     </View>
+  );
+
+  return under ? (
+    <View style={styles.headStacked}>
+      {line}
+      <View style={styles.headUnder}>{end}</View>
+    </View>
+  ) : (
+    line
   );
 }
 
@@ -192,10 +208,18 @@ export function FactTile({
   children: ReactNode;
 }) {
   const mark = useMarkSize(13);
-  const beside = !useStacked() && across;
+  const stacked = useStacked();
+  const beside = across && !stacked;
 
   return (
-    <View style={[styles.fact, across && styles.factWhole, beside && styles.factAcross]}>
+    <View
+      style={[
+        styles.fact,
+        stacked && styles.factStacked,
+        across && styles.factWhole,
+        beside && styles.factAcross,
+      ]}
+    >
       <View style={[styles.factLabel, beside && styles.factLabelLow]}>
         <Mark name={glyph} size={mark} ink={INK2} weight={2.4} />
         <Words size={12} weight="semibold" ink={INK2} style={styles.shrink}>
@@ -211,28 +235,55 @@ export function FactTiles({ children }: { children: ReactNode }) {
   return <View style={[styles.facts, useStacked() && styles.factsStacked]}>{children}</View>;
 }
 
-export function StageWord({ served, word }: { served: boolean; word: string }) {
-  const side = useMarkSize(20);
-  const mark = useMarkSize(12);
+/** A stage's own mark: on its colour, or plain where nothing is under way. */
+export function StageDisc({
+  glyph,
+  colour,
+  size = 20,
+  words,
+}: {
+  glyph: StageGlyph;
+  colour: string | null;
+  size?: number;
+  /** The size of the words it stands at the first line of. */
+  words?: number | undefined;
+}) {
+  const side = useMarkSize(size);
+  const small = size < 30;
+  const mark = useMarkSize(size * (small ? 0.6 : 0.5));
+  const disc = (
+    <View
+      style={[
+        styles.stageDisc,
+        { width: side, height: side, borderRadius: side / 2 },
+        colour != null && tileFill(colour),
+      ]}
+    >
+      <Mark
+        name={glyph}
+        size={mark}
+        ink={colour == null ? INK2 : tokens.colorInkOnDark}
+        weight={colour == null ? 2.4 : small ? 3 : 2.2}
+      />
+    </View>
+  );
+  if (words == null) return disc;
 
   return (
+    <Beside words={words} mark={side}>
+      {disc}
+    </Beside>
+  );
+}
+
+export function StageWord({ served, word }: { served: boolean; word: string }) {
+  return (
     <View style={styles.stage}>
-      <Beside words={14} mark={side}>
-        <View
-          style={[
-            styles.stageDisc,
-            { width: side, height: side, borderRadius: side / 2 },
-            tileFill(served ? BOARD.colorReady : KITCHEN_BLUE),
-          ]}
-        >
-          <Mark
-            name={served ? 'tick' : 'inbox'}
-            size={mark}
-            ink={tokens.colorInkOnDark}
-            weight={3}
-          />
-        </View>
-      </Beside>
+      <StageDisc
+        glyph={served ? 'tick' : 'inbox'}
+        colour={served ? BOARD.colorReady : KITCHEN_BLUE}
+        words={14}
+      />
       <Words size={14} weight="semibold" style={[styles.grow, styles.stageWord]}>
         {word}
       </Words>
@@ -240,22 +291,7 @@ export function StageWord({ served, word }: { served: boolean; word: string }) {
   );
 }
 
-export function GreenTick() {
-  const side = useMarkSize(20);
-  const mark = useMarkSize(12);
-
-  return (
-    <View
-      style={[
-        styles.stageDisc,
-        { width: side, height: side, borderRadius: side / 2 },
-        tileFill(BOARD.colorReady),
-      ]}
-    >
-      <Mark name="tick" size={mark} ink={tokens.colorInkOnDark} weight={3} />
-    </View>
-  );
-}
+export const GreenTick = () => <StageDisc glyph="tick" colour={BOARD.colorReady} />;
 
 export function Tag({
   word,
@@ -302,7 +338,7 @@ export function Strip({
   testID,
   ref,
 }: {
-  look: 'topaz' | 'ruby';
+  look: 'topaz' | 'ruby' | 'sapphire';
   glyph: StageGlyph;
   words: string;
   testID?: string;
@@ -313,7 +349,7 @@ export function Strip({
   return (
     <View
       ref={ref}
-      style={[styles.strip, jewelled(look, 12)]}
+      style={[styles.strip, look === 'sapphire' ? SAPPHIRE : jewelled(look, 12)]}
       accessible
       accessibilityLabel={words}
       testID={testID}
@@ -461,6 +497,12 @@ export function Heard({
   );
 }
 
+const SAPPHIRE = {
+  backgroundColor: KITCHEN_BLUE,
+  backgroundImage: `radial-gradient(ellipse 80% 130% at 0% 0%, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 60%), linear-gradient(120deg, ${KITCHEN_BLUE} 0%, #2A62E8 100%)`,
+  boxShadow: '0 5px 12px -5px rgba(27,63,181,0.3)',
+};
+
 const TAGS = {
   quiet: { backgroundColor: tokens.colorNeutralFill },
   tint: { backgroundColor: tokens.colorAccentTint },
@@ -487,6 +529,9 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 6,
   },
+  headStacked: { gap: 6, marginBottom: 6 },
+  headOver: { marginBottom: 0 },
+  headUnder: { flexDirection: 'row' },
   tile: { flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
   hair: { height: 1, backgroundColor: BOARD.colorHairline },
   flags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
@@ -500,6 +545,7 @@ const styles = StyleSheet.create({
   cook: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
   facts: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   factsStacked: { flexDirection: 'column' },
+  factStacked: { flexBasis: 'auto' },
   fact: {
     flexGrow: 1,
     flexShrink: 1,

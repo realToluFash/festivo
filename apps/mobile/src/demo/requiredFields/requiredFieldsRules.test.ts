@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { NO_NEEDS, NW } from '../guests/GuestNeeds.ts';
 import {
+  afterNeeds,
   eventCheck,
   eventEmpty,
   eventFieldRequired,
@@ -10,6 +12,7 @@ import {
   eventStart,
   formOf,
   guestCheck,
+  guestErrors,
   guestFieldRequired,
   guestReadLine,
   guestStart,
@@ -137,6 +140,61 @@ describe('Add guest', () => {
 
     expect(check).toEqual({ missing: [], others: ['Email address'] });
     expect(guestReadLine(check)).toBe('One field needs fixing. Nothing was saved.');
+  });
+});
+
+describe('Needs on Add guest', () => {
+  const filledGuest = guestStart('filled');
+  const otherAllergy = { ...NO_NEEDS, allergies: ['other'] as const };
+
+  it('requires the box under a ticked Other, after Full name and before the companions', () => {
+    const draft = { ...guestStart('refused'), companions: ['A'.repeat(201)] };
+    const check = guestCheck(draft, otherAllergy);
+
+    expect(check).toEqual({
+      missing: ['Full name', 'Allergies › Other allergy'],
+      others: ['Companion 1'],
+    });
+    expect(summaryOf(check)).toEqual({
+      title: '2 required fields are missing',
+      body: 'Full name, Allergies › Other allergy. Also fix: Companion 1.',
+    });
+  });
+
+  it('names each blank Other by its group, with one mark at the end', () => {
+    const needs = { ...otherAllergy, diet: ['other'] as const, access: ['other'] as const };
+
+    expect(summaryOf(guestCheck(filledGuest, otherAllergy))?.body).toBe(
+      'Allergies › Other allergy.',
+    );
+    expect(summaryOf(guestCheck(filledGuest, needs))?.body).toBe(
+      'Allergies › Other allergy, Diet › Other, Access › Other.',
+    );
+  });
+
+  it('asks for nothing once Other is unticked', () => {
+    const errors = guestErrors(filledGuest, otherAllergy);
+
+    expect(errors.otherAllergy).toEqual({ kind: 'required', line: NW.sayWhich });
+    expect(afterNeeds(errors, NO_NEEDS)).toEqual({});
+    expect(guestCheck(filledGuest, NO_NEEDS).missing).toEqual([]);
+  });
+
+  it('stops counting a box as missing once it is filled, even past its limit', () => {
+    const errors = guestErrors(filledGuest, otherAllergy);
+    const long = { ...otherAllergy, otherAllergy: 'a'.repeat(500) };
+
+    expect(afterNeeds(errors, { ...otherAllergy, otherAllergy: ' ' })).toEqual(errors);
+    expect(afterNeeds(errors, long)).toEqual({});
+  });
+
+  it('keeps an error about the words until they pass', () => {
+    const long = { ...otherAllergy, otherAllergy: 'a'.repeat(500) };
+    const errors = guestErrors(filledGuest, long);
+
+    expect(errors.otherAllergy).toEqual({ kind: 'format', line: NW.otherTooLong });
+    expect(afterNeeds(errors, { ...long, otherAllergy: 'a'.repeat(499) })).toEqual(errors);
+    expect(afterNeeds(errors, { ...long, otherAllergy: 'Kiwi' })).toEqual({});
   });
 });
 

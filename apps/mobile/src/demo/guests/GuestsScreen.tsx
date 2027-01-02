@@ -813,7 +813,6 @@ export function GuestsScreen({
     overlay === 'android' ||
     overlay === 'review' ||
     overlay === 'pasted';
-  // Beside the frame, which is a new one each way round: inside it, turning the iPad would empty the form.
   const addForm = (adding || round > 0 || held != null) && (
     <AddGuest
       key={`add:${addRound}`}
@@ -844,9 +843,10 @@ export function GuestsScreen({
       onPickClose={() => setOverlay('add')}
     />
   );
-  const overlays = (
+  // Beside the frame, which is a new one each way round: inside it, turning the iPad would empty a form.
+  const forms = (
     <>
-      {tell?.sheet}
+      {addForm}
       {paste != null && pasteGuest != null && (
         <RecordReply
           locale={locale}
@@ -948,22 +948,6 @@ export function GuestsScreen({
           />
         </>
       )}
-      <Ask
-        open={leaving != null}
-        opener={opener}
-        title={W.discardTitle}
-        line={say.discardLine(held?.name ?? '')}
-        keep={{ label: W.keepEditing, testID: 'guests.held.keep' }}
-        confirm={{ label: W.discardChanges, removes: true, testID: 'guests.held.discard' }}
-        onKeep={backToForm}
-        onConfirm={() => {
-          setLeaving(null);
-          setHeld(null);
-          setAddRound((count) => count + 1);
-          leaving?.go();
-        }}
-        width={340}
-      />
       {(adding || round > 0 || held != null) && (
         <>
           <ChoosePeople
@@ -1009,6 +993,27 @@ export function GuestsScreen({
           />
         </>
       )}
+    </>
+  );
+  const overlays = (
+    <>
+      {tell?.sheet}
+      <Ask
+        open={leaving != null}
+        opener={opener}
+        title={W.discardTitle}
+        line={say.discardLine(held?.name ?? '')}
+        keep={{ label: W.keepEditing, testID: 'guests.held.keep' }}
+        confirm={{ label: W.discardChanges, removes: true, testID: 'guests.held.discard' }}
+        onKeep={backToForm}
+        onConfirm={() => {
+          setLeaving(null);
+          setHeld(null);
+          setAddRound((count) => count + 1);
+          leaving?.go();
+        }}
+        width={340}
+      />
       {layout !== 'landscape' && (
         <ExportSheet
           key={`export:${exportRound}`}
@@ -1071,7 +1076,7 @@ export function GuestsScreen({
             )}
           </View>
         </EventFrame>
-        {addForm}
+        {forms}
       </>
     );
 
@@ -1143,7 +1148,7 @@ export function GuestsScreen({
           </>
         )}
       </EventFrame>
-      {addForm}
+      {forms}
     </>
   );
 }

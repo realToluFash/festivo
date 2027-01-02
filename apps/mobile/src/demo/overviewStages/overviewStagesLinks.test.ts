@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { type ListPlace, choiceOf, placeFor } from '../guestList/guestListRules.ts';
 import { longListAt } from '../guestList/longList.ts';
 import { peopleStart } from '../people/PeopleSample.ts';
-import { guestsHref, pagesBack, rowHref, wayTo } from './overviewStagesLinks.ts';
+import {
+  areaBack,
+  areaHref,
+  guestsHref,
+  moveTo,
+  pagesBack,
+  rowHref,
+  wayTo,
+} from './overviewStagesLinks.ts';
 import { DESTINATIONS, type Destination, eventHref, hrefOf } from './overviewStagesRules.ts';
 import { pageShownOf } from './overviewStagesPages.ts';
 import { TOLD, staged } from './overviewStagesSample.ts';
@@ -38,14 +46,16 @@ describe('the way from an event to its guests (sc-190518)', () => {
       expect(asked(guestsHref(GALA, filter))).toEqual(['/demo/guest-list', GALA, filter]);
   });
 
-  it('opens from the Overview’s figures and Guests, and leaves every other press as it was', () => {
+  it('opens from the Overview’s figures and Guests, and every other area in the event’s frame', () => {
     const told = TOLD.planning;
 
     expect(asked(wayTo('coming', told))).toEqual(['/demo/guest-list', WEDDING, 'coming']);
     expect(asked(wayTo('noReply', told))).toEqual(['/demo/guest-list', WEDDING, 'noReply']);
     expect(asked(wayTo('guests', TOLD.setup))).toEqual(['/demo/guest-list', DRAFT, null]);
+    const areas = ['menu', 'messages', 'schedule', 'staff', 'budget', 'reports'] as const;
+    for (const area of areas) expect(wayTo(area, told)).toBe(areaHref(WEDDING, area));
     for (const to of Object.keys(DESTINATIONS) as Destination[])
-      if (!['coming', 'noReply', 'guests', 'people', 'seating'].includes(to))
+      if (![...areas, 'coming', 'noReply', 'guests', 'people', 'seating'].includes(to))
         expect(wayTo(to, told)).toBe(hrefOf(to, told.serviceDemo, WEDDING));
   });
 
@@ -57,7 +67,7 @@ describe('the way from an event to its guests (sc-190518)', () => {
     expect(wayTo(to, TOLD.planning)).toBe('/demo/seating-room?event=evt-wed-4');
     expect(wayTo('seating', TOLD.canView)).toBe('/demo/seating-room?event=evt-wed-4');
     const { told } = longListAt('planning', 'manager');
-    expect(wayTo('seating', told)).toBe(hrefOf('seating', null, told.event.id));
+    expect(wayTo('seating', told)).toBe(areaHref(told.event.id, 'seating'));
   });
 
   it('opens from the replies of a row on Events, and the rest of the row opens the Overview', () => {
@@ -80,9 +90,7 @@ describe('the way from an event to its guests (sc-190518)', () => {
       peopleStart('people').onEvent.length,
     );
     for (const state of ['dayLarge', 'small', 'canView', 'finished'] as const)
-      expect(wayTo('people', TOLD[state]), state).toBe(
-        hrefOf('people', null, TOLD[state].event.id),
-      );
+      expect(wayTo('people', TOLD[state]), state).toBe(areaHref(TOLD[state].event.id, 'people'));
   });
 
   it('explains the guests of a finished event, whose list is not drawn', () => {
@@ -91,8 +99,8 @@ describe('the way from an event to its guests (sc-190518)', () => {
 
     const { id } = seen.told.event;
 
-    expect(wayTo('coming', seen.told)).toBe(hrefOf('coming', null, id));
-    expect(rowHref(seen, 'coming', true)).toBe(hrefOf('guests', null, id));
+    expect(wayTo('coming', seen.told)).toBe(areaHref(id, 'guests'));
+    expect(rowHref(seen, 'coming', true)).toBe(areaHref(id, 'guests'));
   });
 });
 
@@ -114,6 +122,30 @@ describe('the way back (sc-190518)', () => {
   it('never takes another event’s Overview for this one’s', () => {
     expect(pagesBack([overview({ event: GALA }), list], WEDDING)).toBeNull();
     expect(pagesBack([{ name: 'overview-stages-events' }, list], WEDDING)).toBeNull();
+  });
+
+  it('goes back to an area open behind, and only to that area of that event (sc-190507)', () => {
+    const menu = { name: 'event-area', params: { event: WEDDING, area: 'menu' } };
+    const routes = [overview({ event: WEDDING }), menu, list];
+
+    expect(areaBack(routes, WEDDING, 'menu')).toBe(1);
+    expect(areaBack(routes, WEDDING, 'staff')).toBeNull();
+    expect(areaBack(routes, GALA, 'menu')).toBeNull();
+  });
+
+  it('stays this side of the page an event was opened over, and keeps what it was opened from (sc-190507)', () => {
+    const over = { name: 'guest-list', params: { event: WEDDING, over: 'notifications' } };
+    const behind = [overview({ event: WEDDING }), list];
+
+    expect(pagesBack([...behind, over], WEDDING)).toBeNull();
+    expect(moveTo([...behind, over], 'guest-list', '/demo/guest-list?event=x')).toEqual({
+      by: 'dismissTo',
+      href: '/demo/guest-list?event=x&over=notifications',
+    });
+    expect(moveTo([...behind, over], 'overview-stages', '/demo/overview-stages')).toEqual({
+      by: 'push',
+      href: '/demo/overview-stages',
+    });
   });
 });
 

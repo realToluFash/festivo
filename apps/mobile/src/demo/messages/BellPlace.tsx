@@ -44,6 +44,13 @@ export interface Warned {
   muted: boolean;
 }
 
+/** One about another event, opened over the event the bell is on (sc-190507). */
+export interface Another {
+  key: string;
+  name: string;
+  title: string;
+}
+
 interface BellItem {
   key: string;
   category: NotificationCategory | typeof UNKNOWN_CATEGORY;
@@ -61,12 +68,25 @@ function itemsOf(
   allRead: boolean,
   older: boolean,
   warned: readonly Warned[],
+  another: Another | null,
 ): BellItem[] {
   if (start.empty) return [];
 
   const where = (event: string, when: string) => say.whereWhen(event, when);
 
   return [
+    ...(another == null
+      ? []
+      : [
+          {
+            key: another.key,
+            category: 'guest_replies' as const,
+            title: another.title,
+            line: where(another.name, say.atTime('09:36')),
+            unread: !allRead,
+            event: another.name,
+          },
+        ]),
     ...warned.map((one) => ({
       key: `credits.${one.key}`,
       category: 'messages' as const,
@@ -186,6 +206,7 @@ export function BellPlace({
   onSettings,
   onClose,
   warned = [],
+  another = null,
 }: {
   open: boolean;
   phone: boolean;
@@ -200,6 +221,7 @@ export function BellPlace({
   onSettings: () => void;
   onClose: () => void;
   warned?: readonly Warned[];
+  another?: Another | null;
 }) {
   const insets = useSafeAreaInsets();
   const [pushing, setPushing] = useState(push);
@@ -219,7 +241,7 @@ export function BellPlace({
 
     return day;
   });
-  const items = itemsOf(start, allRead, more === 'shown', warned);
+  const items = itemsOf(start, allRead, more === 'shown', warned, another);
   const read = feed !== 'loaded' || items.every((item) => !item.unread);
   const later = (then: () => void) => setTimeout(then, BUSY_MS);
   const answered = () => {

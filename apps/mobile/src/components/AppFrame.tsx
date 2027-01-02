@@ -180,9 +180,9 @@ import {
   BandTopControls,
   OfflineBandMeasure,
   OfflineBandOverlay,
+  useOfflineBandMeasure,
   useOfflineScrollInset,
 } from './OfflineScrollHold.tsx';
-import { measureOfflineBand } from './measureOfflineBand.ts';
 import { sideInsets } from './bodyEdges.ts';
 import { LIST_EDGES, useSideFrame } from './listFrame.ts';
 import { type Stale } from '../offline.ts';
@@ -429,7 +429,7 @@ export function AppFrame({
   );
   const [choosing, setChoosing] = useState(false);
   const [bodyTop, setBodyTop] = useState(0);
-  const [bandMeasure] = useState(measureOfflineBand);
+  const bandMeasure = useOfflineBandMeasure(anchorOfflineRows);
   const [creating, setCreating] = useState(false);
   const pill = useRef<ViewInstance>(null);
   const ownTitle = useRef<TextHandle>(null);

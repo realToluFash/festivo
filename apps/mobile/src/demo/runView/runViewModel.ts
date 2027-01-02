@@ -519,8 +519,10 @@ export function isRunState(raw: string | null | undefined): raw is RunStateName 
   return raw != null && Object.hasOwn(RUN_STATES, raw);
 }
 
-export function runAt(raw: string | null | undefined): Run {
-  const state: RunState = RUN_STATES[isRunState(raw) ? raw : 'onTime'];
+/** `clock` is the event's own hour, where the state's is not it. */
+export function runAt(raw: string | null | undefined, clock?: string): Run {
+  const named: RunState = RUN_STATES[isRunState(raw) ? raw : 'onTime'];
+  const state = clock == null ? named : { ...named, clock };
   const shown = (items: RunItem[]) => (state.erased ? items.map(withoutName) : items);
 
   return {
