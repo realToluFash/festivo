@@ -38,6 +38,7 @@ import {
 import {
   type Audience,
   type Group,
+  type SampleGuest as Matched,
   type SentToId,
   COMING,
   GROUPS,
@@ -52,7 +53,9 @@ import {
   sentToRow,
   toLine,
   toSeedOf,
+  whoMatches,
 } from './messagesTo.ts';
+import { MEAL_GROUP, MEAL_STATES, asksMeals, isMealState } from './messagesMeal.ts';
 import { COUNT_GROUP, COUNT_STATES, isCountState } from './messagesCount.ts';
 import {
   EDIT_COUNT_GROUP,
@@ -530,6 +533,7 @@ export const MESSAGE_STATES = [
   ...RECEIPT_STATES,
   ...PREVIEW_HELD_STATES,
   ...SHORT_WINDOW_STATES,
+  ...MEAL_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -604,6 +608,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !LIST_FAILED_STATES.some((failed) => failed.key === one.key) &&
         !FOLLOW_REFUSED_STATES.some((refused) => refused.key === one.key) &&
         !isCountState(one.key) &&
+        !isMealState(one.key) &&
         !isInviteCountState(one.key) &&
         !isEditCountState(one.key) &&
         !isPreviewHeldState(one.key),
@@ -861,6 +866,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: MEAL_GROUP,
+    states: MEAL_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 
@@ -1470,7 +1479,30 @@ export interface WhatsAppReach {
   credits: number;
 }
 
+/** Who the meal condition matches, one by one: too few for the boards' three samples to stand in for (sc-216614). */
+function owingOf(audience: Audience): readonly Matched[] | null {
+  return audience.kind === 'who' && audience.pick !== 'chosen' && asksMeals(audience.conditions)
+    ? whoMatches(audience.conditions, GROUPS)
+    : null;
+}
+
 export function whatsAppOf(audience: Audience): WhatsAppReach {
+  const owing = owingOf(audience);
+
+  if (owing != null) {
+    const notAgreed = owing.filter((one) => one.mobile).length;
+
+    return {
+      reaches: 0,
+      of: owing.length,
+      noMobile: owing.length - notAgreed,
+      stopped: 0,
+      notAgreed,
+      usNumbers: 0,
+      credits: 0,
+    };
+  }
+
   const { reaches, noMobile, stopped, notAgreed } = WHATSAPP[sampleOf(audience)];
 
   return {
@@ -1517,6 +1549,19 @@ export function figuresOf(
   if (audience.kind === 'who' && audience.pick === 'chosen')
     return chosenFiguresOf(audience, ticks, closed);
 
+  const owing = owingOf(audience);
+
+  if (owing != null)
+    return figuresFrom(
+      owing.map((one) => ({
+        name: one.name,
+        email: one.email ? null : MW.noEmail,
+        sms: one.mobile ? null : MW.noPhone,
+        whatsApp: MW.hasNotAgreedWhatsApp,
+      })),
+      ticks,
+    );
+
   const base = REACH[sampleOf(audience)];
   const counts = ticks.sms && ticks.whatsApp ? { ...base, sms: base.sms - base.whatsApp } : base;
   const names = untoldOf(audience, ticks);
@@ -1528,12 +1573,19 @@ export function figuresOf(
 
 /** SMS's reach for an audience: the sample's, or the chosen guests' own mobiles. */
 export function smsSampleOf(audience: Audience, closed?: Closed): SmsSample | SmsReach {
+  const owing = owingOf(audience);
+
+  if (owing != null) return mobilesOf(owing);
   if (audience.kind !== 'who' || audience.pick !== 'chosen') return sampleOf(audience);
 
   const people = pickedOf(chosenIds(audience));
 
   if (closed != null) return reachOfPicked(people, closed);
 
+  return mobilesOf(people);
+}
+
+function mobilesOf(people: readonly { mobile: boolean }[]): SmsReach {
   const reaches = people.filter((one) => one.mobile).length;
 
   return { reaches, noMobile: people.length - reaches, stopped: 0 };
@@ -1545,14 +1597,19 @@ function chosenFiguresOf(
   ticks: Ticks,
   closed: Closed | undefined,
 ): ReturnType<typeof figuresOf> {
-  const people = pickedOf(chosenIds(audience));
-  const on = CHANNELS.filter((channel) => ticks[channel]);
-  const reasons: Reasons[] = people.map((one) => ({
+  const reasons = pickedOf(chosenIds(audience)).map((one) => ({
     name: one.name,
     email: one.flag == null ? null : flagWord(one.flag),
     sms: closed != null ? smsWhyOfPicked(one, closed) : one.mobile ? null : MW.noPhone,
     whatsApp: MW.hasNotAgreedWhatsApp,
   }));
+
+  return figuresFrom(reasons, ticks);
+}
+
+/** The check from each guest's own reasons, where nobody has agreed to WhatsApp. */
+function figuresFrom(reasons: readonly Reasons[], ticks: Ticks): ReturnType<typeof figuresOf> {
+  const on = CHANNELS.filter((channel) => ticks[channel]);
   const names =
     on.length === 0
       ? []
@@ -1560,7 +1617,7 @@ function chosenFiguresOf(
           .filter((one) => on.every((channel) => one[channel] != null))
           .map((one) => ({ name: one.name, why: whyOf(one, ticks) }));
   const counts = {
-    email: people.filter((one) => one.flag == null).length,
+    email: reasons.filter((one) => one.email == null).length,
     sms: reasons.filter((one) => one.sms == null).length,
     whatsApp: 0,
   };

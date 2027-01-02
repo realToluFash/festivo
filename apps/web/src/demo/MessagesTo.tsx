@@ -22,6 +22,7 @@ import {
   countOf,
   countWords,
   deletedIn,
+  mealLost,
   nameCount,
   nameRefusal,
   pickOf,
@@ -34,6 +35,7 @@ import {
   without,
 } from './messagesTo.ts';
 import { type Counted, COUNTING_MS } from './messagesCount.ts';
+import { useMealWords } from './useMealWords.ts';
 import './messagesTo.css';
 
 const BY_NAME = new Intl.Collator('en', { sensitivity: 'base' });
@@ -90,7 +92,8 @@ export function ToPopover({
   counted?: Counted;
 }) {
   const { say, to: event } = useInbox();
-  const { book, setBook, viewed } = event;
+  const { book, everySaved, setBook, viewed } = event;
+  const meal = useMealWords();
   const [first] = useState(event.view);
   const [adding, setAdding] = useState(first.adding);
   const [seeing, setSeeing] = useState(first.seeing);
@@ -117,7 +120,9 @@ export function ToPopover({
   const who = to.kind === 'who' && to.pick !== 'chosen' ? to.conditions : null;
   const pick = pickOf(to, book);
   const from = savedOf(book, pick);
-  const count = who == null ? null : counted == null ? countIn(who, groups, world) : counted.count;
+  const lost = mealLost(to, event.meals);
+  const count =
+    who == null || lost ? null : counted == null ? countIn(who, groups, world) : counted.count;
   const live = groups
     .filter((group) => group.deleted !== true)
     .sort((a, b) => BY_NAME.compare(a.name, b.name));
@@ -126,7 +131,9 @@ export function ToPopover({
     { condition: `group:${NO_GROUP}` as const, word: TW.noGroup },
   ].filter((option) => who?.includes(option.condition) !== true);
   const left = ADDABLE.filter((kind) =>
-    kind === 'group' ? options.length > 0 : who?.includes(kind) !== true,
+    kind === 'group'
+      ? options.length > 0
+      : who?.includes(kind) !== true && (kind !== 'mealPending' || event.meals),
   );
   const shown = !counting && counted?.unnamed !== true && count != null && count > 0;
 
@@ -219,6 +226,11 @@ export function ToPopover({
     };
   }, [menu, adding, renaming, deleting, saving, choosing, chip, onClose]);
 
+  const wordOf = (condition: Condition) =>
+    condition === 'mealPending' ? meal.option : conditionWord(condition, groups);
+  const langOf = (condition: Condition | 'group') =>
+    condition === 'mealPending' ? meal.lang : undefined;
+
   function recount(): void {
     if (timer.current != null) window.clearTimeout(timer.current);
     setCounting(true);
@@ -249,6 +261,10 @@ export function ToPopover({
   }
 
   function startSave(): void {
+    if (lost) {
+      say(meal.refusal);
+      return;
+    }
     if (who == null || who.length === 0) {
       setSaveRefused(true);
       return;
@@ -258,7 +274,7 @@ export function ToPopover({
   }
 
   function save(typed: string): void {
-    const wrong = saveRefusal(typed, book);
+    const wrong = saveRefusal(typed, everySaved);
 
     if (wrong != null || who == null) {
       setSaving({ name: typed, wrong });
@@ -266,7 +282,7 @@ export function ToPopover({
       return;
     }
 
-    const made = withSaved(book, typed, who);
+    const made = withSaved(everySaved, typed, who);
 
     setBook(() => made.book);
     onPick({ kind: 'who', conditions: who, pick: `saved:${made.id}` });
@@ -284,7 +300,7 @@ export function ToPopover({
       return;
     }
 
-    const wrong = nameRefusal(typed, book.saved, id);
+    const wrong = nameRefusal(typed, everySaved.saved, id);
 
     if (wrong != null) {
       setRenaming({ id, name: typed, wrong });
@@ -390,9 +406,7 @@ export function ToPopover({
                         {one.name}
                       </span>
                       <span id={`${ids}-line-${one.id}`} className="mgt-saved-line">
-                        {one.conditions
-                          .map((condition) => conditionWord(condition, groups))
-                          .join(' · ')}
+                        {one.conditions.map(wordOf).join(' · ')}
                       </span>
                     </span>
                   </label>
@@ -538,14 +552,19 @@ export function ToPopover({
                 <li
                   key={condition}
                   className={
-                    deletedIn([condition], groups).length > 0 ? 'mg-cond is-gone' : 'mg-cond'
+                    deletedIn([condition], groups).length > 0 ||
+                    (lost && condition === 'mealPending')
+                      ? 'mg-cond is-gone'
+                      : 'mg-cond'
                   }
                 >
-                  {conditionWord(condition, groups)}
+                  <span className="mgt-cond-word" lang={langOf(condition)}>
+                    {wordOf(condition)}
+                  </span>
                   <button
                     type="button"
                     aria-label={filled(MW.removeCondition, {
-                      condition: conditionWord(condition, groups),
+                      condition: wordOf(condition),
                     })}
                     onClick={() => {
                       conditions(who.filter((one) => one !== condition));
@@ -579,9 +598,10 @@ export function ToPopover({
                     <button
                       type="button"
                       className="mgt-add-item"
-                      aria-label={addWord(kind)}
-                      aria-describedby={`${ids}-add-${kind}`}
-                      data-to={kind === 'group' ? 'add-group' : undefined}
+                      aria-label={kind === 'mealPending' ? meal.option : addWord(kind)}
+                      aria-describedby={addLine(kind) == null ? undefined : `${ids}-add-${kind}`}
+                      lang={langOf(kind)}
+                      data-to={`add-${kind}`}
                       onClick={() => {
                         if (kind !== 'group') add(kind);
                         else {
@@ -590,10 +610,14 @@ export function ToPopover({
                         }
                       }}
                     >
-                      <span className="mgt-add-word">{addWord(kind)}</span>
-                      <span id={`${ids}-add-${kind}`} className="mgt-add-line">
-                        {addLine(kind)}
+                      <span className="mgt-add-word">
+                        {kind === 'mealPending' ? meal.option : addWord(kind)}
                       </span>
+                      {addLine(kind) != null && (
+                        <span id={`${ids}-add-${kind}`} className="mgt-add-line">
+                          {addLine(kind)}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -629,7 +653,19 @@ export function ToPopover({
             <p className="mg-pop-line">{MW.matchEvery}</p>
             {changedFrom(to, book) && <p className="mg-pop-line">{TW.thisMessageOnly}</p>}
             <div className="mg-pop-count">
-              <p role="status">{counting ? TW.counting : countWords(count)}</p>
+              {lost ? (
+                <p
+                  id={`${ids}-lost`}
+                  role="status"
+                  className="desk-error mgt-lost"
+                  lang={meal.lang}
+                >
+                  <Glyph name="alert" size={15} weight={2.2} />
+                  {meal.refusal}
+                </p>
+              ) : (
+                <p role="status">{counting ? TW.counting : countWords(count)}</p>
+              )}
               {shown && (
                 <button
                   type="button"
@@ -659,7 +695,9 @@ export function ToPopover({
                 <button
                   type="button"
                   className="desk-text"
-                  aria-describedby={saveRefused ? `${ids}-refused` : undefined}
+                  aria-describedby={
+                    lost ? `${ids}-lost` : saveRefused ? `${ids}-refused` : undefined
+                  }
                   data-to="save"
                   onClick={startSave}
                 >

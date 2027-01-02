@@ -67,6 +67,7 @@ import { InsertMenu } from './MessagesInsert.tsx';
 import { PreviewBar } from './MessagesPreviewBar.tsx';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
+import { useMealWords } from './useMealWords.ts';
 import { useToRowWords } from './useToRowWords.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { FollowLine, SendPills, WhatsAppReach } from './MessagesParts.tsx';
@@ -75,7 +76,7 @@ import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
 import { FollowHead, LockedTo } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
-import { nobodyIn, sameGuests } from './messagesTo.ts';
+import { mealLost, nobodyIn, sameGuests } from './messagesTo.ts';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsReachNamed, SmsShuts, SmsWait } from './MessagesSms.tsx';
 import { namedIn } from './cannotText.ts';
@@ -110,6 +111,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const [toChoosing, setToChoosing] = useState(false);
   const [later, setLater] = useState(laterFirst);
   const [refused, setRefused] = useState(() => event.refused(draft?.to));
+  const [lostRefused, setLostRefused] = useState(event.state === 'mealLostSend');
   const [wrong, setWrong] = useState<Refusals>(() =>
     draft != null && isRefusalState(event.state) ? refusalsOfDraft(draft) : {},
   );
@@ -120,6 +122,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const byId = useId();
   const whoId = useId();
   const toWords = useToRowWords();
+  const mealWords = useMealWords();
+  const lost = mealLost(draft?.to, event.meals);
   const counted = useCounted(draft?.to, event, emptied);
   const pill = draft == null ? '' : toWords.pill(draft.to, event.book, event.world, counted.onChip);
   const tight = useToRowTight(toRow, `${pill} ${toWords.lang} ${draft?.step ?? ''}`);
@@ -155,7 +159,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   const current = draft;
   const listFailed = draft.listFails != null;
   const sending = draft.going === 'waiting';
-  const reaches = !counted.unknown && counted.count !== 0;
+  const reaches = !lost && !counted.unknown && counted.count !== 0;
   const figures = draft.step !== 'check' || recheck.at === 'known';
   const smsLine =
     figures && reaches && draft.ticks.sms
@@ -196,7 +200,8 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
     setWrong(said);
     setRefused(why);
-    if (first != null || why != null) {
+    setLostRefused(lost);
+    if (first != null || why != null || lost) {
       if (current.step === 'preview') act({ kind: 'draft', draft: { step: 'write' } });
       focus(first == null ? 'refused' : focusOf(first));
       return;
@@ -338,6 +343,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                   onPick={(to) => {
                     pickTo(to);
                     setRefused(null);
+                    setLostRefused(false);
                     fixed('who', { to });
                   }}
                   onClose={(back) => {
@@ -404,7 +410,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           {figures && reaches && draft.ticks.whatsApp && (
             <WhatsAppReach line={whatsAppLine(draft.to)} />
           )}
-          {figures && <Instead line={insteadOf(draft.to, draft.ticks)} />}
+          {figures && !lost && <Instead line={insteadOf(draft.to, draft.ticks)} />}
         </header>
       )}
       {draft.step !== 'preview' && following ? (
@@ -470,7 +476,11 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
           <Composer
             draft={draft}
             tools={draft.step === 'write'}
-            refused={refused ?? (draft.foundNobody === draft.to ? MW.nobodyLine : null)}
+            refused={
+              lost && lostRefused
+                ? mealWords.refusal
+                : (refused ?? (draft.foundNobody === draft.to ? MW.nobodyLine : null))
+            }
             wrong={wrong}
             follows={draft.follows}
             listFailed={
@@ -494,13 +504,13 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
               ) : null
             }
             previewOff={
-              listFailed ? null : draft.nobodyLeft?.to === draft.to ? (
+              listFailed || lost ? null : draft.nobodyLeft?.to === draft.to ? (
                 filled(PW.nobodyLeft, { name: draft.nobodyLeft.name })
               ) : !counted.unknown && (counted.count ?? 0) === 0 ? (
                 <span lang={words.lang}>{words.nobodyToPreview}</span>
               ) : null
             }
-            previewWaits={counted.unknown || counted.unnamed}
+            previewWaits={lost || counted.unknown || counted.unnamed}
             onDraft={(next) => {
               if (next.subject != null) fixed('subject', next);
               if (next.body != null) fixed('body', next);

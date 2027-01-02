@@ -8,6 +8,7 @@ import {
   type ToPick,
   REPLIED_WORLD,
   countOf,
+  mealLost,
 } from './messagesTo.ts';
 
 export const COUNT_STATES = [
@@ -130,17 +131,18 @@ export function useCounted(
   to: Audience | undefined,
   event: Pick<
     ToApi,
-    'plan' | 'world' | 'book' | 'countedAtOpen' | 'unnamedAtOpen' | 'everyoneReplied'
+    'plan' | 'world' | 'book' | 'meals' | 'countedAtOpen' | 'unnamedAtOpen' | 'everyoneReplied'
   >,
   onNobody?: () => void,
 ): Counted & CountHold & CountAsk {
   const { plan, world } = event;
   const of = plan?.of ?? PLANNED;
   const groups = event.book.groups;
-  const key = countKeyOf(to);
+  const noAccess = mealLost(to, event.meals);
+  const key = noAccess ? null : countKeyOf(to);
   const pick = to?.kind === 'who' ? (to.pick ?? 'who') : 'who';
   const asking = key == null ? null : `${pick} ${key}`;
-  const live = to == null ? null : countOf(to, groups, world);
+  const live = to == null || noAccess ? null : countOf(to, groups, world);
   const lost = useRef(0);
   const lastLost = useRef(false);
   const [asks, setAsks] = useState(0);
